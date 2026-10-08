@@ -23,7 +23,7 @@ Rule: heavy AI runs in the cloud (APIs); everything else (rendering, files, proj
 
 | Layer | Choice | Why |
 |---|---|---|
-| Backend | **Python 3.12 + FastAPI** | Python you already know; FastAPI gives a clean API for the web UI |
+| Backend | **Python 3.12+ (3.14 installed) + FastAPI** | Python you already know; FastAPI gives a clean API for the web UI |
 | Frontend | **React + Vite + Tailwind CSS** | Needed for drag-and-drop, image grids and a timeline editor |
 | Waveform / timeline | **wavesurfer.js** | Waveform + regions in the editor |
 | Database | **SQLite** (via SQLModel) | One file, zero setup; stores projects, scenes, jobs, channel data |
@@ -103,7 +103,7 @@ No guessing which `.mp3` is "latest" (the StudioFlow bug): every file belongs to
 Each phase ends with something you can run. Don't start the next phase until the "Done when" is true.
 
 ### Phase 0 — Setup
-- Install: Python 3.12, Node.js LTS, Git, FFmpeg (check `ffmpeg -encoders | findstr qsv`)
+- Install: Python 3.12+ (have 3.14), Node.js LTS, Git, FFmpeg (check `ffmpeg -encoders | findstr qsv`)
 - Repo layout, virtual environment, `.gitignore`, `.env.example`, UTF-8 `requirements.txt`
 - Tools: `ruff` (lint), `pytest` (tests)
 - FastAPI "hello" endpoint + React "hello" page talking to it
