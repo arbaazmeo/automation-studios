@@ -1,0 +1,28 @@
+"""App settings, read from environment variables and the .env file."""
+
+import shutil
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # Where the web app listens
+    host: str = Field("127.0.0.1", validation_alias="STUDIO_HOST")
+    port: int = Field(7870, validation_alias="STUDIO_PORT")
+
+    # API keys (empty until you add them to .env)
+    anthropic_api_key: str = ""
+    gemini_api_key: str = ""
+    groq_api_key: str = ""
+    youtube_api_key: str = ""
+
+
+def ffmpeg_found() -> bool:
+    """True if the ffmpeg program can be found on this computer."""
+    return shutil.which("ffmpeg") is not None
+
+
+settings = Settings()

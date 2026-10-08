@@ -1,0 +1,27 @@
+# Secrets: API keys live here, never commit it
+.env
+
+# Python virtual environment and caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Frontend dependencies and build output
+node_modules/
+frontend/dist/
+
+# Generated media and local data (can be huge, belongs to you, not to git)
+projects/
+*.mp4
+*.mp3
+*.wav
+*.m4a
+*.db
+
+# Editor / OS clutter
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
