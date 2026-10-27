@@ -78,12 +78,12 @@ CAPTION_STYLES = [
     _s("highlight-white-box", "Black text on a white box", "highlight", color="#111111",
        highlight="#E0201B", box=True, box_color="#FFFFFF00", outline=14, shadow=0),
     # pop: one word at a time, popping in
-    _s("pop-white", "One word at a time, pops in", "pop", size=84, max_words=1),
-    _s("pop-yellow", "Yellow pop words", "pop", size=84, color="#FFD400", max_words=1),
+    _s("pop-white", "One word at a time, pops in", "pop", size=100, max_words=1),
+    _s("pop-yellow", "Yellow pop words", "pop", size=100, color="#FFD400", max_words=1),
     _s("viral-bold", "Big bold uppercase, YouTube-Shorts style", "pop", font="Arial Black",
-       size=96, uppercase=True, outline=7, shadow=3, max_words=1, position="middle"),
+       size=124, uppercase=True, outline=8, shadow=3, max_words=1, position="middle"),
     _s("viral-two-words", "Bold uppercase, two words at a time", "highlight", font="Arial Black",
-       size=88, uppercase=True, outline=7, shadow=3, max_words=2, position="middle"),
+       size=108, uppercase=True, outline=8, shadow=3, max_words=2, position="middle"),
     # bounce: current word jumps
     _s("bounce-yellow", "Current word bounces, yellow", "bounce"),
     _s("bounce-white", "Current word bounces, white", "bounce", highlight="#FFFFFF"),
