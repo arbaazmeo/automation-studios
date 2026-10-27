@@ -1,9 +1,15 @@
 """The web server. The React interface (and you, in the browser) talk to these endpoints."""
 
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from studio import __version__
 from studio.config import ffmpeg_found, settings
+
+# The built React app (created by "npm run build" inside frontend/)
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 app = FastAPI(title="Automation Studios", version=__version__)
 
@@ -22,3 +28,9 @@ def health() -> dict:
             "youtube": bool(settings.youtube_api_key),
         },
     }
+
+
+# Serve the dashboard at http://127.0.0.1:7870/ once it has been built.
+# This must come last so it doesn't hide the /api routes above.
+if FRONTEND_DIST.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="frontend")
