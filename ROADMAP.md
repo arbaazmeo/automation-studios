@@ -147,7 +147,7 @@ Each phase ends with something you can run. Don't start the next phase until the
 - **Learn:** React components, state, file uploads, background jobs
 - **Done when:** you make a video entirely from the browser, with the look you want ✅
 
-### Phase 5 — Captions (built, waiting for the first real test on the laptop)
+### Phase 5 — Captions ✅
 - ✅ Word timings from three sources: the voiceover made here (exact), Groq Whisper
   transcription of an imported voiceover (exact, needs `GROQ_API_KEY`), or the script text
   spread over each scene (estimated, offline)
@@ -162,47 +162,74 @@ Each phase ends with something you can run. Don't start the next phase until the
 - Later: a local (offline) transcriber as an alternative to Groq
 - **Done when:** a Short has animated word-by-word captions burned in, in English and Urdu
 
-### Phase 6 — AI Script Writer
-- Provider layer (Claude primary, Gemini secondary), API keys page
+### Editor Studio (Phases 6–10): a CapCut-style editor, kept simple
+Order chosen so each step builds on the last and nothing has to be rebuilt later. Features are
+*inspired by* popular editors (same kinds of controls and effects), never copies of their
+templates, names or artwork.
+
+### Phase 6 — Tracks & sound (in progress)
+- Project gets **audio tracks** next to the picture track: voice, **music** and **sound effects**
+- Each sound: start time, trim, volume, fade in/out, loop; music **automatically ducks**
+  (gets quieter) while the voice speaks
+- **Free music library** (Openverse, only licences that allow YouTube/commercial use) with
+  one-click add and an automatic credits text for the video description; or upload your own
+- **Done when:** a video has background music that dips under the voice, plus a sound effect
+
+### Phase 7 — Timeline editor screen
+- Player on top, **multi-track timeline** below (picture, captions, voice, music, effects)
+- Drag to move, drag edges to trim, split, delete, **undo/redo**, zoom, snapping
+- Everything the automatic steps make can be fixed here by hand
+- **Done when:** you can rearrange and trim a finished project without re-generating anything
+
+### Phase 8 — Caption editor
+- Click a caption to edit text and timing; per-caption overrides of the style
+- Full style controls: font, size, colours, outline, shadow, box, spacing, position (drag on
+  the video), in / out / loop animations, emphasis on single words
+- **Hover a caption template to see it play on your own video** (short sample render)
+- **Done when:** you can restyle one caption without touching the others
+
+### Phase 9 — Effects & transitions pack
+- Effects on any clip or time range: black noise/static, fade in/out (black/white), glitch,
+  RGB split, shake, flash, zoom blur, light leak, film burn, VHS…
+- Extra transitions: spin, pull in/out, blur zoom, flash, glitch
+- Hover preview for every effect and transition
+- **Done when:** you can drop an effect on part of a scene and preview it in a second
+
+### Phase 10 — Text & overlays
+- Titles, lower-thirds, sticker/emoji images, logo watermark, each with animations
+- **Done when:** a video has an animated title and a watermark
+
+### Phase 11 — AI Script Writer
+- Provider layer (Claude primary, Gemini secondary)
 - Inputs: topic, reference scripts or competitor video, target length/word count, tone, language
 - Output: scenes JSON (narration + timing + image prompt) + title/description/tags
 - Topic Ideas, Viral Score (rubric-based)
-- **Learn:** prompt design, structured outputs, handling API errors & retries
 - **Done when:** a topic becomes a ready-to-render project
 
-### Phase 7 — Visual Prompts & Bulk Images
-- Style Presets: upload reference images → AI writes a reusable style description
-- Character sheets (name + description + face reference) for consistency
-- Bulk generation with progress grid, reroll, approve, ZIP download
-- **Done when:** a whole project's scene images are generated in one click, in one consistent style
+### Phase 12 — Image Studio (Whisk-style)
+- Combine a **subject**, a **scene** and a **style** reference image into new images, the way
+  Google's Whisk does, built on the **official Gemini image API** (no copying of Whisk itself)
+- Saved styles and characters for consistency across a whole video; reroll, approve, bulk
+  generate every scene, ZIP download
+- **Done when:** a whole project's scene images are generated in one click, in one style
 
-### Phase 8 — Batch & Autopilot
+### Phase 13 — Batch & Autopilot
 - Job queue stored in SQLite: line up many renders/voiceovers, live progress, cancel, retry
-- Folder of scripts/topics → queued videos, `.done.json` / `.error.txt`, resume after crash
-- Autopilot: topic → script → voice → images → render, pausing at checkpoints you choose
-- Presets & Brand Kit
+- Folder of scripts/topics → queued videos, resume after crash
+- Autopilot: topic → script → voice → images → captions → music → render, with checkpoints
 - **Done when:** you queue 10 topics at night and have 10 videos in the morning
 
-### Phase 9 — Timeline Editor
-- Stage 1: player + waveform + thumbnail track, click to seek
-- Stage 2: reorder, trim, swap image, change transition per clip
-- Stage 3: per-clip zoom/position/rotation, motion presets
-- Stage 4: keyframes, undo/redo, split/ripple delete
-- **Done when:** you can fix a bad scene without re-running the whole pipeline
+### Phase 14 — Competitor Intelligence v2
+- Port StudioFlow's channel analysis; snapshots over time; outlier videos → topic ideas
 
-### Phase 10 — Competitor Intelligence v2
-- Port StudioFlow's channel cloner to the new engine; store snapshots in SQLite
-- Outlier detection over time, thumbnail/title patterns, "send to Script Writer"
-- **Done when:** one click turns a competitor's outlier video into topic ideas for you
+### Phase 15 — Publishing
+- YouTube upload (OAuth), scheduling, thumbnails, description with music credits
 
-### Phase 11 — Publishing & Explainer mode
-- YouTube upload (OAuth), scheduling, thumbnail upload
-- Explainer/doodle render style with an icon library (OpenMoji), 1:1 export
-- Caption info-card pop-ups
-
-### Phase 12 — Polish & packaging
-- Settings page, logs viewer, error reporting, disk-space cleanup
-- One-click installer for Windows
+### Phase 16 — Reliability & packaging
+- Automatic project backups and "restore previous version"
+- Error log viewer, disk-space warnings, cleanup of old previews
+- Settings page for keys (no more editing .env by hand)
+- One-click Windows installer and update button
 
 ---
 
