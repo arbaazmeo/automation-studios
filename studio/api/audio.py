@@ -4,13 +4,14 @@ import shutil
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from studio.api.projects import Store, _load, _save_uploads
 from studio.media import MediaError, probe_duration
 from studio.mixing import credits_text
 from studio.models import AudioClip, Project
-from studio.music_library import LibraryError, Track, download, search
+from studio.music_library import LibraryError, Track, archive_file_url, download, search
 
 router = APIRouter(tags=["audio"])
 
@@ -75,6 +76,15 @@ def music_search(q: str = "", kind: Kind = "music") -> list[Track]:
         return search(q, kind)
     except LibraryError as err:
         raise HTTPException(status_code=502, detail=str(err)) from None
+
+
+@router.get("/api/music/archive/{identifier}")
+def archive_track(identifier: str) -> RedirectResponse:
+    """Send the browser to an Internet Archive item's MP3 (used for listening)."""
+    try:
+        return RedirectResponse(archive_file_url(identifier))
+    except LibraryError as err:
+        raise HTTPException(status_code=404, detail=str(err)) from None
 
 
 @router.post("/api/projects/{slug}/audio-clips/library")

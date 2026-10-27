@@ -1,5 +1,6 @@
 import re
 import subprocess
+from pathlib import Path
 
 import httpx
 import pytest
@@ -68,8 +69,8 @@ def test_clip_length(tmp_path):
 
 def test_mix_without_music_is_just_the_voice():
     project = Project(slug="p", title="p", audio="audio/v.mp3", audio_duration=3)
-    inputs, graph, out = build_mix(project, __import__("pathlib").Path("."), 3)
-    assert inputs == ["-i", "audio/v.mp3"]
+    inputs, graph, out = build_mix(project, Path("."), 3)
+    assert inputs == ["-i", str(Path("audio/v.mp3"))]  # "audio\\v.mp3" on Windows
     assert "amix" not in graph and out == "[aout]"
 
 
@@ -205,3 +206,49 @@ def test_audio_api(project_folder, tmp_path, monkeypatch):
         assert client.delete("/api/projects/mix/audio-clips/nope").status_code == 404
     finally:
         app.dependency_overrides.clear()
+
+
+def test_library_falls_back_to_the_internet_archive(monkeypatch):
+    from studio import music_library
+
+    calls = []
+
+    def fake_get(url, params=None, timeout=None):
+        calls.append(url)
+        if "openverse" in url:
+            raise httpx.ReadTimeout("The read operation timed out")
+        if "advancedsearch" in url:
+            return FakeResponse({"response": {"docs": [
+                {"identifier": "calm-piano-01", "title": "Calm Piano", "creator": "Ann",
+                 "licenseurl": "http://creativecommons.org/licenses/by/4.0/"},
+                {"identifier": "old-song", "title": "Old Song", "creator": ["A", "B"],
+                 "licenseurl": "http://creativecommons.org/publicdomain/mark/1.0/"},
+                {"identifier": "nc-song", "title": "No", "creator": "C",
+                 "licenseurl": "http://creativecommons.org/licenses/by-nc/4.0/"},
+            ]}})  # fmt: skip
+        if "metadata" in url:
+            return FakeResponse({"files": [{"name": "cover.jpg"}, {"name": "Calm Piano.mp3"}]})
+        raise AssertionError(url)
+
+    monkeypatch.setattr(httpx, "get", fake_get)
+    tracks = music_library.search("calm")
+
+    assert sum("openverse" in c for c in calls) == 2  # tried twice before giving up
+    assert [t.title for t in tracks] == ["Calm Piano", "Old Song"]  # non-commercial left out
+    assert tracks[0].license == "by" and "Ann" in tracks[0].credit
+    assert tracks[1].license == "pdm" and tracks[1].credit is None
+    assert tracks[0].url == "/api/music/archive/calm-piano-01"
+    assert music_library.archive_file_url("calm-piano-01").endswith("/calm-piano-01/Calm Piano.mp3")
+
+
+def test_library_explains_when_everything_is_down(monkeypatch):
+    from studio import music_library
+
+    def down(*args, **kwargs):
+        raise httpx.ConnectError("no internet")
+
+    monkeypatch.setattr(httpx, "get", down)
+    with pytest.raises(music_library.LibraryError, match="Upload my own"):
+        music_library.search("calm")
+    with pytest.raises(music_library.LibraryError, match="valid"):
+        music_library.archive_file_url("../etc/passwd")

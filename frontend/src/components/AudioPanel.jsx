@@ -69,7 +69,7 @@ export default function AudioPanel({ project, onChange }) {
 
   const doSearch = async (event) => {
     event.preventDefault();
-    const found = await run("Searching free music…", () =>
+    const found = await run("Searching the free libraries… (this can take up to a minute)", () =>
       api(`/music/search?q=${encodeURIComponent(query)}&kind=${kind}`),
     );
     if (found) setResults(found);
