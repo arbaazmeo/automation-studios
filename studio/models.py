@@ -5,6 +5,7 @@ A Project holds the settings for one video and a list of Scenes. A Scene is one
 the next scene starts. Everything is saved to projects/<slug>/project.json.
 """
 
+import uuid
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -25,6 +26,24 @@ class Scene(BaseModel):
     media: str | None = Field(None, description="Image/clip path, relative to the project folder")
     transition: str = Field("fade", description="Transition into this scene")
     motion: str = Field("auto", description="Camera motion, e.g. zoom-in, pan-left")
+
+
+class AudioClip(BaseModel):
+    """A piece of music or a sound effect placed on the timeline."""
+
+    id: str = Field(default_factory=lambda: uuid.uuid4().hex[:10])
+    kind: Literal["music", "sfx"] = "music"
+    name: str = ""
+    path: str = Field(description="Audio file, relative to the project folder")
+    start: float = Field(0.0, ge=0, description="When it starts in the video (seconds)")
+    offset: float = Field(0.0, ge=0, description="Skip this much of the file's beginning")
+    duration: float | None = Field(None, gt=0, description="How long it plays; None = to the end")
+    volume: float = Field(0.25, ge=0, le=2, description="1 = original loudness")
+    fade_in: float = Field(1.0, ge=0, le=30)
+    fade_out: float = Field(2.0, ge=0, le=30)
+    loop: bool = Field(True, description="Repeat the file until the clip ends")
+    duck: bool = Field(True, description="Get quieter while the voice is speaking")
+    credit: str | None = Field(None, description="Attribution to put in the video description")
 
 
 class CaptionSettings(BaseModel):
@@ -50,6 +69,8 @@ class Project(BaseModel):
     captions: CaptionSettings = Field(default_factory=CaptionSettings)
     audio: str | None = Field(None, description="Voiceover path, relative to the project folder")
     audio_duration: float | None = Field(None, ge=0, description="Voiceover length in seconds")
+    voice_volume: float = Field(1.0, ge=0, le=2)
+    audio_clips: list[AudioClip] = Field(default_factory=list, description="Music and sound FX")
     scenes: list[Scene] = Field(default_factory=list)
 
     @field_validator("scenes")

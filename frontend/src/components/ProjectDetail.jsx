@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { api } from "../api.js";
+import AudioPanel from "./AudioPanel.jsx";
 import CaptionsPanel from "./CaptionsPanel.jsx";
 import MediaPanel from "./MediaPanel.jsx";
 import RenderPanel from "./RenderPanel.jsx";
@@ -34,6 +35,7 @@ export default function ProjectDetail({ slug, onBack }) {
           <MediaPanel project={project} onChange={setProject} />
           <ScenesTable project={project} onChange={setProject} />
           <CaptionsPanel project={project} onChange={setProject} />
+          <AudioPanel key={`audio-${project.slug}`} project={project} onChange={setProject} />
           <RenderPanel key={`render-${project.slug}`} project={project} onChange={setProject} />
         </>
       )}

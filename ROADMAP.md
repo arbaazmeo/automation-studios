@@ -167,7 +167,7 @@ Order chosen so each step builds on the last and nothing has to be rebuilt later
 *inspired by* popular editors (same kinds of controls and effects), never copies of their
 templates, names or artwork.
 
-### Phase 6 — Tracks & sound (in progress)
+### Phase 6 — Tracks & sound (built, waiting for the first real test on the laptop)
 - Project gets **audio tracks** next to the picture track: voice, **music** and **sound effects**
 - Each sound: start time, trim, volume, fade in/out, loop; music **automatically ducks**
   (gets quieter) while the voice speaks

@@ -24,6 +24,7 @@ from typing import Literal
 from studio.captions import caption_file
 from studio.effects import AUTO_MOTIONS, MOTIONS, fx_filter, motion_exprs, xfade_name
 from studio.media import MediaError, detect_encoder, probe_size
+from studio.mixing import build_mix, credits_text
 from studio.models import AspectRatio, Project
 
 Quality = Literal["preview", "final"]
@@ -105,6 +106,9 @@ def plan_render(
     missing = [s.media for s in project.scenes if s.media and not (folder / s.media).is_file()]
     if missing:
         raise RenderError(f"Missing media files: {', '.join(missing)}")
+    lost_sounds = [c.name or c.path for c in project.audio_clips if not (folder / c.path).is_file()]
+    if lost_sounds:
+        raise RenderError(f"Missing music/sound files: {', '.join(lost_sounds)}")
     if project.captions.enabled and not (folder / "captions" / "words.json").is_file():
         raise RenderError("Captions are on but haven't been made yet: press 'Make captions'")
 
@@ -328,18 +332,26 @@ def render_project(
             "\n".join(f"file '{p.resolve().as_posix()}'" for p in paths), encoding="utf-8"
         )
         tmp_output = output.with_suffix(".tmp.mp4")
+        total_seconds = plan.total_frames / plan.fps
+        # Voice + music + sound effects, mixed into one soundtrack
+        audio_inputs, audio_graph, audio_out = build_mix(project, folder, total_seconds)
         _run_ffmpeg(
             [
                 "ffmpeg", "-y", "-v", "error",
                 "-f", "concat", "-safe", "0", "-i", str(list_file),
-                "-i", str(folder / project.audio),
-                "-map", "0:v", "-map", "1:a", "-c:v", "copy",
+                *audio_inputs,
+                "-filter_complex", audio_graph,
+                "-map", "0:v", "-map", audio_out, "-c:v", "copy",
                 "-c:a", "aac", "-b:a", "192k",
-                "-t", f"{plan.total_frames / plan.fps:.3f}",
+                "-t", f"{total_seconds:.3f}",
                 "-movflags", "+faststart", str(tmp_output),
             ]
         )  # fmt: skip
         os.replace(tmp_output, output)
+        credits = credits_text(project)
+        if credits:  # music that asks for credit: ready to paste into the description
+            (folder / "meta").mkdir(exist_ok=True)
+            (folder / "meta" / "credits.txt").write_text(credits, encoding="utf-8")
         done += 1
         report()
     finally:

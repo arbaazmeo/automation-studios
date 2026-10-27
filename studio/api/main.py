@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from studio import __version__
-from studio.api import captions, projects, voices
+from studio.api import audio, captions, projects, voices
 from studio.config import check_env_file, ffmpeg_found, reload_settings, settings
 from studio.effects import FX, MOTIONS, TEMPLATES, available_transitions
 from studio.media import detect_encoder
@@ -18,6 +18,7 @@ app = FastAPI(title="Automation Studios", version=__version__)
 app.include_router(projects.router)
 app.include_router(voices.router)
 app.include_router(captions.router)
+app.include_router(audio.router)
 
 
 @app.get("/api/health")
