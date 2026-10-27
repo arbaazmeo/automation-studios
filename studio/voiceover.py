@@ -1,0 +1,159 @@
+"""Turn a project's script into a voiceover, or attach a voiceover you already have.
+
+Two ways to make a video:
+
+1. Script first: write narration per scene → generate_voiceover() speaks every
+   scene, joins them into audio/voice.mp3 and sets each scene's start time from
+   the real audio length. Sync is exact because we measured it.
+2. Voiceover first: you already have an MP3 and timestamped images →
+   import_voiceover() copies it in; scene start times come from the image names.
+"""
+
+import asyncio
+import json
+import re
+import shutil
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+
+from studio.media import concat_audio, probe_duration, to_wav
+from studio.models import Project, Scene
+from studio.projects import ProjectStore
+from studio.voice import Word, synthesize
+
+AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac"}
+MAX_PARALLEL = 4  # how many scenes to request from the voice service at once
+
+Synthesizer = Callable[[str, str, Path, str], Awaitable[list[Word]]]
+
+
+def split_script(text: str) -> list[str]:
+    """Split a script into scenes: one paragraph (separated by a blank line) per scene."""
+    return [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+
+
+def set_script(store: ProjectStore, slug: str, text: str) -> Project:
+    """Put one paragraph of narration on each scene, adding or removing scenes to match.
+
+    Existing scenes keep their image and settings. Start times stay as they are
+    until a voiceover is generated, which sets the real ones.
+    """
+    paragraphs = split_script(text)
+    if not paragraphs:
+        raise ValueError("The script is empty")
+
+    project = store.load(slug)
+    old = project.scenes
+    last_start = old[-1].start if old else -1.0
+    scenes = []
+    for i, paragraph in enumerate(paragraphs):
+        if i < len(old):
+            scenes.append(old[i].model_copy(update={"text": paragraph}))
+        else:  # temporary start times after the existing scenes
+            last_start += 1
+            scenes.append(Scene(start=last_start, text=paragraph))
+
+    project.scenes = scenes
+    project = Project.model_validate(project.model_dump())
+    store.save(project)
+    return project
+
+
+async def generate_voiceover(
+    store: ProjectStore,
+    slug: str,
+    voice: str | None = None,
+    rate: str | None = None,
+    synth: Synthesizer | None = None,
+) -> Project:
+    """Speak every scene, join them into audio/voice.mp3 and re-time the scenes."""
+    synth = synth or synthesize
+    project = store.load(slug)
+    if voice:
+        project.voice = voice
+    if rate:
+        project.voice_rate = rate
+    project = Project.model_validate(project.model_dump())  # checks the rate format
+
+    if not project.scenes:
+        raise ValueError("Add a script first: the project has no scenes")
+    for number, scene in enumerate(project.scenes, start=1):
+        if not scene.text.strip():
+            raise ValueError(f"Scene {number} has no narration")
+
+    folder = store.folder(slug) / "audio"
+    scene_dir = folder / "scenes"
+    if scene_dir.exists():
+        shutil.rmtree(scene_dir)  # remove clips from an older script
+    scene_dir.mkdir(parents=True)
+
+    # Ask for several scenes at the same time, but not too many
+    limit = asyncio.Semaphore(MAX_PARALLEL)
+
+    async def speak(number: int, scene: Scene) -> tuple[Path, list[Word]]:
+        path = scene_dir / f"scene_{number:03d}.mp3"
+        async with limit:
+            words = await synth(scene.text, project.voice, path, project.voice_rate)
+        return path, words
+
+    results = await asyncio.gather(
+        *(speak(n, scene) for n, scene in enumerate(project.scenes, start=1))
+    )
+
+    # Each scene starts where the previous one's audio ended. We measure exact
+    # WAV copies (see media.to_wav) so the times don't drift over many scenes.
+    start = 0.0
+    scenes: list[Scene] = []
+    wavs: list[Path] = []
+    all_words: list[dict] = []
+    for number, (scene, (path, words)) in enumerate(zip(project.scenes, results, strict=True), 1):
+        wav = path.with_suffix(".wav")
+        to_wav(path, wav)
+        wavs.append(wav)
+        scenes.append(scene.model_copy(update={"start": round(start, 3)}))
+        all_words += [
+            {
+                "scene": number,
+                "text": w.text,
+                "start": round(start + w.start, 3),
+                "end": round(start + w.end, 3),
+            }
+            for w in words
+        ]
+        start += probe_duration(wav)
+
+    voice_file = folder / "voice.mp3"
+    concat_audio(wavs, voice_file)
+    (folder / "words.json").write_text(json.dumps(all_words, indent=1), encoding="utf-8")
+
+    project.scenes = scenes
+    project.audio = "audio/voice.mp3"
+    project.audio_duration = round(probe_duration(voice_file), 3)
+    project = Project.model_validate(project.model_dump())
+    store.save(project)
+    return project
+
+
+def import_voiceover(store: ProjectStore, slug: str, source: str | Path) -> Project:
+    """Copy an existing voiceover file into the project."""
+    source = Path(source)
+    if not source.is_file():
+        raise FileNotFoundError(f"File not found: {source}")
+    if source.suffix.lower() not in AUDIO_EXTENSIONS:
+        raise ValueError(f"Not an audio file: {source.name}")
+
+    project = store.load(slug)
+    duration = probe_duration(source)
+    if project.scenes and duration <= project.scenes[-1].start:
+        raise ValueError(
+            f"This voiceover is {duration:.1f}s long, but the last scene starts at "
+            f"{project.scenes[-1].start:.1f}s"
+        )
+
+    target = store.folder(slug) / "audio" / f"voiceover{source.suffix.lower()}"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, target)
+    project.audio = target.relative_to(store.folder(slug)).as_posix()
+    project.audio_duration = round(duration, 3)
+    store.save(project)
+    return project

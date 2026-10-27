@@ -117,10 +117,10 @@ Each phase ends with something you can run. Don't start the next phase until the
 - **Learn:** Pydantic models, JSON, unit tests
 - **Done when:** tests pass for timecode parsing and a project survives save → load
 
-### Phase 2 — Voice engine
-- edge-tts per scene with **word timings**; voice picker with cached previews (incl. Urdu)
-- Combine scene audio into one track; exact scene durations
-- Import an existing voiceover instead (duration from FFprobe)
+### Phase 2 — Voice engine (built, waiting for the first real voice test on the laptop)
+- ✅ edge-tts per scene with **word timings**; voice picker with cached previews (incl. Urdu)
+- ✅ Combine scene audio into one track; exact scene durations (measured on WAV copies, so no drift)
+- ✅ Import an existing voiceover instead (duration from FFprobe)
 - **Learn:** `async`/`await`, audio formats
 - **Done when:** a script produces `voice.mp3` + a JSON list of every word's start/end time
 

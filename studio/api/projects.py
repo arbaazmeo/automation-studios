@@ -3,11 +3,14 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from studio.config import settings
+from studio.media import MediaError
 from studio.models import AspectRatio, Project
 from studio.projects import ProjectNotFound, ProjectStore
+from studio.voiceover import generate_voiceover, import_voiceover, set_script
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -26,6 +29,19 @@ class NewProject(BaseModel):
 
 class ImportRequest(BaseModel):
     folder: str = Field(description="Folder on this computer with 0-00.png, 0-06.png, ...")
+
+
+class ScriptRequest(BaseModel):
+    text: str = Field(description="Narration; one paragraph per scene, separated by blank lines")
+
+
+class VoiceoverRequest(BaseModel):
+    voice: str | None = None
+    rate: str | None = Field(None, pattern=r"^[+-]\d{1,3}%$", examples=["+10%"])
+
+
+class ImportVoiceoverRequest(BaseModel):
+    path: str = Field(description="An MP3/WAV/M4A file on this computer")
 
 
 class ImportResult(BaseModel):
@@ -63,3 +79,46 @@ def import_media(slug: str, body: ImportRequest, store: Store) -> ImportResult:
     except FileNotFoundError as err:
         raise HTTPException(status_code=400, detail=str(err)) from None
     return ImportResult(project=project, skipped=skipped)
+
+
+@router.put("/{slug}/script")
+def update_script(slug: str, body: ScriptRequest, store: Store) -> Project:
+    _load(store, slug)
+    try:
+        return set_script(store, slug, body.text)
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from None
+
+
+@router.post("/{slug}/voiceover")
+async def create_voiceover(slug: str, body: VoiceoverRequest, store: Store) -> Project:
+    _load(store, slug)
+    try:
+        return await generate_voiceover(store, slug, voice=body.voice, rate=body.rate)
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from None
+    except MediaError as err:
+        raise HTTPException(status_code=500, detail=str(err)) from None
+    except Exception as err:  # network problems, unknown voice, service down...
+        raise HTTPException(status_code=502, detail=f"Voice service error: {err}") from None
+
+
+@router.post("/{slug}/import-voiceover")
+def attach_voiceover(slug: str, body: ImportVoiceoverRequest, store: Store) -> Project:
+    _load(store, slug)
+    try:
+        return import_voiceover(store, slug, body.path)
+    except (FileNotFoundError, ValueError, MediaError) as err:
+        raise HTTPException(status_code=400, detail=str(err)) from None
+
+
+@router.get("/{slug}/files/{file_path:path}")
+def get_file(slug: str, file_path: str, store: Store) -> FileResponse:
+    """Send a file from inside the project folder (audio, images, renders)."""
+    _load(store, slug)
+    folder = store.folder(slug).resolve()
+    target = (folder / file_path).resolve()
+    # Refuse anything outside the project folder, e.g. "../../.env"
+    if not target.is_relative_to(folder) or not target.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+    return FileResponse(target)

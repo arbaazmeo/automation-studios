@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { api, formatTime } from "../api.js";
+import VoicePanel from "./VoicePanel.jsx";
 
 export default function ProjectDetail({ slug, onBack }) {
   const [project, setProject] = useState(null);
@@ -67,9 +68,11 @@ export default function ProjectDetail({ slug, onBack }) {
             {message && <p className="mt-3 text-sm text-emerald-300">{message}</p>}
           </form>
 
+          <VoicePanel key={project.slug} project={project} onChange={setProject} />
+
           <h2 className="mt-10 font-semibold">Scenes ({project.scenes.length})</h2>
           {project.scenes.length === 0 ? (
-            <p className="mt-2 text-sm text-slate-500">No scenes yet. Import images above.</p>
+            <p className="mt-2 text-sm text-slate-500">No scenes yet. Import images or write a script above.</p>
           ) : (
             <div className="mt-3 overflow-x-auto rounded-xl border border-slate-800">
               <table className="w-full text-left text-sm">
@@ -78,6 +81,7 @@ export default function ProjectDetail({ slug, onBack }) {
                     <th className="px-4 py-2">#</th>
                     <th className="px-4 py-2">Starts at</th>
                     <th className="px-4 py-2">Media</th>
+                    <th className="px-4 py-2">Narration</th>
                     <th className="px-4 py-2">Transition</th>
                   </tr>
                 </thead>
@@ -87,6 +91,9 @@ export default function ProjectDetail({ slug, onBack }) {
                       <td className="px-4 py-2 text-slate-500">{i + 1}</td>
                       <td className="px-4 py-2 font-mono">{formatTime(scene.start)}</td>
                       <td className="px-4 py-2">{scene.media ?? "—"}</td>
+                      <td className="max-w-md truncate px-4 py-2 text-slate-300" title={scene.text}>
+                        {scene.text || "—"}
+                      </td>
                       <td className="px-4 py-2 text-slate-400">{scene.transition}</td>
                     </tr>
                   ))}

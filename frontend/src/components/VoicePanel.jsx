@@ -1,0 +1,161 @@
+import { useEffect, useState } from "react";
+
+import { api, formatTime } from "../api.js";
+
+const SPEEDS = ["-20%", "-10%", "+0%", "+10%", "+20%"];
+
+export default function VoicePanel({ project, onChange }) {
+  const [voices, setVoices] = useState([]);
+  const [script, setScript] = useState(() => project.scenes.map((s) => s.text).join("\n\n").trim());
+  const [voice, setVoice] = useState(project.voice);
+  const [rate, setRate] = useState(project.voice_rate);
+  const [audioPath, setAudioPath] = useState("");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api("/voices").then(setVoices).catch((err) => setError(err.message));
+  }, []);
+
+  // Group voices by language for the dropdown
+  const languages = [...new Set(voices.map((v) => v.language))];
+  const sceneCount = script.split(/\n\s*\n/).filter((p) => p.trim()).length;
+
+  async function run(label, action) {
+    setBusy(label);
+    setError("");
+    try {
+      onChange(await action());
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const saveScript = () =>
+    run("Saving script…", () =>
+      api(`/projects/${project.slug}/script`, { method: "PUT", body: { text: script } }),
+    );
+
+  const generate = () =>
+    run("Generating voiceover… this can take a minute for long scripts", async () => {
+      await api(`/projects/${project.slug}/script`, { method: "PUT", body: { text: script } });
+      return api(`/projects/${project.slug}/voiceover`, { method: "POST", body: { voice, rate } });
+    });
+
+  const importAudio = () =>
+    run("Importing voiceover…", () =>
+      api(`/projects/${project.slug}/import-voiceover`, { method: "POST", body: { path: audioPath } }),
+    );
+
+  async function preview() {
+    setError("");
+    setBusy("Loading preview…");
+    try {
+      const res = await fetch(`/api/voices/${voice}/preview`);
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.detail ?? "Preview failed");
+      }
+      // Turn the downloaded MP3 into a temporary link the browser can play
+      const url = URL.createObjectURL(await res.blob());
+      await new Audio(url).play();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const input = "rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none focus:border-sky-500";
+  const button = "rounded-lg px-4 py-2 font-medium disabled:opacity-40";
+
+  return (
+    <section className="mt-8 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+      <h2 className="font-semibold">Script & Voice</h2>
+      <p className="mt-1 text-sm text-slate-400">
+        Write the narration. Leave an empty line between paragraphs: <b>each paragraph becomes one scene</b>.
+      </p>
+
+      <textarea
+        value={script}
+        onChange={(e) => setScript(e.target.value)}
+        rows={8}
+        placeholder={"Long ago, people lived in caves...\n\nThey told stories around the fire..."}
+        className={`${input} mt-4 w-full font-mono text-sm`}
+      />
+      <p className="mt-1 text-xs text-slate-500">{sceneCount} scenes</p>
+
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <select value={voice} onChange={(e) => setVoice(e.target.value)} className={input}>
+          {languages.map((language) => (
+            <optgroup key={language} label={language}>
+              {voices
+                .filter((v) => v.language === language)
+                .map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name} ({v.gender})
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+        </select>
+        <button type="button" onClick={preview} className={`${button} border border-slate-700 hover:border-slate-500`}>
+          ▶ Preview
+        </button>
+        <label className="flex items-center gap-2 text-sm text-slate-400">
+          Speed
+          <select value={rate} onChange={(e) => setRate(e.target.value)} className={input}>
+            {SPEEDS.map((s) => (
+              <option key={s} value={s}>
+                {s === "+0%" ? "Normal" : s}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-3">
+        <button onClick={saveScript} disabled={!!busy || !sceneCount} className={`${button} border border-slate-700 hover:border-slate-500`}>
+          Save script
+        </button>
+        <button onClick={generate} disabled={!!busy || !sceneCount} className={`${button} bg-emerald-600 hover:bg-emerald-500`}>
+          🎙 Generate voiceover
+        </button>
+      </div>
+
+      {busy && <p className="mt-3 text-sm text-sky-300">{busy}</p>}
+      {error && <p className="mt-3 text-sm text-red-400">{error}</p>}
+
+      {project.audio && (
+        <div className="mt-6">
+          <p className="text-sm text-slate-400">
+            Voiceover · {formatTime(project.audio_duration ?? 0)} · {project.audio}
+          </p>
+          {/* the ?v= part makes the browser load the new file after re-generating */}
+          <audio
+            controls
+            src={`/api/projects/${project.slug}/files/${project.audio}?v=${project.updated_at}`}
+            className="mt-2 w-full"
+          />
+        </div>
+      )}
+
+      <details className="mt-6 text-sm">
+        <summary className="cursor-pointer text-slate-400">Already have a voiceover file?</summary>
+        <div className="mt-3 flex flex-wrap gap-3">
+          <input
+            value={audioPath}
+            onChange={(e) => setAudioPath(e.target.value)}
+            placeholder="C:\Users\Arbaa\Downloads\my voiceover.mp3"
+            className={`${input} min-w-0 flex-1`}
+          />
+          <button onClick={importAudio} disabled={!!busy || !audioPath.trim()} className={`${button} bg-sky-600 hover:bg-sky-500`}>
+            Use this file
+          </button>
+        </div>
+      </details>
+    </section>
+  );
+}

@@ -16,6 +16,8 @@ class Settings(BaseSettings):
 
     # Where video projects are stored
     projects_dir: Path = Field(Path("projects"), validation_alias="STUDIO_PROJECTS_DIR")
+    # Re-creatable files such as voice previews
+    cache_dir: Path = Field(Path(".cache"), validation_alias="STUDIO_CACHE_DIR")
 
     # API keys (empty until you add them to .env)
     anthropic_api_key: str = ""

@@ -33,8 +33,10 @@ class Project(BaseModel):
     updated_at: datetime = Field(default_factory=_now)
     formats: list[AspectRatio] = Field(default_factory=lambda: ["16:9"], min_length=1)
     voice: str = "en-US-GuyNeural"
+    voice_rate: str = Field("+0%", pattern=r"^[+-]\d{1,3}%$", description="Speech speed")
     style_preset: str | None = None
     audio: str | None = Field(None, description="Voiceover path, relative to the project folder")
+    audio_duration: float | None = Field(None, ge=0, description="Voiceover length in seconds")
     scenes: list[Scene] = Field(default_factory=list)
 
     @field_validator("scenes")
