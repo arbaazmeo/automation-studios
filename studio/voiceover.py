@@ -27,6 +27,12 @@ MAX_PARALLEL = 4  # how many scenes to request from the voice service at once
 Synthesizer = Callable[[str, str, Path, str], Awaitable[list[Word]]]
 
 
+def _forget_captions(store: ProjectStore, project: Project) -> None:
+    """A new voiceover makes old caption timings wrong, so remove them."""
+    (store.folder(project.slug) / "captions" / "words.json").unlink(missing_ok=True)
+    project.captions.enabled = False
+
+
 def split_script(text: str) -> list[str]:
     """Split a script into scenes.
 
@@ -145,6 +151,7 @@ async def generate_voiceover(
     project.scenes = scenes
     project.audio = "audio/voice.mp3"
     project.audio_duration = round(probe_duration(voice_file), 3)
+    _forget_captions(store, project)
     project = Project.model_validate(project.model_dump())
     store.save(project)
     return project
@@ -171,5 +178,6 @@ def import_voiceover(store: ProjectStore, slug: str, source: str | Path) -> Proj
     shutil.copy2(source, target)
     project.audio = target.relative_to(store.folder(slug)).as_posix()
     project.audio_duration = round(duration, 3)
+    _forget_captions(store, project)
     store.save(project)
     return project

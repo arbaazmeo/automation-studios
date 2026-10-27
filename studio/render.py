@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
+from studio.captions import caption_file
 from studio.effects import AUTO_MOTIONS, MOTIONS, fx_filter, motion_exprs, xfade_name
 from studio.media import MediaError, detect_encoder, probe_size
 from studio.models import AspectRatio, Project
@@ -81,6 +82,7 @@ class RenderPlan:
     spans: list[SceneSpan]
     pieces: list[Piece] = field(default_factory=list)
     fx: str | None = None  # FFmpeg filters applied to every frame (atmosphere FX)
+    captions: str | None = None  # .ass subtitle file name (inside the work folder)
 
 
 def plan_render(
@@ -103,6 +105,8 @@ def plan_render(
     missing = [s.media for s in project.scenes if s.media and not (folder / s.media).is_file()]
     if missing:
         raise RenderError(f"Missing media files: {', '.join(missing)}")
+    if project.captions.enabled and not (folder / "captions" / "words.json").is_file():
+        raise RenderError("Captions are on but haven't been made yet: press 'Make captions'")
 
     width, height = size or SIZES[quality][aspect]
     fps = fps or FPS[quality]
@@ -239,7 +243,16 @@ def piece_command(
     else:
         chains.append("[s0]null[mix]")
     # Atmosphere FX (grain, colour looks...) go over the finished picture
-    chains.append(f"[mix]{plan.fx}[v]" if plan.fx else "[mix]null[v]")
+    chains.append(f"[mix]{plan.fx}[look]" if plan.fx else "[mix]null[look]")
+    if plan.captions:
+        # Captions on top of everything. The subtitles use the whole video's clock,
+        # so shift this piece to its real time, draw them, then shift it back.
+        offset = piece.start / plan.fps
+        chains.append(
+            f"[look]setpts=PTS+{offset:.6f}/TB,ass={plan.captions},setpts=PTS-STARTPTS[v]"
+        )
+    else:
+        chains.append("[look]null[v]")
 
     return args + [
         "-filter_complex", ";".join(chains), "-map", "[v]",
@@ -248,8 +261,8 @@ def piece_command(
     ]  # fmt: skip
 
 
-def _run_ffmpeg(args: list[str]) -> None:
-    result = subprocess.run(args, capture_output=True, text=True, check=False)
+def _run_ffmpeg(args: list[str], cwd: Path | None = None) -> None:
+    result = subprocess.run(args, capture_output=True, text=True, check=False, cwd=cwd)
     if result.returncode != 0:
         lines = "\n".join(result.stderr.strip().splitlines()[-6:])
         raise MediaError(f"FFmpeg failed:\n{lines}")
@@ -270,6 +283,7 @@ def render_project(
     encoder: str | None = None,
 ) -> Path:
     """Render the project to renders/<quality>_<aspect>.mp4 and return its path."""
+    folder = folder.resolve()  # FFmpeg runs inside the work folder, so use full paths
     plan = plan_render(project, folder, aspect, quality, size=size, fps=fps)
     encoder = encoder or detect_encoder()
     name = f"{'video' if quality == 'final' else 'preview'}_{aspect.replace(':', 'x')}"
@@ -289,8 +303,18 @@ def render_project(
     report()
     paths = [work / f"piece_{n:04d}.mp4" for n in range(len(plan.pieces))]
 
+    if project.captions.enabled:
+        ass = caption_file(project, folder, aspect, plan.width, plan.height)
+        (work / "captions.ass").write_text(ass, encoding="utf-8")
+        # keep a copy next to the other caption files, e.g. for editing in Aegisub
+        (folder / "captions" / f"captions_{aspect.replace(':', 'x')}.ass").write_text(
+            ass, encoding="utf-8"
+        )
+        plan.captions = "captions.ass"
+
     def render_piece(n: int) -> None:
-        _run_ffmpeg(piece_command(plan, plan.pieces[n], paths[n], encoder, quality))
+        command = piece_command(plan, plan.pieces[n], paths[n], encoder, quality)
+        _run_ffmpeg(command, cwd=work)
 
     try:
         # Two pieces at a time keeps a 4-core laptop busy without running out of memory

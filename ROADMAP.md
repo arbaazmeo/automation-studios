@@ -133,7 +133,7 @@ Each phase ends with something you can run. Don't start the next phase until the
 - **Learn:** `subprocess`, FFmpeg filter graphs, threads
 - **Done when:** a 3-minute video with transitions renders faster than StudioFlow did and stays in sync
 
-### Phase 4 — Web UI v1 + job queue (in progress)
+### Phase 4 — Web UI v1 + styles ✅
 - ✅ **Browse buttons**: voiceover file, images, whole image folder; drag & drop (files are uploaded
   into the project)
 - ✅ Images with **any names**: time-named files (`0-06.png`) use their times; numbered/plain names
@@ -143,18 +143,23 @@ Each phase ends with something you can run. Don't start the next phase until the
   vignette, letterbox, flicker, glow, VHS, colour looks…) and 12 one-click style templates
   (documentary, horror, cinematic, bedtime story, retro VHS, noir…). Every one is render-tested
 - ✅ Per-scene transition and camera motion in the scenes table
-- Job queue with live progress, cancel, retry, stored in SQLite (renders, voiceovers, batches)
+- ➡ The multi-video job queue moved to Phase 8, where batch rendering needs it
 - **Learn:** React components, state, file uploads, background jobs
-- **Done when:** you can queue several renders, walk away, and come back to finished videos
+- **Done when:** you make a video entirely from the browser, with the look you want ✅
 
-### Phase 5 — Captions (next)
-- Word-by-word captions from the voiceover's word timings (`audio/words.json`); for imported
-  voiceovers, timings from a transcriber (Groq Whisper API, local fallback)
-- **30+ caption styles**: karaoke highlight, word pop/bounce, typewriter, glow, outline, boxed,
-  1-line / 2-line, top / middle / bottom, keyword colour highlight
-- Fonts that support Urdu and Hindi as well as English
-- Safe areas for Shorts (captions stay clear of the YouTube/TikTok buttons)
-- Edit caption text before rendering; export `.srt` / `.ass` as separate files too
+### Phase 5 — Captions (built, waiting for the first real test on the laptop)
+- ✅ Word timings from three sources: the voiceover made here (exact), Groq Whisper
+  transcription of an imported voiceover (exact, needs `GROQ_API_KEY`), or the script text
+  spread over each scene (estimated, offline)
+- ✅ **35 caption styles** with 8 animations: karaoke fill, highlight, bounce, pop, word-by-word,
+  typewriter, fade, static; boxed, outlined, neon, serif, comic, viral bold uppercase…
+- ✅ Position (bottom / middle / top), words on screen, CAPITALS; Shorts captions sit above
+  the app buttons
+- ✅ Edit caption text line by line (unchanged lines keep exact timing); `.srt` and `.ass` files
+  saved for YouTube or other editors
+- ✅ Drawn during the normal render (no extra encoding pass); a new voiceover clears old captions
+- Urdu / Hindi: uses Windows' own fonts through libass; check on the laptop
+- Later: a local (offline) transcriber as an alternative to Groq
 - **Done when:** a Short has animated word-by-word captions burned in, in English and Urdu
 
 ### Phase 6 — AI Script Writer
@@ -172,6 +177,7 @@ Each phase ends with something you can run. Don't start the next phase until the
 - **Done when:** a whole project's scene images are generated in one click, in one consistent style
 
 ### Phase 8 — Batch & Autopilot
+- Job queue stored in SQLite: line up many renders/voiceovers, live progress, cancel, retry
 - Folder of scripts/topics → queued videos, `.done.json` / `.error.txt`, resume after crash
 - Autopilot: topic → script → voice → images → render, pausing at checkpoints you choose
 - Presets & Brand Kit

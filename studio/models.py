@@ -11,6 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 AspectRatio = Literal["16:9", "9:16", "1:1"]
+Position = Literal["bottom", "middle", "top"]
 
 
 def _now() -> datetime:
@@ -26,6 +27,16 @@ class Scene(BaseModel):
     motion: str = Field("auto", description="Camera motion, e.g. zoom-in, pan-left")
 
 
+class CaptionSettings(BaseModel):
+    """Whether and how captions are drawn on the video (see studio/captions.py)."""
+
+    enabled: bool = False
+    style: str = "highlight-yellow"
+    position: Position | None = None  # None = the style's own position
+    max_words: int | None = Field(None, ge=1, le=12)  # words on screen at once
+    uppercase: bool | None = None  # None = the style decides
+
+
 class Project(BaseModel):
     slug: str = Field(description="Folder name, e.g. why-ancient-humans-saw-colors")
     title: str
@@ -36,6 +47,7 @@ class Project(BaseModel):
     voice_rate: str = Field("+0%", pattern=r"^[+-]\d{1,3}%$", description="Speech speed")
     style_preset: str | None = None
     fx: list[str] = Field(default_factory=list, description="Atmosphere FX, e.g. grain, warm")
+    captions: CaptionSettings = Field(default_factory=CaptionSettings)
     audio: str | None = Field(None, description="Voiceover path, relative to the project folder")
     audio_duration: float | None = Field(None, ge=0, description="Voiceover length in seconds")
     scenes: list[Scene] = Field(default_factory=list)
