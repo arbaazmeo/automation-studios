@@ -201,3 +201,24 @@ def test_render_api_needs_voiceover(tmp_path):
         assert "voiceover" in response.json()["detail"]
     finally:
         app.dependency_overrides.clear()
+
+
+def test_render_api_with_a_relative_projects_folder(media_project, tmp_path, monkeypatch):
+    """Like on a real laptop: the app is started inside its folder and projects live in
+    'projects', a short (relative) path. Rendering must still report where the video is."""
+    monkeypatch.chdir(media_project.root.parent)
+    relative = ProjectStore("projects")
+    assert relative.root == media_project.root  # the store turns it into a full path
+    app.dependency_overrides[get_store] = lambda: relative
+    client = TestClient(app)
+    try:
+        client.post("/api/projects/media/render", json={"aspect": "16:9"})
+        for _ in range(240):
+            status = client.get("/api/projects/media/render").json()
+            if status["state"] in ("done", "error"):
+                break
+            time.sleep(0.25)
+        assert status["state"] == "done", status["error"]
+        assert status["output"] == "renders/preview_16x9.mp4"
+    finally:
+        app.dependency_overrides.clear()

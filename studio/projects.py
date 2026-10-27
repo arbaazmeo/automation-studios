@@ -35,7 +35,8 @@ class ProjectStore:
     """All projects inside one root folder (normally ./projects)."""
 
     def __init__(self, root: str | Path):
-        self.root = Path(root)
+        # Always a full path (like C:/Users/...), so paths inside a project compare correctly
+        self.root = Path(root).resolve()
 
     def folder(self, slug: str) -> Path:
         # Only allow simple slugs, so a request can never reach outside the root folder
