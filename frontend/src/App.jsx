@@ -4,7 +4,7 @@ import ProjectDetail from "./components/ProjectDetail.jsx";
 import ProjectsPanel from "./components/ProjectsPanel.jsx";
 
 // Phases finished so far (see ROADMAP.md)
-const READY_PHASE = 3;
+const READY_PHASE = 5;
 
 // The tools from ROADMAP.md. Each one gets its own page as we build it.
 const TOOLS = [
@@ -68,6 +68,15 @@ export default function App() {
               AI Video <span className="bg-gradient-to-r from-sky-400 to-fuchsia-400 bg-clip-text text-transparent">Automation</span>
             </h1>
             <p className="mt-2 text-slate-400">From idea to finished video: script, voice, images, edit, captions.</p>
+
+            {health?.warnings?.map((warning) => (
+              <p
+                key={warning}
+                className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm text-amber-200"
+              >
+                ⚠ {warning}
+              </p>
+            ))}
 
             {health && (
               <div className="mt-6 flex flex-wrap gap-2">

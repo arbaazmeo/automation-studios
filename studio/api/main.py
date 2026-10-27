@@ -23,7 +23,18 @@ app.include_router(captions.router)
 @app.get("/api/health")
 def health() -> dict:
     """A quick 'is everything OK?' check."""
+    warnings = []
+    # Notepad likes to save ".env" as ".env.txt", which the app can't see
+    for wrong in (".env.txt", ".env.env"):
+        if Path(wrong).is_file():
+            warnings.append(
+                f"Found '{wrong}': the app only reads a file named exactly '.env'. "
+                "Copy its lines into .env, then delete it."
+            )
+    if not Path(".env").is_file():
+        warnings.append("No .env file yet: copy .env.example to .env to add your API keys.")
     return {
+        "warnings": warnings,
         "status": "ok",
         "version": __version__,
         "ffmpeg": ffmpeg_found(),
