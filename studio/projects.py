@@ -99,7 +99,8 @@ class ProjectStore:
         skipped: list[str] = []
         imported: set[float] = set()
 
-        for file in sorted(source.iterdir()):
+        # Sort by lowercase name so the order is the same on Windows and Linux
+        for file in sorted(source.iterdir(), key=lambda f: (f.name.lower(), f.name)):
             start = timecode_from_filename(file)
             is_media = file.is_file() and file.suffix.lower() in MEDIA_EXTENSIONS
             # Skip non-media files, names without a timecode, and a second file for the same time

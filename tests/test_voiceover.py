@@ -32,6 +32,12 @@ def test_split_script():
     assert split_script("  \n\n  ") == []
 
 
+def test_split_script_one_line_per_scene():
+    assert split_script("First line.\nSecond line.\n\n") == ["First line.", "Second line."]
+    # with blank lines, a paragraph may span several lines
+    assert split_script("A\nB\n\nC") == ["A\nB", "C"]
+
+
 def test_set_script_keeps_images_and_adds_scenes(store):
     project = store.load("voice-test")
     project.scenes = [
@@ -47,10 +53,20 @@ def test_set_script_keeps_images_and_adds_scenes(store):
     assert [s.start for s in project.scenes] == [0, 5, 6]
 
 
-def test_set_script_removes_extra_scenes(store):
+def test_set_script_removes_extra_scenes_without_images(store):
     set_script(store, "voice-test", SCRIPT)
     project = set_script(store, "voice-test", "Just one scene now.")
     assert len(project.scenes) == 1
+
+
+def test_set_script_never_drops_images(store):
+    project = store.load("voice-test")
+    project.scenes = [Scene(start=t, media=f"images/{t}.png") for t in range(11)]
+    store.save(project)
+
+    with pytest.raises(ValueError, match="1 scenes but the project has 11"):
+        set_script(store, "voice-test", "Everything in one paragraph.")
+    assert len(store.load("voice-test").scenes) == 11  # nothing was lost
 
 
 def test_set_script_rejects_empty(store):

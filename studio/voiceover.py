@@ -28,15 +28,25 @@ Synthesizer = Callable[[str, str, Path, str], Awaitable[list[Word]]]
 
 
 def split_script(text: str) -> list[str]:
-    """Split a script into scenes: one paragraph (separated by a blank line) per scene."""
-    return [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+    """Split a script into scenes.
+
+    Paragraphs separated by a blank line are scenes. If there are no blank lines
+    at all, every line is its own scene (handy for one-sentence-per-line scripts).
+    """
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+    if len(paragraphs) == 1:
+        lines = [line.strip() for line in paragraphs[0].splitlines() if line.strip()]
+        if len(lines) > 1:
+            return lines
+    return paragraphs
 
 
 def set_script(store: ProjectStore, slug: str, text: str) -> Project:
     """Put one paragraph of narration on each scene, adding or removing scenes to match.
 
-    Existing scenes keep their image and settings. Start times stay as they are
-    until a voiceover is generated, which sets the real ones.
+    Existing scenes keep their image and settings. Scenes with an image are never
+    removed silently: if the script is shorter than that, it's an error. Start times
+    stay as they are until a voiceover is generated, which sets the real ones.
     """
     paragraphs = split_script(text)
     if not paragraphs:
@@ -44,6 +54,12 @@ def set_script(store: ProjectStore, slug: str, text: str) -> Project:
 
     project = store.load(slug)
     old = project.scenes
+    dropped_media = [s.media for s in old[len(paragraphs) :] if s.media]
+    if dropped_media:
+        raise ValueError(
+            f"The script has {len(paragraphs)} scenes but the project has {len(old)} "
+            f"(with images). Write one paragraph per image, or remove images first."
+        )
     last_start = old[-1].start if old else -1.0
     scenes = []
     for i, paragraph in enumerate(paragraphs):

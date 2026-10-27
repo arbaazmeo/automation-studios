@@ -68,11 +68,12 @@ def test_import_media(store, tmp_path):
     project, skipped = store.import_media("imported", source)
 
     assert [s.start for s in project.scenes] == [0, 6, 73]
+    # "0-06.jpg" comes before "0-06.PNG" alphabetically (ignoring case), so it wins
     assert [s.media for s in project.scenes] == [
         "images/0-00.png",
-        "images/0-06.png",
+        "images/0-06.jpg",
         "images/1-13.jpg",
     ]
-    assert sorted(skipped) == ["0-06.jpg", "cover.png", "notes.txt"]
+    assert sorted(skipped) == ["0-06.PNG", "cover.png", "notes.txt"]
     assert (store.root / "imported" / "images" / "1-13.jpg").is_file()
     assert store.load("imported").scenes == project.scenes  # saved to disk

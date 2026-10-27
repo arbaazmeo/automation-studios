@@ -4,6 +4,17 @@ import { api, formatTime } from "../api.js";
 
 const SPEEDS = ["-20%", "-10%", "+0%", "+10%", "+20%"];
 
+// Same rule as split_script() in studio/voiceover.py: paragraphs are scenes,
+// and if there are no blank lines at all, every line is a scene.
+function splitScript(text) {
+  const paragraphs = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  if (paragraphs.length === 1) {
+    const lines = paragraphs[0].split("\n").map((l) => l.trim()).filter(Boolean);
+    if (lines.length > 1) return lines;
+  }
+  return paragraphs;
+}
+
 export default function VoicePanel({ project, onChange }) {
   const [voices, setVoices] = useState([]);
   const [script, setScript] = useState(() => project.scenes.map((s) => s.text).join("\n\n").trim());
@@ -19,7 +30,8 @@ export default function VoicePanel({ project, onChange }) {
 
   // Group voices by language for the dropdown
   const languages = [...new Set(voices.map((v) => v.language))];
-  const sceneCount = script.split(/\n\s*\n/).filter((p) => p.trim()).length;
+  const sceneCount = splitScript(script).length;
+  const imageCount = project.scenes.filter((s) => s.media).length;
 
   async function run(label, action) {
     setBusy(label);
@@ -75,7 +87,8 @@ export default function VoicePanel({ project, onChange }) {
     <section className="mt-8 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
       <h2 className="font-semibold">Script & Voice</h2>
       <p className="mt-1 text-sm text-slate-400">
-        Write the narration. Leave an empty line between paragraphs: <b>each paragraph becomes one scene</b>.
+        Write the narration. <b>Each paragraph becomes one scene</b> (or each line, if there are no empty
+        lines). Scene 1 gets image 1, scene 2 gets image 2, and so on.
       </p>
 
       <textarea
@@ -85,7 +98,15 @@ export default function VoicePanel({ project, onChange }) {
         placeholder={"Long ago, people lived in caves...\n\nThey told stories around the fire..."}
         className={`${input} mt-4 w-full font-mono text-sm`}
       />
-      <p className="mt-1 text-xs text-slate-500">{sceneCount} scenes</p>
+      <p className="mt-1 text-xs text-slate-500">
+        {sceneCount} scenes{imageCount > 0 && ` · ${imageCount} images`}
+      </p>
+      {imageCount > 0 && sceneCount > 0 && sceneCount !== imageCount && (
+        <p className="mt-1 text-xs text-amber-300">
+          ⚠ The script has {sceneCount} scenes but there are {imageCount} images. Give each image its own
+          paragraph or line.
+        </p>
+      )}
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <select value={voice} onChange={(e) => setVoice(e.target.value)} className={input}>
