@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from studio import __version__
 from studio.api import captions, projects, voices
-from studio.config import ffmpeg_found, settings
+from studio.config import check_env_file, ffmpeg_found, reload_settings, settings
 from studio.effects import FX, MOTIONS, TEMPLATES, available_transitions
 from studio.media import detect_encoder
 
@@ -33,6 +33,8 @@ def health() -> dict:
             )
     if not Path(".env").is_file():
         warnings.append("No .env file yet: copy .env.example to .env to add your API keys.")
+    warnings += check_env_file()
+    reload_settings()  # pick up keys you just added, without restarting
     return {
         "warnings": warnings,
         "status": "ok",

@@ -1,5 +1,6 @@
 """App settings, read from environment variables and the .env file."""
 
+import re
 import shutil
 from pathlib import Path
 
@@ -8,7 +9,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8-sig", extra="ignore"
+    )
 
     # Where the web app listens
     host: str = Field("127.0.0.1", validation_alias="STUDIO_HOST")
@@ -29,6 +32,51 @@ class Settings(BaseSettings):
 def ffmpeg_found() -> bool:
     """True if the ffmpeg program can be found on this computer."""
     return shutil.which("ffmpeg") is not None
+
+
+KNOWN_NAMES = {
+    "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY", "YOUTUBE_API_KEY",
+    "STUDIO_HOST", "STUDIO_PORT", "STUDIO_PROJECTS_DIR", "STUDIO_CACHE_DIR",
+    "STUDIO_VIDEO_ENCODER",
+}  # fmt: skip
+
+
+def reload_settings() -> None:
+    """Read .env again, so new API keys work without restarting the app."""
+    fresh = Settings()
+    for name in Settings.model_fields:
+        setattr(settings, name, getattr(fresh, name))
+
+
+def check_env_file(path: Path = Path(".env")) -> list[str]:
+    """Find common mistakes in .env. Messages name the settings, never their values."""
+    if not path.is_file():
+        return []
+    problems = []
+    text = path.read_text(encoding="utf-8-sig", errors="replace")
+    for number, raw in enumerate(text.splitlines(), start=1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" not in line:
+            problems.append(f".env line {number} has no '=' (it should look like NAME=value)")
+            continue
+        name, value = (part.strip() for part in line.split("=", 1))
+        if name.upper() not in KNOWN_NAMES:
+            squashed = re.sub(r"[^A-Z]", "", name.upper())  # "Groq api-key" → "GROQAPIKEY"
+            close = sorted(k for k in KNOWN_NAMES if k.replace("_", "") == squashed)
+            hint = f" Did you mean {close[0]}?" if close else ""
+            problems.append(f".env line {number}: unknown name '{name}'.{hint}")
+        # Two settings stuck together on one line, e.g. "...abcGROQ_API_KEY=gsk..."
+        joined = re.search(r"([A-Z]+_API_KEY|STUDIO_[A-Z_]+)\s*=", value)
+        if joined:
+            problems.append(
+                f".env line {number}: '{name}' and '{joined.group(1)}' are on the same line. "
+                f"Put {joined.group(1)} on its own line."
+            )
+        if " " in value.strip("'\""):
+            problems.append(f".env line {number}: the value of {name} contains a space")
+    return problems
 
 
 settings = Settings()
