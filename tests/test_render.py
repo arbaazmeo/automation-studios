@@ -146,11 +146,32 @@ def test_render_api(media_project):
     try:
         options = client.get("/api/render-options").json()
         assert "fade" in options["transitions"] and "zoom-in" in options["motions"]
+        assert "grain" in options["fx"] and options["templates"][0]["name"] == "documentary"
 
-        styled = client.patch("/api/projects/media/style", json={"transition": "dissolve"}).json()
-        assert {s["transition"] for s in styled["scenes"]} == {"dissolve"}
+        styled = client.patch(
+            "/api/projects/media/style", json={"transition": "pixel-dissolve"}
+        ).json()
+        assert {s["transition"] for s in styled["scenes"]} == {"pixel-dissolve"}
         bad = client.patch("/api/projects/media/style", json={"transition": "explode"})
         assert bad.status_code == 400
+
+        # a template sets transition, motion and FX; your own choices win over it
+        styled = client.patch(
+            "/api/projects/media/style", json={"template": "noir", "motion": "pan-left"}
+        ).json()
+        assert styled["style_preset"] == "noir"
+        assert styled["fx"] == ["black-white", "strong-vignette", "grain"]
+        assert {s["motion"] for s in styled["scenes"]} == {"pan-left"}
+        assert {s["transition"] for s in styled["scenes"]} == {"fade"}
+        assert (
+            client.patch("/api/projects/media/style", json={"fx": ["glitter"]}).status_code == 400
+        )
+        assert client.patch("/api/projects/media/style", json={"template": "x"}).status_code == 400
+
+        # one scene can have its own transition
+        one = client.patch("/api/projects/media/scenes/1", json={"transition": "radial"}).json()
+        assert [s["transition"] for s in one["scenes"]] == ["fade", "radial", "fade"]
+        assert client.patch("/api/projects/media/scenes/7", json={}).status_code == 404
 
         started = client.post("/api/projects/media/render", json={"aspect": "16:9"})
         assert started.status_code == 202

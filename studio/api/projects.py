@@ -10,10 +10,11 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from studio.config import settings
+from studio.effects import FX, MOTIONS, TEMPLATES, TRANSITIONS
 from studio.media import MediaError
 from studio.models import AspectRatio, Project
 from studio.projects import ProjectNotFound, ProjectStore
-from studio.render import MOTIONS, TRANSITIONS, Quality, RenderError, plan_render
+from studio.render import Quality, RenderError, plan_render
 from studio.render_jobs import RenderStatus, get_status, start_render
 from studio.voiceover import generate_voiceover, import_voiceover, set_script
 
@@ -58,8 +59,25 @@ class ImportVoiceoverRequest(BaseModel):
 
 
 class StyleRequest(BaseModel):
+    template: str | None = Field(None, description="Apply a ready-made style first")
     transition: str | None = Field(None, description="Transition for every scene")
     motion: str | None = Field(None, description="Camera motion for every scene")
+    fx: list[str] | None = Field(None, description="Atmosphere FX for the whole video")
+
+
+class SceneStyleRequest(BaseModel):
+    transition: str | None = Field(None, description="Transition into this scene")
+    motion: str | None = None
+
+
+def _check_style(transition: str | None, motion: str | None, fx: list[str] | None = None) -> None:
+    if transition is not None and transition not in TRANSITIONS:
+        raise HTTPException(status_code=400, detail=f"Unknown transition '{transition}'")
+    if motion is not None and motion not in MOTIONS:
+        raise HTTPException(status_code=400, detail=f"Unknown motion '{motion}'")
+    unknown = [name for name in fx or [] if name not in FX]
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"Unknown FX: {', '.join(unknown)}")
 
 
 class RenderRequest(BaseModel):
@@ -228,14 +246,37 @@ def get_file(slug: str, file_path: str, store: Store) -> FileResponse:
 
 @router.patch("/{slug}/style")
 def update_style(slug: str, body: StyleRequest, store: Store) -> Project:
-    """Set the same transition and/or camera motion on every scene."""
+    """Set the look of the whole video: a template and/or transition, motion and FX."""
     project = _load(store, slug)
-    if body.transition is not None and body.transition not in TRANSITIONS:
-        raise HTTPException(status_code=400, detail=f"Unknown transition '{body.transition}'")
-    if body.motion is not None and body.motion not in MOTIONS:
-        raise HTTPException(status_code=400, detail=f"Unknown motion '{body.motion}'")
-    changes = body.model_dump(exclude_none=True)
+    transition, motion, fx = body.transition, body.motion, body.fx
+    if body.template is not None:
+        template = next((t for t in TEMPLATES if t.name == body.template), None)
+        if template is None:
+            raise HTTPException(status_code=400, detail=f"Unknown template '{body.template}'")
+        # Anything you chose yourself wins over the template
+        transition = transition or template.transition
+        motion = motion or template.motion
+        fx = template.fx if fx is None else fx
+        project.style_preset = template.name
+    _check_style(transition, motion, fx)
+
+    changes = {k: v for k, v in {"transition": transition, "motion": motion}.items() if v}
     project.scenes = [scene.model_copy(update=changes) for scene in project.scenes]
+    if fx is not None:
+        project.fx = fx
+    store.save(project)
+    return project
+
+
+@router.patch("/{slug}/scenes/{index}")
+def update_scene_style(slug: str, index: int, body: SceneStyleRequest, store: Store) -> Project:
+    """Give one scene its own transition or camera motion. index starts at 0."""
+    project = _load(store, slug)
+    if not 0 <= index < len(project.scenes):
+        raise HTTPException(status_code=404, detail=f"There is no scene {index + 1}")
+    _check_style(body.transition, body.motion)
+    changes = body.model_dump(exclude_none=True)
+    project.scenes[index] = project.scenes[index].model_copy(update=changes)
     store.save(project)
     return project
 

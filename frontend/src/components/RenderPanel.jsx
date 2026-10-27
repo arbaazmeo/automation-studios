@@ -8,10 +8,10 @@ const QUALITIES = {
 };
 
 // "slide-left" → "Slide left"
-const nice = (name) => name[0].toUpperCase() + name.slice(1).replace("-", " ");
+const nice = (name) => name[0].toUpperCase() + name.slice(1).replaceAll("-", " ");
 
 export default function RenderPanel({ project, onChange }) {
-  const [options, setOptions] = useState({ transitions: [], motions: [] });
+  const [options, setOptions] = useState({ transitions: [], motions: [], fx: [], templates: [] });
   const [aspect, setAspect] = useState(project.formats[0]);
   const [quality, setQuality] = useState("preview");
   const [status, setStatus] = useState(null);
@@ -64,20 +64,45 @@ export default function RenderPanel({ project, onChange }) {
     }
   }
 
+  function toggleFx(name) {
+    const fx = project.fx.includes(name) ? project.fx.filter((f) => f !== name) : [...project.fx, name];
+    setStyle({ fx });
+  }
+
   const percent = status?.total ? Math.round((100 * status.done) / status.total) : 0;
   const input = "rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none focus:border-sky-500";
   const latest = renders[0];
 
   return (
     <section className="mt-8 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
-      <h2 className="font-semibold">Render video</h2>
+      <h2 className="font-semibold">Style & render</h2>
       <p className="mt-1 text-sm text-slate-400">
-        Images + voiceover → MP4, with transitions and camera motion. Make a quick preview first, then the final.
+        Pick a template or mix your own look, make a quick preview, then the final video. Each scene can also have its
+        own transition and motion in the scenes table above.
       </p>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <h3 className="mt-5 text-sm font-semibold text-slate-300">Style templates</h3>
+      <div className="mt-2 grid gap-2 sm:grid-cols-3 lg:grid-cols-4">
+        {options.templates.map((t) => (
+          <button
+            key={t.name}
+            onClick={() => setStyle({ template: t.name })}
+            className={`rounded-xl border p-3 text-left ${
+              project.style_preset === t.name
+                ? "border-fuchsia-500 bg-fuchsia-500/10"
+                : "border-slate-800 hover:border-slate-600"
+            }`}
+          >
+            <div className="text-sm font-medium">{nice(t.name)}</div>
+            <div className="text-xs text-slate-500">{t.description}</div>
+          </button>
+        ))}
+      </div>
+
+      <h3 className="mt-5 text-sm font-semibold text-slate-300">Or choose each part yourself</h3>
+      <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="text-sm text-slate-400">
-          Transition
+          Transition (all scenes)
           <select value={transition} onChange={(e) => setStyle({ transition: e.target.value })} className={`${input} mt-1 w-full`}>
             {options.transitions.map((t) => (
               <option key={t} value={t}>
@@ -87,7 +112,7 @@ export default function RenderPanel({ project, onChange }) {
           </select>
         </label>
         <label className="text-sm text-slate-400">
-          Camera motion
+          Camera motion (all scenes)
           <select value={motion} onChange={(e) => setStyle({ motion: e.target.value })} className={`${input} mt-1 w-full`}>
             {options.motions.map((m) => (
               <option key={m} value={m}>
@@ -116,6 +141,23 @@ export default function RenderPanel({ project, onChange }) {
             ))}
           </select>
         </label>
+      </div>
+
+      <p className="mt-4 text-sm text-slate-400">Atmosphere FX (combine as many as you like)</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {options.fx.map((name) => (
+          <button
+            key={name}
+            onClick={() => toggleFx(name)}
+            className={`rounded-full border px-3 py-1 text-xs ${
+              project.fx.includes(name)
+                ? "border-fuchsia-500 bg-fuchsia-500/15 text-fuchsia-200"
+                : "border-slate-700 text-slate-400 hover:border-slate-500"
+            }`}
+          >
+            {nice(name)}
+          </button>
+        ))}
       </div>
 
       <button

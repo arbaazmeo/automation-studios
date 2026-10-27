@@ -139,16 +139,23 @@ Each phase ends with something you can run. Don't start the next phase until the
 - ✅ Images with **any names**: time-named files (`0-06.png`) use their times; numbered/plain names
   (`1.png, 2.png, 10.png`) go in natural order, spread evenly over the voiceover
 - ✅ **Editable scene times** with image thumbnails, "paste all times at once", remove one / clear all
-- Atmosphere FX (snow, film grain, light leaks, vignette, dust) and per-scene transition/motion
+- ✅ **Style library (110 choices)**: 59 transitions, 17 camera motions, 22 atmosphere FX (grain,
+  vignette, letterbox, flicker, glow, VHS, colour looks…) and 12 one-click style templates
+  (documentary, horror, cinematic, bedtime story, retro VHS, noir…). Every one is render-tested
+- ✅ Per-scene transition and camera motion in the scenes table
 - Job queue with live progress, cancel, retry, stored in SQLite (renders, voiceovers, batches)
 - **Learn:** React components, state, file uploads, background jobs
 - **Done when:** you can queue several renders, walk away, and come back to finished videos
 
-### Phase 5 — Captions
-- ASS captions from word timings: karaoke highlight, 1-line/2-line, safe areas for Shorts
-- 10 starter presets (grow to 30+), preview in browser
-- Transcriber for imported audio (Groq API → SRT/VTT/TXT)
-- **Done when:** a Short has word-by-word animated captions burned in
+### Phase 5 — Captions (next)
+- Word-by-word captions from the voiceover's word timings (`audio/words.json`); for imported
+  voiceovers, timings from a transcriber (Groq Whisper API, local fallback)
+- **30+ caption styles**: karaoke highlight, word pop/bounce, typewriter, glow, outline, boxed,
+  1-line / 2-line, top / middle / bottom, keyword colour highlight
+- Fonts that support Urdu and Hindi as well as English
+- Safe areas for Shorts (captions stay clear of the YouTube/TikTok buttons)
+- Edit caption text before rendering; export `.srt` / `.ass` as separate files too
+- **Done when:** a Short has animated word-by-word captions burned in, in English and Urdu
 
 ### Phase 6 — AI Script Writer
 - Provider layer (Claude primary, Gemini secondary), API keys page

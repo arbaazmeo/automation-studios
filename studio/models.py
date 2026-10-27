@@ -35,6 +35,7 @@ class Project(BaseModel):
     voice: str = "en-US-GuyNeural"
     voice_rate: str = Field("+0%", pattern=r"^[+-]\d{1,3}%$", description="Speech speed")
     style_preset: str | None = None
+    fx: list[str] = Field(default_factory=list, description="Atmosphere FX, e.g. grain, warm")
     audio: str | None = Field(None, description="Voiceover path, relative to the project folder")
     audio_duration: float | None = Field(None, ge=0, description="Voiceover length in seconds")
     scenes: list[Scene] = Field(default_factory=list)

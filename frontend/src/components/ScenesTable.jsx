@@ -8,6 +8,11 @@ export default function ScenesTable({ project, onChange }) {
   const [paste, setPaste] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [options, setOptions] = useState({ transitions: [], motions: [] });
+
+  useEffect(() => {
+    api("/render-options").then(setOptions).catch(() => {});
+  }, []);
 
   useEffect(() => {
     setTimes(project.scenes.map((s) => formatTime(s.start)));
@@ -29,6 +34,9 @@ export default function ScenesTable({ project, onChange }) {
 
   const saveTimes = () =>
     call(() => api(`${base}/timings`, { method: "PUT", body: { times } }), "✓ Times saved");
+
+  const styleScene = (index, change) =>
+    call(() => api(`${base}/scenes/${index}`, { method: "PATCH", body: change }));
 
   const removeScene = (index) => call(() => api(`${base}/scenes/${index}`, { method: "DELETE" }));
 
@@ -107,7 +115,8 @@ export default function ScenesTable({ project, onChange }) {
               <th className="px-3 py-2">Image</th>
               <th className="px-3 py-2">Starts at</th>
               <th className="px-3 py-2">Narration</th>
-              <th className="px-3 py-2">Transition</th>
+              <th className="px-3 py-2">Transition in</th>
+              <th className="px-3 py-2">Motion</th>
               <th className="px-3 py-2" />
             </tr>
           </thead>
@@ -138,7 +147,36 @@ export default function ScenesTable({ project, onChange }) {
                 <td className="max-w-md truncate px-3 py-2 text-slate-300" title={scene.text}>
                   {scene.text || "—"}
                 </td>
-                <td className="px-3 py-2 text-slate-400">{scene.transition}</td>
+                <td className="px-3 py-2">
+                  {i === 0 ? (
+                    <span className="text-slate-600">—</span>
+                  ) : (
+                    <select
+                      value={scene.transition}
+                      onChange={(e) => styleScene(i, { transition: e.target.value })}
+                      className={`${input} max-w-36`}
+                    >
+                      {options.transitions.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </td>
+                <td className="px-3 py-2">
+                  <select
+                    value={scene.motion}
+                    onChange={(e) => styleScene(i, { motion: e.target.value })}
+                    className={`${input} max-w-32`}
+                  >
+                    {options.motions.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </td>
                 <td className="px-3 py-2 text-right">
                   <button onClick={() => removeScene(i)} title="Remove this scene" className="text-slate-500 hover:text-red-400">
                     ✕

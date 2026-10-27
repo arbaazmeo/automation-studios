@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
+from studio.effects import AUTO_MOTIONS, MOTIONS, fx_filter, motion_exprs, xfade_name
 from studio.media import MediaError, detect_encoder, probe_size
 from studio.models import AspectRatio, Project
 
@@ -34,33 +35,6 @@ SIZES: dict[Quality, dict[AspectRatio, tuple[int, int]]] = {
 FPS: dict[Quality, int] = {"final": 30, "preview": 24}
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
-
-# Friendly name → FFmpeg xfade transition. "cut" means no transition.
-TRANSITIONS = {
-    "fade": "fade",
-    "fade-black": "fadeblack",
-    "fade-white": "fadewhite",
-    "dissolve": "dissolve",
-    "wipe-left": "wipeleft",
-    "wipe-right": "wiperight",
-    "slide-left": "slideleft",
-    "slide-right": "slideright",
-    "slide-up": "slideup",
-    "slide-down": "slidedown",
-    "circle-open": "circleopen",
-    "circle-close": "circleclose",
-    "radial": "radial",
-    "smooth-left": "smoothleft",
-    "smooth-right": "smoothright",
-    "pixelize": "pixelize",
-    "blur": "hblur",
-    "zoom-in": "zoomin",
-    "diagonal": "diagtl",
-    "squeeze": "squeezeh",
-    "cut": None,
-}
-MOTIONS = ["auto", "zoom-in", "zoom-out", "pan-left", "pan-right", "none"]
-_AUTO_MOTIONS = ["zoom-in", "pan-right", "zoom-out", "pan-left"]
 
 
 class RenderError(Exception):
@@ -106,6 +80,7 @@ class RenderPlan:
     total_frames: int
     spans: list[SceneSpan]
     pieces: list[Piece] = field(default_factory=list)
+    fx: str | None = None  # FFmpeg filters applied to every frame (atmosphere FX)
 
 
 def plan_render(
@@ -142,7 +117,7 @@ def plan_render(
     wanted = round(transition_seconds * fps)
     fades = [0]
     for i in range(1, len(starts)):
-        name = TRANSITIONS.get(project.scenes[i].transition, "fade")
+        name = xfade_name(project.scenes[i].transition)
         if name is None or wanted == 0:
             fades.append(0)
         else:
@@ -153,7 +128,7 @@ def plan_render(
     for i, scene in enumerate(project.scenes):
         motion = scene.motion if scene.motion in MOTIONS else "auto"
         if motion == "auto":
-            motion = _AUTO_MOTIONS[i % len(_AUTO_MOTIONS)]
+            motion = AUTO_MOTIONS[i % len(AUTO_MOTIONS)]
         spans.append(
             SceneSpan(
                 index=i,
@@ -170,10 +145,10 @@ def plan_render(
         if body_end > starts[i]:
             pieces.append(Piece(start=starts[i], end=body_end, scenes=(i,)))
         if i + 1 < len(spans) and fades[i + 1] > 0:
-            name = TRANSITIONS.get(project.scenes[i + 1].transition, "fade")
+            name = xfade_name(project.scenes[i + 1].transition)
             pieces.append(Piece(start=body_end, end=ends[i], scenes=(i, i + 1), transition=name))
 
-    return RenderPlan(width, height, fps, total, spans, pieces)
+    return RenderPlan(width, height, fps, total, spans, pieces, fx=fx_filter(project.fx))
 
 
 # ---------------------------------------------------------------- filters
@@ -199,20 +174,6 @@ def _fit_filter(media: Path, width: int, height: int, tag: str) -> str:
     )
 
 
-def _motion_exprs(motion: str, progress: str) -> tuple[str, str, str]:
-    """zoompan expressions (zoom, x, y) for a camera motion. progress goes 0 → 1."""
-    center_x, center_y = "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
-    if motion == "zoom-in":
-        return f"1+0.15*{progress}", center_x, center_y
-    if motion == "zoom-out":
-        return f"1.15-0.15*{progress}", center_x, center_y
-    if motion == "pan-right":
-        return "1.12", f"(iw-iw/zoom)*{progress}", center_y
-    if motion == "pan-left":
-        return "1.12", f"(iw-iw/zoom)*(1-{progress})", center_y
-    return "1", "0", "0"
-
-
 def _scene_chain(span: SceneSpan, piece: Piece, plan: RenderPlan, label: str, out: str) -> str:
     """Filter chain that draws one scene's frames for one piece."""
     w, h, fps, frames = plan.width, plan.height, plan.fps, piece.frames
@@ -224,8 +185,9 @@ def _scene_chain(span: SceneSpan, piece: Piece, plan: RenderPlan, label: str, ou
         # How far through the scene's movement each output frame is (0 → 1),
         # so the motion continues smoothly from one piece to the next
         length = max(span.end - span.first - 1, 1)
-        progress = f"(({piece.start - span.first}+on)/{length})"
-        zoom, x, y = _motion_exprs(span.motion, progress)
+        frame = f"({piece.start - span.first}+on)"  # frame number within the scene
+        progress = f"({frame}/{length})"
+        zoom, x, y = motion_exprs(span.motion, progress, frame, fps)
         fit = _fit_filter(span.media, big_w, big_h, tag=out)
         return (
             f"[{label}]{fit},zoompan=z='{zoom}':x='{x}':y='{y}':d={frames}:s={w}x{h}:fps={fps},"
@@ -272,10 +234,12 @@ def piece_command(
         chains.append(
             f"[s0][s1]xfade=transition={piece.transition}:duration={seconds:.4f}:offset=0,"
             # make sure the piece has exactly the right number of frames
-            f"tpad=stop_mode=clone:stop=2,trim=end_frame={piece.frames}[v]"
+            f"tpad=stop_mode=clone:stop=2,trim=end_frame={piece.frames}[mix]"
         )
     else:
-        chains.append("[s0]null[v]")
+        chains.append("[s0]null[mix]")
+    # Atmosphere FX (grain, colour looks...) go over the finished picture
+    chains.append(f"[mix]{plan.fx}[v]" if plan.fx else "[mix]null[v]")
 
     return args + [
         "-filter_complex", ";".join(chains), "-map", "[v]",
