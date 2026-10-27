@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { api, formatTime } from "../api.js";
+import { api, formatTime, upload } from "../api.js";
 
 const SPEEDS = ["-20%", "-10%", "+0%", "+10%", "+20%"];
 
@@ -21,6 +21,7 @@ export default function VoicePanel({ project, onChange }) {
   const [voice, setVoice] = useState(project.voice);
   const [rate, setRate] = useState(project.voice_rate);
   const [audioPath, setAudioPath] = useState("");
+  const audioInput = useRef(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
 
@@ -56,6 +57,11 @@ export default function VoicePanel({ project, onChange }) {
       return api(`/projects/${project.slug}/voiceover`, { method: "POST", body: { voice, rate } });
     });
 
+  const uploadAudio = (file) =>
+    run("Uploading voiceover…", () =>
+      upload(`/projects/${project.slug}/upload-voiceover`, [file], { fieldName: "file" }),
+    );
+
   const importAudio = () =>
     run("Importing voiceover…", () =>
       api(`/projects/${project.slug}/import-voiceover`, { method: "POST", body: { path: audioPath } }),
@@ -85,7 +91,32 @@ export default function VoicePanel({ project, onChange }) {
 
   return (
     <section className="mt-8 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
-      <h2 className="font-semibold">Script & Voice</h2>
+      <h2 className="font-semibold">Voiceover</h2>
+
+      <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+        <span className="text-sm text-slate-300">Already have a voiceover?</span>
+        <button
+          type="button"
+          disabled={!!busy}
+          onClick={() => audioInput.current.click()}
+          className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium hover:bg-sky-500 disabled:opacity-40"
+        >
+          📁 Browse voiceover…
+        </button>
+        <input
+          ref={audioInput}
+          type="file"
+          accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac"
+          hidden
+          onChange={(e) => {
+            if (e.target.files[0]) uploadAudio(e.target.files[0]);
+            e.target.value = "";
+          }}
+        />
+        <span className="text-xs text-slate-500">MP3, WAV, M4A… Then add images below and set their times.</span>
+      </div>
+
+      <h3 className="mt-6 text-sm font-semibold text-slate-300">Or generate one from a script</h3>
       <p className="mt-1 text-sm text-slate-400">
         Write the narration. <b>Each paragraph becomes one scene</b> (or each line, if there are no empty
         lines). Scene 1 gets image 1, scene 2 gets image 2, and so on.
@@ -164,7 +195,7 @@ export default function VoicePanel({ project, onChange }) {
       )}
 
       <details className="mt-6 text-sm">
-        <summary className="cursor-pointer text-slate-400">Already have a voiceover file?</summary>
+        <summary className="cursor-pointer text-slate-400">Or type the path of a voiceover file</summary>
         <div className="mt-3 flex flex-wrap gap-3">
           <input
             value={audioPath}

@@ -14,9 +14,31 @@ export async function api(path, options = {}) {
   return data;
 }
 
-// 73.5 → "1:13.5"
+// 73.5 → "1:13.5", 6 → "0:06" (rounded to tenths of a second)
 export function formatTime(seconds) {
-  const m = Math.floor(seconds / 60);
-  const s = (seconds % 60).toFixed(seconds % 1 ? 1 : 0).padStart(seconds % 1 ? 4 : 2, "0");
-  return `${m}:${s}`;
+  const tenths = Math.round(seconds * 10);
+  const minutes = Math.floor(tenths / 600);
+  const rest = (tenths - minutes * 600) / 10;
+  const text = rest % 1 ? rest.toFixed(1) : String(rest);
+  return `${minutes}:${text.padStart(rest % 1 ? 4 : 2, "0")}`;
+}
+
+// Send files from the browser to the server (Browse buttons, drag & drop)
+export async function upload(path, files, fields = {}) {
+  const form = new FormData();
+  const field = fields.fieldName ?? "files";
+  for (const file of files) {
+    // Folder uploads know each file's path inside the folder; keep it for the server
+    form.append(field, file, file.webkitRelativePath || file.name);
+  }
+  for (const [key, value] of Object.entries(fields)) {
+    if (key !== "fieldName") form.append(key, value);
+  }
+  const res = await fetch(`/api${path}`, { method: "POST", body: form });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const detail = data?.detail;
+    throw new Error(typeof detail === "string" ? detail : `Upload failed (${res.status})`);
+  }
+  return data;
 }

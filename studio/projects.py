@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from studio.models import AspectRatio, Project, Scene
-from studio.timecode import format_timecode, timecode_from_filename
+from studio.timecode import format_timecode, parse_timecode, timecode_from_filename
 
 SUBFOLDERS = ("audio", "images", "captions", "renders", "meta")
 MEDIA_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".mkv", ".webm"}
@@ -81,42 +81,135 @@ class ProjectStore:
         ]
         return sorted(projects, key=lambda p: p.updated_at, reverse=True)
 
-    def import_media(self, slug: str, source_folder: str | Path) -> tuple[Project, list[str]]:
-        """Copy timecode-named images/clips (0-00.png, 0-06.png, ...) into the project.
+    def import_media(
+        self, slug: str, source_folder: str | Path, timing: str = "auto"
+    ) -> tuple[Project, list[str]]:
+        """Copy images/clips from a folder into the project as scenes.
 
-        Each file becomes a scene starting at its timecode. Existing scenes at the same
-        time get the new media; their text and prompts are kept. Returns the updated
-        project and the names of files that were skipped.
+        timing="filename": each file's name is its start time (0-00.png, 0-06.png, ...).
+        timing="order": files are used in name order (1.png, 2.png, ...). Scene 1 gets
+            the first file, scene 2 the second, and so on. If there are more files than
+            scenes, all scenes are spread evenly over the voiceover; adjust them later.
+        timing="auto": "filename" if any file has a time in its name, else "order".
+
+        Returns the updated project and the names of files that were skipped.
         """
         source = Path(source_folder)
         if not source.is_dir():
             raise FileNotFoundError(f"Folder not found: {source}")
+        if timing not in ("auto", "filename", "order"):
+            raise ValueError(f"Unknown timing {timing!r}")
 
-        project = self.load(slug)
+        files = sorted(
+            (f for f in source.iterdir() if f.is_file()), key=lambda f: natural_key(f.name)
+        )
+        media = [f for f in files if f.suffix.lower() in MEDIA_EXTENSIONS]
+        skipped = [f.name for f in files if f not in media]
+        if not media:
+            raise ValueError("No images or video clips found (png, jpg, webp, mp4, mov...)")
+
+        if timing == "auto":
+            any_named = any(timecode_from_filename(f) is not None for f in media)
+            timing = "filename" if any_named else "order"
+
+        if timing == "filename":
+            project, more_skipped = self._import_by_filename(slug, media)
+        else:
+            project, more_skipped = self._import_in_order(slug, media)
+        project = Project.model_validate(project.model_dump())  # re-sort and re-check scenes
+        self.save(project)
+        return project, skipped + more_skipped
+
+    def _copy_in(self, slug: str, file: Path, name: str) -> str:
         images_dir = self.folder(slug) / "images"
         images_dir.mkdir(exist_ok=True)
+        target = images_dir / name
+        shutil.copy2(file, target)
+        return target.relative_to(self.folder(slug)).as_posix()
+
+    def _import_by_filename(self, slug: str, files: list[Path]) -> tuple[Project, list[str]]:
+        project = self.load(slug)
         scenes = {s.start: s for s in project.scenes}
         skipped: list[str] = []
         imported: set[float] = set()
-
-        # Sort by lowercase name so the order is the same on Windows and Linux
-        for file in sorted(source.iterdir(), key=lambda f: (f.name.lower(), f.name)):
+        for file in files:
             start = timecode_from_filename(file)
-            is_media = file.is_file() and file.suffix.lower() in MEDIA_EXTENSIONS
-            # Skip non-media files, names without a timecode, and a second file for the same time
-            if not is_media or start is None or start in imported:
+            # Skip names without a time, and a second file for the same time
+            if start is None or start in imported:
                 skipped.append(file.name)
                 continue
             imported.add(start)
-            target = images_dir / f"{format_timecode(start)}{file.suffix.lower()}"
-            shutil.copy2(file, target)
-            media = target.relative_to(self.folder(slug)).as_posix()
+            media = self._copy_in(slug, file, f"{format_timecode(start)}{file.suffix.lower()}")
             if start in scenes:
                 scenes[start].media = media
             else:
                 scenes[start] = Scene(start=start, media=media)
-
         project.scenes = list(scenes.values())
-        project = Project.model_validate(project.model_dump())  # re-sort and re-check scenes
-        self.save(project)
         return project, skipped
+
+    def _import_in_order(self, slug: str, files: list[Path]) -> tuple[Project, list[str]]:
+        project = self.load(slug)
+        old = project.scenes
+        if len(files) > len(old):
+            # Spread every scene evenly: over the voiceover if there is one, else 5 s each
+            length = project.audio_duration or 5.0 * len(files)
+            step = length / len(files)
+            starts = [round(i * step, 3) for i in range(len(files))]
+        else:
+            starts = [s.start for s in old[: len(files)]]
+
+        scenes = []
+        for i, file in enumerate(files):
+            base = old[i] if i < len(old) else Scene(start=starts[i])
+            media = self._copy_in(slug, file, f"{i + 1:03d}{file.suffix.lower()}")
+            scenes.append(base.model_copy(update={"start": starts[i], "media": media}))
+        project.scenes = scenes + old[len(files) :]
+        return project, []
+
+    def set_timings(self, slug: str, times: list[str | float]) -> Project:
+        """Set every scene's start time, in order. Times can be 6, "0:06" or "1-13"."""
+        project = self.load(slug)
+        if len(times) != len(project.scenes):
+            raise ValueError(
+                f"Got {len(times)} times for {len(project.scenes)} scenes; give one per scene"
+            )
+        starts = []
+        for n, value in enumerate(times, start=1):
+            try:
+                starts.append(
+                    float(value) if isinstance(value, int | float) else parse_timecode(value)
+                )
+            except ValueError:
+                raise ValueError(f"Scene {n}: {value!r} is not a time like 0:06 or 1:13") from None
+        for n in range(1, len(starts)):
+            if starts[n] <= starts[n - 1]:
+                raise ValueError(f"Scene {n + 1} must start after scene {n}")
+        if project.audio_duration and starts and starts[-1] >= project.audio_duration:
+            raise ValueError(
+                f"The last scene starts at {starts[-1]:.1f}s but the voiceover is only "
+                f"{project.audio_duration:.1f}s long"
+            )
+        project.scenes = [
+            scene.model_copy(update={"start": round(start, 3)})
+            for scene, start in zip(project.scenes, starts, strict=True)
+        ]
+        project = Project.model_validate(project.model_dump())
+        self.save(project)
+        return project
+
+    def delete_scenes(self, slug: str, index: int | None = None) -> Project:
+        """Remove one scene (by position, starting at 0) or, with no index, all of them."""
+        project = self.load(slug)
+        if index is None:
+            project.scenes = []
+        elif 0 <= index < len(project.scenes):
+            del project.scenes[index]
+        else:
+            raise IndexError(f"There is no scene {index + 1}")
+        self.save(project)
+        return project
+
+
+def natural_key(name: str) -> list:
+    """Sort "2.png" before "10.png" (plain sorting puts "10" first), ignoring case."""
+    return [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", name.lower())]

@@ -43,3 +43,4 @@ def test_from_filename():
     assert timecode_from_filename("1-13.png") == 73.0
     assert timecode_from_filename("D:/Batch 7/images/0-06.5.jpg") == 6.5
     assert timecode_from_filename("thumbnail.png") is None
+    assert timecode_from_filename("7.png") is None  # numbered image, not "7 seconds"

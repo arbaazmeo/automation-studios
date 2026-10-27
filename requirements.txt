@@ -1,6 +1,8 @@
 # Web server
 fastapi>=0.115
 uvicorn>=0.30
+# lets the web page upload files (Browse buttons, drag & drop)
+python-multipart>=0.0.9
 
 # Text-to-speech voices
 edge-tts>=7.0

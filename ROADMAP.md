@@ -124,7 +124,7 @@ Each phase ends with something you can run. Don't start the next phase until the
 - **Learn:** `async`/`await`, audio formats
 - **Done when:** a script produces `voice.mp3` + a JSON list of every word's start/end time
 
-### Phase 3 — Render engine v1 (built, waiting for the first real render on the laptop)
+### Phase 3 — Render engine v1 ✅
 - ✅ Images/clips → Ken Burns motion → `xfade` transitions (20 kinds) → voice → MP4, rendered in
   small pieces (low memory, 2 at a time) and joined without re-encoding; exact frame counts, so no drift
 - ✅ 16:9, 9:16 and 1:1 (crop when shapes are close, blurred-background fill when they aren't)
@@ -133,12 +133,16 @@ Each phase ends with something you can run. Don't start the next phase until the
 - **Learn:** `subprocess`, FFmpeg filter graphs, threads
 - **Done when:** a 3-minute video with transitions renders faster than StudioFlow did and stays in sync
 
-### Phase 4 — Web UI v1 + job queue
-- Dashboard with tool cards (dark theme)
-- "Sync Images to Voiceover" page: drop voice + timecoded images → choose ratio/transition/motion/FX → render
-- Job queue with live progress (WebSocket), cancel, retry, stored in SQLite
-- **Learn:** React components, state, `fetch`, WebSockets
-- **Done when:** you make a video entirely from the browser. StudioFlow is now fully replaced
+### Phase 4 — Web UI v1 + job queue (in progress)
+- ✅ **Browse buttons**: voiceover file, images, whole image folder; drag & drop (files are uploaded
+  into the project)
+- ✅ Images with **any names**: time-named files (`0-06.png`) use their times; numbered/plain names
+  (`1.png, 2.png, 10.png`) go in natural order, spread evenly over the voiceover
+- ✅ **Editable scene times** with image thumbnails, "paste all times at once", remove one / clear all
+- Atmosphere FX (snow, film grain, light leaks, vignette, dust) and per-scene transition/motion
+- Job queue with live progress, cancel, retry, stored in SQLite (renders, voiceovers, batches)
+- **Learn:** React components, state, file uploads, background jobs
+- **Done when:** you can queue several renders, walk away, and come back to finished videos
 
 ### Phase 5 — Captions
 - ASS captions from word timings: karaoke highlight, 1-line/2-line, safe areas for Shorts

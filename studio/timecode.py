@@ -51,8 +51,15 @@ def format_timecode(seconds: float) -> str:
 
 
 def timecode_from_filename(path: str | Path) -> float | None:
-    """Read the timecode from a file name like "1-13.png". Returns None if there isn't one."""
+    """Read the timecode from a file name like "1-13.png". Returns None if there isn't one.
+
+    A plain number ("7.png") is NOT a timecode here: numbered images (1.png, 2.png,
+    10.png) are just an order, so a name needs a separator like "0-07" to count.
+    """
+    stem = Path(path).stem
+    if not _SEPARATOR.search(stem):
+        return None
     try:
-        return parse_timecode(Path(path).stem)
+        return parse_timecode(stem)
     except ValueError:
         return None

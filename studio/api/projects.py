@@ -1,8 +1,11 @@
 """API endpoints for video projects."""
 
-from typing import Annotated
+import shutil
+import uuid
+from pathlib import Path
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -29,8 +32,16 @@ class NewProject(BaseModel):
     formats: list[AspectRatio] = Field(default_factory=lambda: ["16:9"], min_length=1)
 
 
+Timing = Literal["auto", "filename", "order"]
+
+
 class ImportRequest(BaseModel):
     folder: str = Field(description="Folder on this computer with 0-00.png, 0-06.png, ...")
+    timing: Timing = "auto"
+
+
+class TimingsRequest(BaseModel):
+    times: list[str | float] = Field(description='One start time per scene, e.g. ["0:00", "0:06"]')
 
 
 class ScriptRequest(BaseModel):
@@ -93,10 +104,83 @@ def get_project(slug: str, store: Store) -> Project:
 def import_media(slug: str, body: ImportRequest, store: Store) -> ImportResult:
     _load(store, slug)  # 404 if the project doesn't exist
     try:
-        project, skipped = store.import_media(slug, body.folder)
-    except FileNotFoundError as err:
+        project, skipped = store.import_media(slug, body.folder, body.timing)
+    except (FileNotFoundError, ValueError) as err:
         raise HTTPException(status_code=400, detail=str(err)) from None
     return ImportResult(project=project, skipped=skipped)
+
+
+def _save_uploads(store: ProjectStore, slug: str, files: list[UploadFile]) -> Path:
+    """Save uploaded files into a temporary folder inside the project."""
+    folder = store.folder(slug) / ".uploads" / uuid.uuid4().hex
+    folder.mkdir(parents=True)
+    for upload in files:
+        # A folder upload sends names like "Batch 7/0-06.png"; keep just the file name
+        name = Path((upload.filename or "file").replace("\\", "/")).name
+        if name in ("", ".", ".."):
+            continue
+        with open(folder / name, "wb") as out:
+            shutil.copyfileobj(upload.file, out)
+    return folder
+
+
+@router.post("/{slug}/upload-media")
+def upload_media(
+    slug: str,
+    store: Store,
+    files: Annotated[list[UploadFile], File(description="Images or video clips")],
+    timing: Annotated[Timing, Form()] = "auto",
+) -> ImportResult:
+    """Like import-media, but the files come from the browser (Browse / drag & drop)."""
+    _load(store, slug)
+    temp = _save_uploads(store, slug, files)
+    try:
+        project, skipped = store.import_media(slug, temp, timing)
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from None
+    finally:
+        shutil.rmtree(temp.parent, ignore_errors=True)
+    return ImportResult(project=project, skipped=skipped)
+
+
+@router.post("/{slug}/upload-voiceover")
+def upload_voiceover(
+    slug: str, store: Store, file: Annotated[UploadFile, File(description="MP3/WAV/M4A")]
+) -> Project:
+    _load(store, slug)
+    temp = _save_uploads(store, slug, [file])
+    try:
+        return import_voiceover(store, slug, next(temp.iterdir()))
+    except (ValueError, MediaError) as err:
+        raise HTTPException(status_code=400, detail=str(err)) from None
+    finally:
+        shutil.rmtree(temp.parent, ignore_errors=True)
+
+
+@router.put("/{slug}/timings")
+def update_timings(slug: str, body: TimingsRequest, store: Store) -> Project:
+    """Set when each scene starts, e.g. ["0:00", "0:06", "1:13"]."""
+    _load(store, slug)
+    try:
+        return store.set_timings(slug, body.times)
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from None
+
+
+@router.delete("/{slug}/scenes")
+def delete_all_scenes(slug: str, store: Store) -> Project:
+    _load(store, slug)
+    return store.delete_scenes(slug)
+
+
+@router.delete("/{slug}/scenes/{index}")
+def delete_scene(slug: str, index: int, store: Store) -> Project:
+    """Remove one scene. index starts at 0 for the first scene."""
+    _load(store, slug)
+    try:
+        return store.delete_scenes(slug, index)
+    except IndexError as err:
+        raise HTTPException(status_code=404, detail=str(err)) from None
 
 
 @router.put("/{slug}/script")
