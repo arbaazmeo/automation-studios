@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { api, formatTime } from "../api.js";
+import RenderPanel from "./RenderPanel.jsx";
 import VoicePanel from "./VoicePanel.jsx";
 
 export default function ProjectDetail({ slug, onBack }) {
@@ -69,6 +70,8 @@ export default function ProjectDetail({ slug, onBack }) {
           </form>
 
           <VoicePanel key={project.slug} project={project} onChange={setProject} />
+
+          <RenderPanel key={`render-${project.slug}`} project={project} onChange={setProject} />
 
           <h2 className="mt-10 font-semibold">Scenes ({project.scenes.length})</h2>
           {project.scenes.length === 0 ? (

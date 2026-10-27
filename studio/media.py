@@ -1,5 +1,7 @@
 """Small helpers around the ffmpeg / ffprobe programs."""
 
+import functools
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -92,3 +94,39 @@ def concat_audio(inputs: list[Path], output: Path) -> None:
         )
     finally:
         Path(list_file).unlink(missing_ok=True)
+
+
+def probe_size(path: str | Path) -> tuple[int, int]:
+    """Width and height of an image or video."""
+    out = _run(
+        [
+            "ffprobe", "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", str(path),
+        ]
+    )  # fmt: skip
+    try:
+        width, height = out.strip().splitlines()[0].split("x")[:2]
+        return int(width), int(height)
+    except (ValueError, IndexError):
+        raise MediaError(f"Could not read the size of {path}") from None
+
+
+@functools.cache
+def detect_encoder() -> str:
+    """'qsv' if this computer's Intel graphics can encode H.264 (fast), else 'x264' (CPU).
+
+    Set STUDIO_VIDEO_ENCODER=x264 or =qsv in .env to choose yourself.
+    """
+    choice = os.environ.get("STUDIO_VIDEO_ENCODER", "auto").lower()
+    if choice in ("qsv", "x264"):
+        return choice
+    try:
+        _run(
+            [
+                "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=256x256:d=0.2",
+                "-c:v", "h264_qsv", "-f", "null", "-",
+            ]
+        )  # fmt: skip
+        return "qsv"
+    except MediaError:
+        return "x264"

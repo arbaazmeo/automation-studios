@@ -1,0 +1,173 @@
+import { useCallback, useEffect, useState } from "react";
+
+import { api } from "../api.js";
+
+const QUALITIES = {
+  preview: "Preview (480p, fast check)",
+  final: "Final (1080p)",
+};
+
+// "slide-left" → "Slide left"
+const nice = (name) => name[0].toUpperCase() + name.slice(1).replace("-", " ");
+
+export default function RenderPanel({ project, onChange }) {
+  const [options, setOptions] = useState({ transitions: [], motions: [] });
+  const [aspect, setAspect] = useState(project.formats[0]);
+  const [quality, setQuality] = useState("preview");
+  const [status, setStatus] = useState(null);
+  const [renders, setRenders] = useState([]);
+  const [error, setError] = useState("");
+
+  const base = `/projects/${project.slug}`;
+  const running = status && ["queued", "running"].includes(status.state);
+  // Every scene shares one transition/motion for now; show what scene 2 uses
+  const transition = project.scenes[1]?.transition ?? project.scenes[0]?.transition ?? "fade";
+  const motion = project.scenes[0]?.motion ?? "auto";
+
+  const loadRenders = useCallback(() => {
+    api(`${base}/renders`).then(setRenders).catch(() => {});
+  }, [base]);
+
+  useEffect(() => {
+    api("/render-options").then(setOptions).catch((err) => setError(err.message));
+    api(`${base}/render`).then(setStatus).catch(() => {});
+    loadRenders();
+  }, [base, loadRenders]);
+
+  // While rendering, ask the server for progress once a second
+  useEffect(() => {
+    if (!running) return undefined;
+    const timer = setInterval(async () => {
+      const next = await api(`${base}/render`).catch(() => null);
+      if (!next) return;
+      setStatus(next);
+      if (next.state === "done") loadRenders();
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [running, base, loadRenders]);
+
+  async function setStyle(change) {
+    setError("");
+    try {
+      onChange(await api(`${base}/style`, { method: "PATCH", body: change }));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function startRender() {
+    setError("");
+    try {
+      setStatus(await api(`${base}/render`, { method: "POST", body: { aspect, quality } }));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  const percent = status?.total ? Math.round((100 * status.done) / status.total) : 0;
+  const input = "rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none focus:border-sky-500";
+  const latest = renders[0];
+
+  return (
+    <section className="mt-8 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+      <h2 className="font-semibold">Render video</h2>
+      <p className="mt-1 text-sm text-slate-400">
+        Images + voiceover → MP4, with transitions and camera motion. Make a quick preview first, then the final.
+      </p>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="text-sm text-slate-400">
+          Transition
+          <select value={transition} onChange={(e) => setStyle({ transition: e.target.value })} className={`${input} mt-1 w-full`}>
+            {options.transitions.map((t) => (
+              <option key={t} value={t}>
+                {nice(t)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm text-slate-400">
+          Camera motion
+          <select value={motion} onChange={(e) => setStyle({ motion: e.target.value })} className={`${input} mt-1 w-full`}>
+            {options.motions.map((m) => (
+              <option key={m} value={m}>
+                {m === "auto" ? "Auto mix" : nice(m)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm text-slate-400">
+          Format
+          <select value={aspect} onChange={(e) => setAspect(e.target.value)} className={`${input} mt-1 w-full`}>
+            {project.formats.map((f) => (
+              <option key={f} value={f}>
+                {f}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm text-slate-400">
+          Quality
+          <select value={quality} onChange={(e) => setQuality(e.target.value)} className={`${input} mt-1 w-full`}>
+            {Object.entries(QUALITIES).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <button
+        onClick={startRender}
+        disabled={running || !project.audio}
+        className="mt-4 rounded-lg bg-fuchsia-600 px-5 py-2 font-medium hover:bg-fuchsia-500 disabled:opacity-40"
+      >
+        🎬 {running ? "Rendering…" : "Render"}
+      </button>
+      {!project.audio && <p className="mt-2 text-xs text-amber-300">Add a voiceover first.</p>}
+      {error && <p className="mt-3 text-sm text-red-400">{error}</p>}
+
+      {running && (
+        <div className="mt-4">
+          <div className="h-2 overflow-hidden rounded-full bg-slate-800">
+            <div className="h-full bg-fuchsia-500 transition-all" style={{ width: `${percent}%` }} />
+          </div>
+          <p className="mt-1 text-xs text-slate-400">
+            {status.state === "queued" ? "Waiting for another render to finish…" : `${percent}% · ${status.seconds}s`}
+          </p>
+        </div>
+      )}
+      {status?.state === "done" && (
+        <p className="mt-3 text-sm text-emerald-300">
+          ✓ Rendered {status.output} in {status.seconds}s
+        </p>
+      )}
+      {status?.state === "error" && <p className="mt-3 whitespace-pre-wrap text-sm text-red-400">{status.error}</p>}
+
+      {latest && (
+        <div className="mt-6">
+          <video
+            key={`${latest.path}${latest.modified}`}
+            controls
+            src={`/api${base}/files/${latest.path}?v=${latest.modified}`}
+            className="max-h-[480px] w-full rounded-xl bg-black"
+          />
+          <ul className="mt-3 space-y-1 text-sm">
+            {renders.map((r) => (
+              <li key={r.path} className="flex justify-between text-slate-400">
+                <a href={`/api${base}/files/${r.path}`} download className="text-sky-400 hover:underline">
+                  ⬇ {r.path}
+                </a>
+                <span>{r.size_mb} MB</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-slate-500">
+            Files are in projects\{project.slug}\renders on your computer.
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}

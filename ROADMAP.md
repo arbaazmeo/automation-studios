@@ -124,11 +124,13 @@ Each phase ends with something you can run. Don't start the next phase until the
 - **Learn:** `async`/`await`, audio formats
 - **Done when:** a script produces `voice.mp3` + a JSON list of every word's start/end time
 
-### Phase 3 — Render engine v1
-- FFmpeg graph: images/clips → Ken Burns motion → `xfade` transitions → voice → MP4
-- 16:9 and 9:16 (smart crop/blur-fill for vertical)
-- Quick Sync encoding with fallback; preview (480p) vs final (1080p)
-- **Learn:** `subprocess`, FFmpeg filter graphs, reading progress from FFmpeg output
+### Phase 3 — Render engine v1 (built, waiting for the first real render on the laptop)
+- ✅ Images/clips → Ken Burns motion → `xfade` transitions (20 kinds) → voice → MP4, rendered in
+  small pieces (low memory, 2 at a time) and joined without re-encoding; exact frame counts, so no drift
+- ✅ 16:9, 9:16 and 1:1 (crop when shapes are close, blurred-background fill when they aren't)
+- ✅ Quick Sync encoding detected automatically, CPU fallback; preview (480p) vs final (1080p)
+- ✅ Background render with a progress bar and video player on the project page
+- **Learn:** `subprocess`, FFmpeg filter graphs, threads
 - **Done when:** a 3-minute video with transitions renders faster than StudioFlow did and stays in sync
 
 ### Phase 4 — Web UI v1 + job queue

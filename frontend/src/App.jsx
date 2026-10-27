@@ -3,9 +3,12 @@ import { useEffect, useState } from "react";
 import ProjectDetail from "./components/ProjectDetail.jsx";
 import ProjectsPanel from "./components/ProjectsPanel.jsx";
 
+// Phases finished so far (see ROADMAP.md)
+const READY_PHASE = 3;
+
 // The tools from ROADMAP.md. Each one gets its own page as we build it.
 const TOOLS = [
-  { name: "Sync Images to Voiceover", desc: "Voiceover + timestamped images → finished video with transitions, motion and FX.", phase: 4, color: "from-pink-500 to-fuchsia-600" },
+  { name: "Sync Images to Voiceover", desc: "Voiceover + timestamped images → finished video with transitions and camera motion.", phase: 3, color: "from-pink-500 to-fuchsia-600" },
   { name: "AI Script Writer", desc: "Topic or competitor video → original script split into timed scenes.", phase: 6, color: "from-violet-500 to-indigo-600" },
   { name: "Visual Prompt Generator", desc: "Reference images → reusable art style. Script → timestamped image prompts.", phase: 7, color: "from-amber-400 to-orange-600" },
   { name: "Bulk Image Generator", desc: "Generate every scene image in one consistent style and character.", phase: 7, color: "from-sky-400 to-blue-600" },
@@ -69,6 +72,9 @@ export default function App() {
             {health && (
               <div className="mt-6 flex flex-wrap gap-2">
                 <KeyBadge label="FFmpeg" ok={health.ffmpeg} />
+                {health.encoder && (
+                  <KeyBadge label={health.encoder === "qsv" ? "Intel QSV encoding" : "CPU encoding"} ok />
+                )}
                 <KeyBadge label="Claude" ok={health.keys.anthropic} />
                 <KeyBadge label="Gemini" ok={health.keys.gemini} />
                 <KeyBadge label="Groq" ok={health.keys.groq} />
@@ -82,7 +88,11 @@ export default function App() {
                   <div className={`h-1.5 w-12 rounded-full bg-gradient-to-r ${tool.color}`} />
                   <h2 className="mt-4 font-semibold">{tool.name}</h2>
                   <p className="mt-1 flex-1 text-sm text-slate-400">{tool.desc}</p>
-                  <span className="mt-4 text-xs text-slate-500">Coming in Phase {tool.phase}</span>
+                  {tool.phase <= READY_PHASE ? (
+                <span className="mt-4 text-xs text-emerald-400">✓ Ready: open a project below</span>
+              ) : (
+                <span className="mt-4 text-xs text-slate-500">Coming in Phase {tool.phase}</span>
+              )}
                 </div>
               ))}
             </div>

@@ -10,6 +10,8 @@ from studio.config import settings
 from studio.media import MediaError
 from studio.models import AspectRatio, Project
 from studio.projects import ProjectNotFound, ProjectStore
+from studio.render import MOTIONS, TRANSITIONS, Quality, RenderError, plan_render
+from studio.render_jobs import RenderStatus, get_status, start_render
 from studio.voiceover import generate_voiceover, import_voiceover, set_script
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -42,6 +44,22 @@ class VoiceoverRequest(BaseModel):
 
 class ImportVoiceoverRequest(BaseModel):
     path: str = Field(description="An MP3/WAV/M4A file on this computer")
+
+
+class StyleRequest(BaseModel):
+    transition: str | None = Field(None, description="Transition for every scene")
+    motion: str | None = Field(None, description="Camera motion for every scene")
+
+
+class RenderRequest(BaseModel):
+    aspect: AspectRatio = "16:9"
+    quality: Quality = "preview"
+
+
+class RenderFile(BaseModel):
+    path: str
+    size_mb: float
+    modified: float
 
 
 class ImportResult(BaseModel):
@@ -122,3 +140,54 @@ def get_file(slug: str, file_path: str, store: Store) -> FileResponse:
     if not target.is_relative_to(folder) or not target.is_file():
         raise HTTPException(status_code=404, detail="File not found")
     return FileResponse(target)
+
+
+@router.patch("/{slug}/style")
+def update_style(slug: str, body: StyleRequest, store: Store) -> Project:
+    """Set the same transition and/or camera motion on every scene."""
+    project = _load(store, slug)
+    if body.transition is not None and body.transition not in TRANSITIONS:
+        raise HTTPException(status_code=400, detail=f"Unknown transition '{body.transition}'")
+    if body.motion is not None and body.motion not in MOTIONS:
+        raise HTTPException(status_code=400, detail=f"Unknown motion '{body.motion}'")
+    changes = body.model_dump(exclude_none=True)
+    project.scenes = [scene.model_copy(update=changes) for scene in project.scenes]
+    store.save(project)
+    return project
+
+
+@router.post("/{slug}/render", status_code=202)
+def render(slug: str, body: RenderRequest, store: Store) -> RenderStatus:
+    """Start rendering in the background. Check progress with GET /render."""
+    project = _load(store, slug)
+    try:
+        plan_render(project, store.folder(slug), body.aspect, body.quality)  # quick checks
+        return start_render(store, slug, body.aspect, body.quality)
+    except RenderError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from None
+    except RuntimeError as err:
+        raise HTTPException(status_code=409, detail=str(err)) from None
+
+
+@router.get("/{slug}/render")
+def render_status(slug: str, store: Store) -> RenderStatus:
+    _load(store, slug)
+    return get_status(slug)
+
+
+@router.get("/{slug}/renders")
+def list_renders(slug: str, store: Store) -> list[RenderFile]:
+    _load(store, slug)
+    folder = store.folder(slug)
+    files = sorted(
+        (folder / "renders").glob("*.mp4"), key=lambda f: f.stat().st_mtime, reverse=True
+    )
+    return [
+        RenderFile(
+            path=f.relative_to(folder).as_posix(),
+            size_mb=round(f.stat().st_size / 1_000_000, 1),
+            modified=f.stat().st_mtime,
+        )
+        for f in files
+        if not f.name.endswith(".tmp.mp4")
+    ]

@@ -8,6 +8,8 @@ from fastapi.staticfiles import StaticFiles
 from studio import __version__
 from studio.api import projects, voices
 from studio.config import ffmpeg_found, settings
+from studio.media import detect_encoder
+from studio.render import MOTIONS, TRANSITIONS
 
 # The built React app (created by "npm run build" inside frontend/)
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -24,6 +26,8 @@ def health() -> dict:
         "status": "ok",
         "version": __version__,
         "ffmpeg": ffmpeg_found(),
+        # "qsv" = Intel graphics encode videos (fast), "x264" = the CPU does it
+        "encoder": detect_encoder() if ffmpeg_found() else None,
         "keys": {
             "anthropic": bool(settings.anthropic_api_key),
             "gemini": bool(settings.gemini_api_key),
@@ -31,6 +35,12 @@ def health() -> dict:
             "youtube": bool(settings.youtube_api_key),
         },
     }
+
+
+@app.get("/api/render-options")
+def render_options() -> dict:
+    """The transitions and camera motions you can choose from."""
+    return {"transitions": list(TRANSITIONS), "motions": MOTIONS}
 
 
 # Serve the dashboard at http://127.0.0.1:7870/ once it has been built.
