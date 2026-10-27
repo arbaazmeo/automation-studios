@@ -158,7 +158,13 @@ Each phase ends with something you can run. Don't start the next phase until the
 - ✅ Edit caption text line by line (unchanged lines keep exact timing); `.srt` and `.ass` files
   saved for YouTube or other editors
 - ✅ Drawn during the normal render (no extra encoding pass); a new voiceover clears old captions
-- Urdu / Hindi: uses Windows' own fonts through libass; check on the laptop
+- ✅ **Caption look upgrade:** 51 styles in 6 categories (Trending, Word by word, Karaoke,
+  Bold & fun, Clean, Cinematic); 16 free fonts bundled with the app (Anton, Bebas Neue, Bangers,
+  Poppins, Luckiest Guy…) so every computer draws them the same; coloured "pill" behind the
+  spoken word, glow, pop with overshoot, wobble, slide; one key word per caption coloured
+  automatically; bigger captions on Shorts
+- ✅ **Hover a style to see it play on your own video** (5-second sample, made once, then reused)
+- ✅ Urdu / Hindi words switch to bundled Noto Nastaliq Urdu / Noto Sans Devanagari fonts
 - Later: a local (offline) transcriber as an alternative to Groq
 - **Done when:** a Short has animated word-by-word captions burned in, in English and Urdu
 
@@ -167,7 +173,7 @@ Order chosen so each step builds on the last and nothing has to be rebuilt later
 *inspired by* popular editors (same kinds of controls and effects), never copies of their
 templates, names or artwork.
 
-### Phase 6 — Tracks & sound (built, waiting for the first real test on the laptop)
+### Phase 6 — Tracks & sound ✅
 - Project gets **audio tracks** next to the picture track: voice, **music** and **sound effects**
 - Each sound: start time, trim, volume, fade in/out, loop; music **automatically ducks**
   (gets quieter) while the voice speaks
@@ -185,7 +191,7 @@ templates, names or artwork.
 - Click a caption to edit text and timing; per-caption overrides of the style
 - Full style controls: font, size, colours, outline, shadow, box, spacing, position (drag on
   the video), in / out / loop animations, emphasis on single words
-- **Hover a caption template to see it play on your own video** (short sample render)
+- ✅ Hover a caption template to see it play on your own video (done early, in Phase 5)
 - **Done when:** you can restyle one caption without touching the others
 
 ### Phase 9 — Effects & transitions pack

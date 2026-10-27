@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from studio.api.projects import Store, _load
+from studio.caption_preview import make_preview
 from studio.captions import (
     CAPTION_STYLES,
     STYLES_BY_NAME,
@@ -19,7 +20,8 @@ from studio.captions import (
     words_to_lines,
 )
 from studio.config import settings
-from studio.models import CaptionSettings, Project
+from studio.media import MediaError
+from studio.models import AspectRatio, CaptionSettings, Project
 
 router = APIRouter(tags=["captions"])
 
@@ -33,6 +35,10 @@ class CaptionsInfo(BaseModel):
 class GenerateRequest(BaseModel):
     source: Source = "auto"
     language: str | None = Field(None, description="e.g. en, ur, hi; empty = detect")
+
+
+class PreviewRequest(CaptionSettings):
+    aspect: AspectRatio | None = None
 
 
 class LinesRequest(BaseModel):
@@ -93,3 +99,16 @@ def delete_captions(slug: str, store: Store) -> CaptionsInfo:
     project.captions.enabled = False
     store.save(project)
     return _info(store, project)
+
+
+@router.post("/api/projects/{slug}/captions/preview")
+def preview_captions(slug: str, body: PreviewRequest, store: Store) -> dict:
+    """A short sample of your video in this caption style (made once, then reused)."""
+    _load(store, slug)
+    settings_only = CaptionSettings(**body.model_dump(exclude={"aspect"}))
+    try:
+        path = make_preview(store, slug, settings_only, body.aspect)
+    except (CaptionError, MediaError) as err:
+        raise HTTPException(status_code=400, detail=str(err)) from None
+    relative = path.relative_to(store.folder(slug)).as_posix()
+    return {"url": f"/api/projects/{slug}/files/{relative}"}

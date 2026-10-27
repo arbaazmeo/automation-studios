@@ -29,6 +29,9 @@ from studio.models import AspectRatio, Project
 
 Quality = Literal["preview", "final"]
 
+# Free fonts that ship with the app (see assets/fonts/licenses)
+FONTS_DIR = Path(__file__).resolve().parents[1] / "assets" / "fonts"
+
 # Output size and frame rate per aspect ratio and quality
 SIZES: dict[Quality, dict[AspectRatio, tuple[int, int]]] = {
     "final": {"16:9": (1920, 1080), "9:16": (1080, 1920), "1:1": (1080, 1080)},
@@ -94,6 +97,7 @@ def plan_render(
     transition_seconds: float = 0.6,
     size: tuple[int, int] | None = None,
     fps: int | None = None,
+    need_caption_file: bool = True,
 ) -> RenderPlan:
     """Work out every scene's frames and the list of pieces to render."""
     if not project.audio or not project.audio_duration:
@@ -109,7 +113,8 @@ def plan_render(
     lost_sounds = [c.name or c.path for c in project.audio_clips if not (folder / c.path).is_file()]
     if lost_sounds:
         raise RenderError(f"Missing music/sound files: {', '.join(lost_sounds)}")
-    if project.captions.enabled and not (folder / "captions" / "words.json").is_file():
+    has_words = (folder / "captions" / "words.json").is_file()
+    if project.captions.enabled and need_caption_file and not has_words:
         raise RenderError("Captions are on but haven't been made yet: press 'Make captions'")
 
     width, height = size or SIZES[quality][aspect]
@@ -253,7 +258,8 @@ def piece_command(
         # so shift this piece to its real time, draw them, then shift it back.
         offset = piece.start / plan.fps
         chains.append(
-            f"[look]setpts=PTS+{offset:.6f}/TB,ass={plan.captions},setpts=PTS-STARTPTS[v]"
+            f"[look]setpts=PTS+{offset:.6f}/TB,ass={plan.captions}:fontsdir=fonts,"
+            "setpts=PTS-STARTPTS[v]"
         )
     else:
         chains.append("[look]null[v]")
@@ -285,14 +291,23 @@ def render_project(
     size: tuple[int, int] | None = None,
     fps: int | None = None,
     encoder: str | None = None,
+    output: Path | None = None,
+    caption_words: list | None = None,
 ) -> Path:
-    """Render the project to renders/<quality>_<aspect>.mp4 and return its path."""
+    """Render the project to renders/<quality>_<aspect>.mp4 and return its path.
+
+    `output` renders somewhere else (used for short previews); `caption_words`
+    uses these words instead of the project's captions/words.json.
+    """
     folder = folder.resolve()  # FFmpeg runs inside the work folder, so use full paths
-    plan = plan_render(project, folder, aspect, quality, size=size, fps=fps)
+    plan = plan_render(
+        project, folder, aspect, quality, size=size, fps=fps,
+        need_caption_file=caption_words is None,
+    )  # fmt: skip
     encoder = encoder or detect_encoder()
     name = f"{'video' if quality == 'final' else 'preview'}_{aspect.replace(':', 'x')}"
-    output = folder / "renders" / f"{name}.mp4"
-    work = folder / "renders" / f".work_{name}"
+    output = output or folder / "renders" / f"{name}.mp4"
+    work = output.parent / f".work_{output.stem}"
     if work.exists():
         shutil.rmtree(work)
     work.mkdir(parents=True)
@@ -308,12 +323,15 @@ def render_project(
     paths = [work / f"piece_{n:04d}.mp4" for n in range(len(plan.pieces))]
 
     if project.captions.enabled:
-        ass = caption_file(project, folder, aspect, plan.width, plan.height)
+        ass = caption_file(project, folder, aspect, plan.width, plan.height, caption_words)
         (work / "captions.ass").write_text(ass, encoding="utf-8")
-        # keep a copy next to the other caption files, e.g. for editing in Aegisub
-        (folder / "captions" / f"captions_{aspect.replace(':', 'x')}.ass").write_text(
-            ass, encoding="utf-8"
-        )
+        if caption_words is None:
+            # keep a copy next to the other caption files, e.g. for editing in Aegisub
+            (folder / "captions" / f"captions_{aspect.replace(':', 'x')}.ass").write_text(
+                ass, encoding="utf-8"
+            )
+        # the subtitle engine loads the bundled fonts from this folder
+        shutil.copytree(FONTS_DIR, work / "fonts", ignore=shutil.ignore_patterns("licenses"))
         plan.captions = "captions.ass"
 
     def render_piece(n: int) -> None:

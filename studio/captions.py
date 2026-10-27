@@ -11,6 +11,7 @@
 """
 
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -20,11 +21,17 @@ from typing import Literal
 import httpx
 from pydantic import BaseModel
 
-from studio.models import AspectRatio, CaptionSettings, Position, Project
+from studio.caption_styles import (  # noqa: F401  (re-exported for older imports)
+    CAPTION_STYLES,
+    HINDI_FONT,
+    STYLES_BY_NAME,
+    URDU_FONT,
+    CaptionStyle,
+)
+from studio.models import AspectRatio, CaptionSettings, Project
 from studio.projects import ProjectStore
 from studio.voice import Word
 
-Animation = Literal["karaoke", "highlight", "pop", "word", "typewriter", "fade", "bounce", "static"]
 Source = Literal["auto", "voice", "transcribe", "script"]
 
 GROQ_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
@@ -33,95 +40,6 @@ GROQ_MODEL = "whisper-large-v3-turbo"
 
 class CaptionError(Exception):
     pass
-
-
-# ---------------------------------------------------------------- styles
-
-
-class CaptionStyle(BaseModel):
-    name: str
-    description: str
-    animation: Animation
-    font: str = "Arial"
-    size: int = 64  # at 1080 pixels; scaled for other sizes
-    bold: bool = True
-    italic: bool = False
-    color: str = "#FFFFFF"  # text
-    highlight: str = "#FFD400"  # the word being spoken
-    outline_color: str = "#000000"
-    outline: float = 4
-    shadow: float = 1
-    box: bool = False  # solid box behind the text instead of an outline
-    box_color: str = "#00000060"  # last two digits = transparency (00 solid … FF invisible)
-    position: Position = "bottom"
-    uppercase: bool = False
-    max_words: int | None = None  # words per caption; None = depends on video shape
-
-
-def _s(name, description, animation, **kw) -> CaptionStyle:
-    return CaptionStyle(name=name, description=description, animation=animation, **kw)
-
-
-CAPTION_STYLES = [
-    # karaoke: the words fill with colour as they are spoken
-    _s("karaoke-yellow", "Words fill yellow as they're spoken", "karaoke"),
-    _s("karaoke-green", "Green karaoke fill", "karaoke", highlight="#39FF6A"),
-    _s("karaoke-cyan", "Cyan karaoke fill", "karaoke", highlight="#2BE4FF"),
-    _s("karaoke-pink", "Pink karaoke fill", "karaoke", highlight="#FF4FB8"),
-    _s("karaoke-box", "Karaoke on a dark box", "karaoke", box=True, outline=14, shadow=0),
-    # highlight: the current word changes colour
-    _s("highlight-yellow", "Current word turns yellow", "highlight"),
-    _s("highlight-green", "Current word turns green", "highlight", highlight="#39FF6A"),
-    _s("highlight-red", "Current word turns red", "highlight", highlight="#FF3B3B"),
-    _s("highlight-purple", "Current word turns purple", "highlight", highlight="#B26BFF"),
-    _s("highlight-box", "Highlight on a dark box", "highlight", box=True, outline=14, shadow=0),
-    _s("highlight-white-box", "Black text on a white box", "highlight", color="#111111",
-       highlight="#E0201B", box=True, box_color="#FFFFFF00", outline=14, shadow=0),
-    # pop: one word at a time, popping in
-    _s("pop-white", "One word at a time, pops in", "pop", size=100, max_words=1),
-    _s("pop-yellow", "Yellow pop words", "pop", size=100, color="#FFD400", max_words=1),
-    _s("viral-bold", "Big bold uppercase, YouTube-Shorts style", "pop", font="Arial Black",
-       size=124, uppercase=True, outline=8, shadow=3, max_words=1, position="middle"),
-    _s("viral-two-words", "Bold uppercase, two words at a time", "highlight", font="Arial Black",
-       size=108, uppercase=True, outline=8, shadow=3, max_words=2, position="middle"),
-    # bounce: current word jumps
-    _s("bounce-yellow", "Current word bounces, yellow", "bounce"),
-    _s("bounce-white", "Current word bounces, white", "bounce", highlight="#FFFFFF"),
-    # one word / typewriter
-    _s("word-by-word", "Single words, no animation", "word", size=80, max_words=1),
-    _s("typewriter", "Words appear one after another", "typewriter"),
-    _s("typewriter-mono", "Typewriter in a typewriter font", "typewriter", font="Courier New",
-       bold=False),
-    # calm, full-line styles
-    _s("classic", "Plain white subtitles", "static", bold=False, outline=3),
-    _s("classic-fade", "White subtitles that fade in", "fade", bold=False, outline=3),
-    _s("netflix", "Clean, soft shadow", "static", font="Arial", bold=False, outline=1.5,
-       shadow=2, size=58),
-    _s("documentary-serif", "Elegant serif font", "fade", font="Georgia", bold=False,
-       outline=2, shadow=2),
-    _s("boxed-black", "White text on a black box", "static", box=True, outline=14, shadow=0),
-    _s("boxed-white", "Black text on a white box", "static", color="#111111", box=True,
-       box_color="#FFFFFF00", outline=14, shadow=0),
-    _s("two-line", "Up to two lines, bottom", "static", max_words=12, size=56),
-    _s("top-minimal", "Small captions at the top", "fade", position="top", size=52,
-       bold=False, outline=2),
-    _s("middle-bold", "Bold in the middle of the screen", "highlight", position="middle",
-       size=76),
-    # themed
-    _s("neon-pink", "Glowing pink neon", "highlight", color="#FFE6F4", highlight="#FF3FB0",
-       outline_color="#FF3FB0", outline=3, shadow=0),
-    _s("neon-blue", "Glowing blue neon", "highlight", color="#E6F6FF", highlight="#2BC8FF",
-       outline_color="#1E7BFF", outline=3, shadow=0),
-    _s("horror-red", "Blood red with dark outline", "fade", font="Georgia", color="#D90000",
-       highlight="#FF2A2A", outline_color="#000000", outline=5),
-    _s("comic", "Playful comic font", "bounce", font="Comic Sans MS", highlight="#FF7A00"),
-    _s("gold-glow", "Golden glowing words", "highlight", color="#FFF3C4", highlight="#FFB800",
-       outline_color="#5A3B00", outline=4),
-    _s("kids-bounce", "Big, bouncy and colourful", "bounce", font="Comic Sans MS", size=80,
-       highlight="#00D1FF", max_words=3, position="middle"),
-]  # fmt: skip
-
-STYLES_BY_NAME = {style.name: style for style in CAPTION_STYLES}
 
 
 # ---------------------------------------------------------------- words
@@ -235,14 +153,18 @@ class Line(BaseModel):
     text: str
 
 
-def group_words(words: list[Word], max_words: int = 6, pause: float = 0.6) -> list[list[Word]]:
-    """Split words into caption lines: at most max_words, and break after a sentence
-    ends or the speaker pauses."""
+def group_words(
+    words: list[Word], max_words: int = 6, pause: float = 0.6, max_chars: int | None = None
+) -> list[list[Word]]:
+    """Split words into caption lines: at most max_words (and max_chars letters), and
+    break after a sentence ends or the speaker pauses."""
     groups: list[list[Word]] = []
     current: list[Word] = []
     for word in words:
+        length = sum(len(w.text) + 1 for w in current) + len(word.text)
         if current and (
             len(current) >= max_words
+            or (max_chars and length > max_chars)
             or word.start - current[-1].end > pause
             or current[-1].text[-1] in ".!?۔"
         ):
@@ -307,7 +229,34 @@ def _ass_time(seconds: float) -> str:
 
 def _clean(text: str, upper: bool) -> str:
     text = text.replace("\\", "").replace("{", "(").replace("}", ")")
-    return text.upper() if upper else text
+    return text.upper() if upper and not _NON_LATIN.search(text) else text
+
+
+_NON_LATIN = re.compile(r"[؀-ۿݐ-ݿऀ-ॿ]")
+_URDU = re.compile(r"[؀-ۿݐ-ݿ]")
+_HINDI = re.compile(r"[ऀ-ॿ]")
+_SMALL_WORDS = {
+    "about", "after", "again", "against", "because", "before", "between", "could", "every",
+    "having", "other", "should", "their", "there", "these", "those", "through", "under",
+    "until", "where", "which", "while", "would", "yourself", "themselves", "something",
+}  # fmt: skip
+
+
+def is_important(word: str) -> bool:
+    """A word worth colouring: a number, or a long word that isn't a filler word."""
+    bare = re.sub(r"[^\w]", "", word.lower())
+    if any(ch.isdigit() for ch in bare):
+        return True
+    return len(bare) >= 7 and bare not in _SMALL_WORDS
+
+
+def key_word_of(group: list[Word]) -> Word | None:
+    """The one word in a caption worth colouring: a number first, else the longest."""
+    important = [w for w in group if is_important(w.text)]
+    if not important:
+        return None
+    numbers = [w for w in important if any(ch.isdigit() for ch in w.text)]
+    return numbers[0] if numbers else max(important, key=lambda w: len(w.text))
 
 
 def build_ass(
@@ -324,8 +273,12 @@ def build_ass(
     upper = style.uppercase if settings.uppercase is None else settings.uppercase
     default_words = {"16:9": 6, "9:16": 3, "1:1": 4}[aspect]
     max_words = settings.max_words or style.max_words or default_words
+    max_chars = style.max_chars or {"16:9": 36, "9:16": 20, "1:1": 26}[aspect]
+    if max_words == 1:
+        max_chars = None
 
-    scale = min(width, height) / 1080
+    # Phones show Shorts small, so vertical (and square) captions are drawn bigger
+    scale = min(width, height) / 1080 * {"16:9": 1.2, "9:16": 1.35, "1:1": 1.2}[aspect]
     size = round(style.size * scale)
     alignment = {"bottom": 2, "middle": 5, "top": 8}[position]
     # Keep Shorts captions above the like/comment buttons
@@ -334,8 +287,10 @@ def build_ass(
         0 if position == "middle" else round(height * (bottom if position == "bottom" else 0.08))
     )
     margin_h = round(width * 0.06)
+    anchor_y = {"bottom": height - margin_v, "middle": height // 2, "top": margin_v}[position]
 
     text_color, highlight = _ass_color(style.color), _ass_color(style.highlight)
+    accent = _ass_color(style.accent) if style.accent else None
     if style.box:
         border_style, outline_c = 3, _ass_color(style.box_color)
         back_c = outline_c
@@ -357,22 +312,57 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
 Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, \
 Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Cap,{style.font},{size},{primary},{secondary},{outline_c},{back_c},\
-{-1 if style.bold else 0},{-1 if style.italic else 0},0,0,100,100,0,0,{border_style},\
-{style.outline * scale:.1f},{style.shadow * scale:.1f},{alignment},{margin_h},{margin_h},\
-{margin_v},1
+{-1 if style.bold else 0},{-1 if style.italic else 0},0,0,100,100,{style.spacing * scale:.1f},0,\
+{border_style},{style.outline * scale:.1f},{style.shadow * scale:.1f},{alignment},{margin_h},\
+{margin_h},{margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
+    # Tags used again and again
+    base = f"\\blur{max(1, round(3 * scale))}" if style.glow else ""
+    reset = "{\\r" + base + "}"
+    pill = round(style.size * 0.16 * scale)
+    if style.word_box:
+        spoken = (
+            f"\\3c{_ass_color(style.word_box_color)}\\bord{pill}\\shad0\\blur0"
+            f"\\1c{_ass_color(style.word_box_text)}"
+        )
+    elif style.glow:
+        # light letters with a coloured glow around them stay readable
+        spoken = f"\\1c&H00FFFFFF&\\3c{highlight}\\bord{max(2, round(style.outline * 1.6 * scale))}"
+    else:
+        spoken = f"\\1c{highlight}"
+    # small → a bit too big → normal, fading in
+    pop = (
+        "\\fscx55\\fscy55\\alpha&HFF&\\t(0,70,\\alpha&H00&)"
+        "\\t(0,90,\\fscx115\\fscy115)\\t(90,170,\\fscx100\\fscy100)"
+    )
+    jump = "\\t(0,90,\\fscx115\\fscy115)\\t(90,180,\\fscx100\\fscy100)"
+    tilt = "\\frz-9\\t(0,150,\\frz0)"
+
     events = []
 
     def add(start: float, end: float, text: str) -> None:
         if end > start:
-            events.append(f"Dialogue: 0,{_ass_time(start)},{_ass_time(end)},Cap,,0,0,0,,{text}")
+            prefix = "{" + base + "}" if base else ""
+            events.append(
+                f"Dialogue: 0,{_ass_time(start)},{_ass_time(end)},Cap,,0,0,0,,{prefix}{text}"
+            )
 
-    groups = group_words(words, max_words=max_words)
+    def calm(token: str, word: Word) -> str:
+        """A word that isn't being spoken right now (maybe in the accent colour)."""
+        if accent and word is key_word:
+            return f"{{\\1c{accent}}}{token}{reset}"
+        return token
+
+    groups = group_words(words, max_words=max_words, max_chars=max_chars)
     for n, group in enumerate(groups):
         tokens = [_clean(w.text, upper) for w in group]
+        key_word = key_word_of(group)  # at most one emphasised word per caption
+        line = " ".join(w.text for w in group)
+        font = URDU_FONT if _URDU.search(line) else HINDI_FONT if _HINDI.search(line) else None
+        lead = f"{{\\fn{font}}}" if font else ""
         # Show the caption until the next one starts (with a short hold after the last word)
         next_start = groups[n + 1][0].start if n + 1 < len(groups) else group[-1].end + 0.6
         line_end = min(group[-1].end + 0.4, next_start)
@@ -385,38 +375,58 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 f"{{\\kf{max(1, round((word_ends[i] - w.start) * 100))}}}{tokens[i]}"
                 for i, w in enumerate(group)
             ]
-            # time before the first word is spoken counts too
-            add(group[0].start, line_end, " ".join(parts))
-        elif anim in ("highlight", "bounce"):
-            hl = f"\\1c{highlight}"
-            jump = "\\t(0,90,\\fscx112\\fscy112)\\t(90,180,\\fscx100\\fscy100)"
+            add(group[0].start, line_end, lead + " ".join(parts))
+        elif anim in ("highlight", "bounce", "wobble"):
+            move = {"bounce": jump, "wobble": tilt}.get(anim, "")
+            # a pill needs a little room so it doesn't touch the next word
+            pad = "\\h" if style.word_box else ""
             for i, w in enumerate(group):
                 shown = [
-                    f"{{{hl}{jump if anim == 'bounce' else ''}}}{t}{{\\r}}" if j == i else t
+                    f"{pad}{{{spoken}{move}}}{t}{reset}{pad}" if j == i else calm(t, group[j])
                     for j, t in enumerate(tokens)
                 ]
-                add(w.start, word_ends[i], " ".join(shown))
-        elif anim in ("pop", "word"):
+                add(w.start, word_ends[i], lead + " ".join(shown))
+        elif anim == "pop":
+            # words appear one by one; the newest one pops in
             for i, w in enumerate(group):
-                pop = "{\\fscx70\\fscy70\\t(0,90,\\fscx106\\fscy106)\\t(90,150,\\fscx100\\fscy100)}"
-                add(w.start, word_ends[i], (pop if anim == "pop" else "") + tokens[i])
+                shown = [calm(t, group[j]) for j, t in enumerate(tokens[:i])]
+                newest = f"{{\\1c{accent}}}" if accent and w is key_word else ""
+                shown.append(f"{{{pop}}}{newest}{tokens[i]}{reset}")
+                add(w.start, word_ends[i], lead + " ".join(shown))
+        elif anim == "word":
+            for i, w in enumerate(group):
+                add(w.start, word_ends[i], lead + calm(tokens[i], w))
         elif anim == "typewriter":
             for i, w in enumerate(group):
-                add(w.start, word_ends[i], " ".join(tokens[: i + 1]))
+                add(w.start, word_ends[i], lead + " ".join(tokens[: i + 1]))
         elif anim == "fade":
-            add(group[0].start, line_end, "{\\fad(150,100)}" + " ".join(tokens))
+            text = " ".join(calm(t, group[j]) for j, t in enumerate(tokens))
+            add(group[0].start, line_end, "{\\fad(150,100)}" + lead + text)
+        elif anim == "slide":
+            rise = round(height * 0.035)
+            x = width // 2
+            slide = f"{{\\fad(160,90)\\move({x},{anchor_y + rise},{x},{anchor_y},0,220)}}"
+            text = " ".join(calm(t, group[j]) for j, t in enumerate(tokens))
+            add(group[0].start, line_end, slide + lead + text)
         else:  # static
-            add(group[0].start, line_end, " ".join(tokens))
+            text = " ".join(calm(t, group[j]) for j, t in enumerate(tokens))
+            add(group[0].start, line_end, lead + text)
 
     return header + "\n".join(events) + "\n"
 
 
 def caption_file(
-    project: Project, folder: Path, aspect: AspectRatio, width: int, height: int
+    project: Project,
+    folder: Path,
+    aspect: AspectRatio,
+    width: int,
+    height: int,
+    words: list[Word] | None = None,
 ) -> str:
     """The .ass captions for rendering this project at this size."""
-    path = folder / "captions" / "words.json"
-    words = [Word(**w) for w in json.loads(path.read_text(encoding="utf-8"))]
+    if words is None:
+        path = folder / "captions" / "words.json"
+        words = [Word(**w) for w in json.loads(path.read_text(encoding="utf-8"))]
     style = STYLES_BY_NAME.get(project.captions.style, CAPTION_STYLES[0])
     return build_ass(words, style, width, height, aspect, project.captions)
 

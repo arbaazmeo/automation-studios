@@ -1,1 +1,83 @@
 @import "tailwindcss";
+
+/* The caption fonts bundled with the app (served by the server from assets/fonts) */
+@font-face {
+  font-family: "Poppins Black";
+  src: url("/api/fonts/Poppins-Black.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Poppins ExtraBold";
+  src: url("/api/fonts/Poppins-ExtraBold.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Poppins";
+  src: url("/api/fonts/Poppins-Bold.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Anton";
+  src: url("/api/fonts/Anton-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Bebas Neue";
+  src: url("/api/fonts/BebasNeue-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Bangers";
+  src: url("/api/fonts/Bangers-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo Black";
+  src: url("/api/fonts/ArchivoBlack-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Luckiest Guy";
+  src: url("/api/fonts/LuckiestGuy-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Permanent Marker";
+  src: url("/api/fonts/PermanentMarker-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Titan One";
+  src: url("/api/fonts/TitanOne-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Righteous";
+  src: url("/api/fonts/Righteous-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Kanit Black";
+  src: url("/api/fonts/Kanit-Black.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Playfair Display";
+  src: url("/api/fonts/PlayfairDisplay.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Noto Nastaliq Urdu";
+  src: url("/api/fonts/NotoNastaliqUrdu.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Noto Sans Arabic";
+  src: url("/api/fonts/NotoSansArabic.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Noto Sans Devanagari";
+  src: url("/api/fonts/NotoSansDevanagari.ttf") format("truetype");
+  font-display: swap;
+}

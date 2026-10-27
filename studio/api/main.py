@@ -63,6 +63,11 @@ def render_options() -> dict:
     }
 
 
+# The bundled caption fonts, so the page can show style previews in the real fonts
+FONTS = Path(__file__).resolve().parents[2] / "assets" / "fonts"
+app.mount("/api/fonts", StaticFiles(directory=FONTS), name="fonts")
+
+
 # Serve the dashboard at http://127.0.0.1:7870/ once it has been built.
 # This must come last so it doesn't hide the /api routes above.
 if FRONTEND_DIST.is_dir():

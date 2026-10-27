@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { api, formatTime } from "../api.js";
 
@@ -10,6 +10,8 @@ const SOURCES = {
 };
 const LANGUAGES = { "": "Detect language", en: "English", ur: "Urdu", hi: "Hindi" };
 const SAMPLE = ["Ancient", "surgeons", "used", "ants"];
+const CATEGORIES = ["Trending", "Word by word", "Karaoke", "Bold & fun", "Clean", "Cinematic"];
+const HOVER_DELAY = 400; // ms of pointing at a card before its preview is made
 
 // "#RRGGBBAA" (AA = transparency, as in the .ass format) → CSS colour
 function css(hex) {
@@ -18,28 +20,157 @@ function css(hex) {
   return `${hex.slice(0, 7)}${Math.round(alpha * 255).toString(16).padStart(2, "0")}`;
 }
 
-// A small look-alike of a caption style (the real one is drawn by FFmpeg)
+// A look-alike of a caption style in its real font (the video itself is drawn by FFmpeg)
 function StylePreview({ style }) {
-  const outline = style.box ? "none" : `0 0 3px ${style.outline_color}, 0 0 1px ${style.outline_color}`;
+  const o = style.outline_color;
+  const outline = style.box
+    ? "none"
+    : style.glow
+      ? `0 0 6px ${style.highlight}, 0 0 12px ${style.highlight}, 0 0 2px ${o}`
+      : `-2px -2px 0 ${o}, 2px -2px 0 ${o}, -2px 2px 0 ${o}, 2px 2px 0 ${o}, 0 3px 4px #000a`;
+  const words = SAMPLE.slice(0, style.max_words ?? 3);
+  const spoken = Math.min(1, words.length - 1);
   return (
     <span
-      className="inline-block rounded px-2 py-0.5"
+      className="inline-block rounded-md px-2 py-0.5 leading-tight"
       style={{
-        fontFamily: style.font,
+        fontFamily: `"${style.font}", sans-serif`,
+        fontSize: style.max_words === 1 ? 26 : 19,
         fontWeight: style.bold ? 800 : 400,
         fontStyle: style.italic ? "italic" : "normal",
+        letterSpacing: style.spacing ? `${style.spacing / 3}px` : undefined,
         background: style.box ? css(style.box_color) : "transparent",
         color: style.color,
         textShadow: outline,
         textTransform: style.uppercase ? "uppercase" : "none",
       }}
     >
-      {SAMPLE.slice(0, style.max_words ?? 4).map((word, i) => (
-        <span key={word} style={i === 1 && style.animation !== "static" ? { color: style.highlight } : undefined}>
-          {word}{" "}
-        </span>
-      ))}
+      {words.map((word, i) => {
+        let look;
+        if (i === spoken && style.word_box) {
+          look = { background: style.word_box_color, color: style.word_box_text, textShadow: "none", borderRadius: 8, padding: "0 6px" };
+        } else if (i === spoken && style.animation !== "static" && style.animation !== "fade") {
+          look = { color: style.glow ? "#fff" : style.highlight };
+        } else if (style.accent && word === "surgeons") {
+          look = { color: style.accent };
+        }
+        return (
+          <span key={word} className="inline-block" style={look}>
+            {word}
+            {i < words.length - 1 ? "\u00a0" : ""}
+          </span>
+        );
+      })}
     </span>
+  );
+}
+
+// The gallery: category tabs, cards in the real fonts, and a live preview of your
+// own video when you point at a card. Clicking a card picks the style.
+function StyleGallery({ project, styles, settings, onPick }) {
+  const [tab, setTab] = useState("Trending");
+  const [aspect, setAspect] = useState(project.formats[0]);
+  const [hovered, setHovered] = useState(null);
+  const [previews, setPreviews] = useState({}); // "style|aspect" → url, "loading" or {error}
+  const timer = useRef(null);
+  const requested = useRef(new Set());
+
+  const showing = hovered ?? settings.style;
+  const key = `${showing}|${aspect}`;
+  const preview = previews[key];
+
+  useEffect(() => {
+    if (!showing || requested.current.has(key)) return;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      requested.current.add(key);
+      setPreviews((all) => ({ ...all, [key]: "loading" }));
+      api(`/projects/${project.slug}/captions/preview`, {
+        method: "POST",
+        body: { ...settings, style: showing, aspect },
+      })
+        .then((res) => setPreviews((all) => ({ ...all, [key]: res.url })))
+        .catch((err) => {
+          requested.current.delete(key); // allow another try
+          setPreviews((all) => ({ ...all, [key]: { error: err.message } }));
+        });
+    }, HOVER_DELAY);
+    return () => clearTimeout(timer.current);
+  }, [key, showing, aspect, project.slug, settings]);
+
+  const shown = styles.filter((s) => tab === "All" || s.category === tab);
+  const tall = aspect === "9:16";
+  const tabClass = (on) =>
+    `rounded-full px-3 py-1 text-xs font-medium ${on ? "bg-fuchsia-600 text-white" : "bg-slate-800 text-slate-300 hover:bg-slate-700"}`;
+
+  return (
+    <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_auto]">
+      <div className="min-w-0">
+        <div className="flex flex-wrap gap-2">
+          {[...CATEGORIES, "All"].map((name) => (
+            <button key={name} onClick={() => setTab(name)} className={tabClass(tab === name)}>
+              {name}
+            </button>
+          ))}
+        </div>
+        <div className="mt-3 grid max-h-[28rem] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3" onMouseLeave={() => setHovered(null)}>
+          {shown.map((style) => (
+            <button
+              key={style.name}
+              onMouseEnter={() => setHovered(style.name)}
+              onFocus={() => setHovered(style.name)}
+              onClick={() => onPick(style.name)}
+              className={`rounded-xl border p-2 text-left transition ${
+                settings.style === style.name
+                  ? "border-fuchsia-500 bg-fuchsia-500/10"
+                  : "border-slate-800 hover:-translate-y-0.5 hover:border-slate-500"
+              }`}
+            >
+              <div className="flex h-16 items-center justify-center overflow-hidden rounded-lg bg-gradient-to-br from-slate-600 to-slate-800 px-1 text-center">
+                <StylePreview style={style} />
+              </div>
+              <div className="mt-1.5 truncate text-xs font-medium">
+                {settings.style === style.name && "✓ "}
+                {style.name}
+              </div>
+              <div className="truncate text-[11px] text-slate-500">{style.description}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex flex-col items-center gap-2">
+        <div
+          className="flex items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-black"
+          style={{ width: tall ? 200 : 320, height: tall ? 356 : aspect === "1:1" ? 320 : 180 }}
+        >
+          {typeof preview === "string" && preview !== "loading" ? (
+            <video key={preview} src={preview} autoPlay loop muted playsInline className="h-full w-full object-contain" />
+          ) : (
+            <p className="px-4 text-center text-xs text-slate-400">
+              {preview === "loading"
+                ? "Making a preview of your video…"
+                : preview?.error
+                  ? preview.error
+                  : "Point at a style to see it on your video"}
+            </p>
+          )}
+        </div>
+        <div className="text-xs text-slate-400">
+          {hovered ? "Preview: " : "Chosen: "}
+          <span className="font-medium text-slate-200">{showing}</span>
+        </div>
+        {project.formats.length > 1 && (
+          <div className="flex gap-1">
+            {project.formats.map((f) => (
+              <button key={f} onClick={() => setAspect(f)} className={tabClass(aspect === f)}>
+                {f}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -152,31 +283,14 @@ export default function CaptionsPanel({ project, onChange }) {
       {busy && <p className="mt-3 text-sm text-sky-300">{busy}</p>}
       {error && <p className="mt-3 text-sm text-red-400">{error}</p>}
 
-      {info.words > 0 && (
+      {project.audio && (
         <>
-          <h3 className="mt-6 text-sm font-semibold text-slate-300">Caption style ({styles.length})</h3>
-          <div className="mt-2 grid max-h-80 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
-            {styles.map((style) => (
-              <button
-                key={style.name}
-                onClick={() => saveSettings({ style: style.name, enabled: true })}
-                className={`rounded-xl border p-3 text-left ${
-                  settings.style === style.name
-                    ? "border-fuchsia-500 bg-fuchsia-500/10"
-                    : "border-slate-800 hover:border-slate-600"
-                }`}
-              >
-                <div className="rounded-lg bg-slate-700/60 px-2 py-3 text-center text-sm">
-                  <StylePreview style={style} />
-                </div>
-                <div className="mt-2 text-sm font-medium">{style.name}</div>
-                <div className="text-xs text-slate-500">
-                  {style.description} · {style.animation}
-                </div>
-              </button>
-            ))}
-          </div>
-
+          <StyleGallery
+            project={project}
+            styles={styles}
+            settings={settings}
+            onPick={(style) => saveSettings({ style, enabled: info.words > 0 ? true : settings.enabled })}
+          />
           <div className="mt-4 flex flex-wrap gap-3 text-sm text-slate-400">
             <label className="flex items-center gap-2">
               Position
@@ -220,6 +334,11 @@ export default function CaptionsPanel({ project, onChange }) {
             </label>
           </div>
 
+        </>
+      )}
+
+      {info.words > 0 && (
+        <>
           <details className="mt-6">
             <summary className="cursor-pointer text-sm text-slate-400">
               Edit caption text ({lines.length} lines, {info.words} words)
