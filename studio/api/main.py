@@ -6,12 +6,14 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from studio import __version__
+from studio.api import projects
 from studio.config import ffmpeg_found, settings
 
 # The built React app (created by "npm run build" inside frontend/)
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 app = FastAPI(title="Automation Studios", version=__version__)
+app.include_router(projects.router)
 
 
 @app.get("/api/health")

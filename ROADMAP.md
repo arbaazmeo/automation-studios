@@ -102,7 +102,7 @@ No guessing which `.mp3` is "latest" (the StudioFlow bug): every file belongs to
 
 Each phase ends with something you can run. Don't start the next phase until the "Done when" is true.
 
-### Phase 0 — Setup
+### Phase 0 — Setup ✅
 - Install: Python 3.12+ (have 3.14), Node.js LTS, Git, FFmpeg (check `ffmpeg -encoders | findstr qsv`)
 - Repo layout, virtual environment, `.gitignore`, `.env.example`, UTF-8 `requirements.txt`
 - Tools: `ruff` (lint), `pytest` (tests)
@@ -110,11 +110,11 @@ Each phase ends with something you can run. Don't start the next phase until the
 - **Learn:** venv, pip, npm, git branches, what an API is
 - **Done when:** `start.bat` opens the browser and the page shows "Backend connected ✅"
 
-### Phase 1 — Project model & storage
-- `Project` / `Scene` models, `project.json` read/write, SQLite tables
-- Timecode helpers: `"1-13"` ⇄ `73.0` seconds; import a folder of `0-06.png` files
-- API: create/list/open projects
-- **Learn:** Pydantic models, JSON, SQL basics, unit tests
+### Phase 1 — Project model & storage ✅
+- ✅ `Project` / `Scene` models, `project.json` read/write (SQLite moved to Phase 4, where the job queue needs it)
+- ✅ Timecode helpers: `"1-13"` ⇄ `73.0` seconds; import a folder of `0-06.png` files
+- ✅ API + dashboard: create/list/open projects, import images
+- **Learn:** Pydantic models, JSON, unit tests
 - **Done when:** tests pass for timecode parsing and a project survives save → load
 
 ### Phase 2 — Voice engine
@@ -134,7 +134,7 @@ Each phase ends with something you can run. Don't start the next phase until the
 ### Phase 4 — Web UI v1 + job queue
 - Dashboard with tool cards (dark theme)
 - "Sync Images to Voiceover" page: drop voice + timecoded images → choose ratio/transition/motion/FX → render
-- Job queue with live progress (WebSocket), cancel, retry
+- Job queue with live progress (WebSocket), cancel, retry, stored in SQLite
 - **Learn:** React components, state, `fetch`, WebSockets
 - **Done when:** you make a video entirely from the browser. StudioFlow is now fully replaced
 

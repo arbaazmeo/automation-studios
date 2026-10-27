@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 
+import ProjectDetail from "./components/ProjectDetail.jsx";
+import ProjectsPanel from "./components/ProjectsPanel.jsx";
+
 // The tools from ROADMAP.md. Each one gets its own page as we build it.
 const TOOLS = [
   { name: "Sync Images to Voiceover", desc: "Voiceover + timestamped images → finished video with transitions, motion and FX.", phase: 4, color: "from-pink-500 to-fuchsia-600" },
@@ -33,6 +36,7 @@ function KeyBadge({ label, ok }) {
 export default function App() {
   const [health, setHealth] = useState(null);
   const [error, setError] = useState(false);
+  const [openSlug, setOpenSlug] = useState(null); // which project is open, if any
 
   // Ask the Python server how it's doing, once when the page opens
   useEffect(() => {
@@ -53,31 +57,39 @@ export default function App() {
       </header>
 
       <main className="mx-auto max-w-6xl px-6 py-10">
-        <h1 className="text-3xl font-bold sm:text-4xl">
-          AI Video <span className="bg-gradient-to-r from-sky-400 to-fuchsia-400 bg-clip-text text-transparent">Automation</span>
-        </h1>
-        <p className="mt-2 text-slate-400">From idea to finished video: script, voice, images, edit, captions.</p>
+        {openSlug ? (
+          <ProjectDetail slug={openSlug} onBack={() => setOpenSlug(null)} />
+        ) : (
+          <>
+            <h1 className="text-3xl font-bold sm:text-4xl">
+              AI Video <span className="bg-gradient-to-r from-sky-400 to-fuchsia-400 bg-clip-text text-transparent">Automation</span>
+            </h1>
+            <p className="mt-2 text-slate-400">From idea to finished video: script, voice, images, edit, captions.</p>
 
-        {health && (
-          <div className="mt-6 flex flex-wrap gap-2">
-            <KeyBadge label="FFmpeg" ok={health.ffmpeg} />
-            <KeyBadge label="Claude" ok={health.keys.anthropic} />
-            <KeyBadge label="Gemini" ok={health.keys.gemini} />
-            <KeyBadge label="Groq" ok={health.keys.groq} />
-            <KeyBadge label="YouTube" ok={health.keys.youtube} />
-          </div>
-        )}
+            {health && (
+              <div className="mt-6 flex flex-wrap gap-2">
+                <KeyBadge label="FFmpeg" ok={health.ffmpeg} />
+                <KeyBadge label="Claude" ok={health.keys.anthropic} />
+                <KeyBadge label="Gemini" ok={health.keys.gemini} />
+                <KeyBadge label="Groq" ok={health.keys.groq} />
+                <KeyBadge label="YouTube" ok={health.keys.youtube} />
+              </div>
+            )}
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {TOOLS.map((tool) => (
-            <div key={tool.name} className="flex flex-col rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
-              <div className={`h-1.5 w-12 rounded-full bg-gradient-to-r ${tool.color}`} />
-              <h2 className="mt-4 font-semibold">{tool.name}</h2>
-              <p className="mt-1 flex-1 text-sm text-slate-400">{tool.desc}</p>
-              <span className="mt-4 text-xs text-slate-500">Coming in Phase {tool.phase}</span>
+            <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {TOOLS.map((tool) => (
+                <div key={tool.name} className="flex flex-col rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+                  <div className={`h-1.5 w-12 rounded-full bg-gradient-to-r ${tool.color}`} />
+                  <h2 className="mt-4 font-semibold">{tool.name}</h2>
+                  <p className="mt-1 flex-1 text-sm text-slate-400">{tool.desc}</p>
+                  <span className="mt-4 text-xs text-slate-500">Coming in Phase {tool.phase}</span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+
+            <ProjectsPanel onOpen={setOpenSlug} />
+          </>
+        )}
       </main>
     </div>
   );
