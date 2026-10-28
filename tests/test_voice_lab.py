@@ -255,6 +255,9 @@ def test_pitch_is_saved_and_checked(tmp_path):
 
 def test_keys_are_saved_to_env_but_never_shown(client, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    # keys set in Windows' own environment variables would also count as "set"
+    for name in settings_api.KEYS.values():
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(settings_api, "ENV_FILE", tmp_path / ".env")
     (tmp_path / ".env").write_text("# my notes\nGROQ_API_KEY=old\nSTUDIO_PORT=7870\n", "utf-8")
     try:
