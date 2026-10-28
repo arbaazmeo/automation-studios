@@ -203,11 +203,19 @@ templates, names or artwork.
   → Style & export); every page has its own address (Back/Forward and bookmarks work)
 - ✅ Settings page for API keys (saved to `.env`, never shown again)
 
-### Phase 7 — Timeline editor screen
-- Player on top, **multi-track timeline** below (picture, captions, voice, music, effects)
-- Drag to move, drag edges to trim, split, delete, **undo/redo**, zoom, snapping
-- Everything the automatic steps make can be fixed here by hand
-- **Done when:** you can rearrange and trim a finished project without re-generating anything
+### Phase 7 — Timeline editor screen ✅
+- ✅ **Live preview player** drawn by the browser (no render needed): pictures with their
+  camera motion, crossfades, captions in the chosen style, music and sounds with fades and
+  ducking, all following the playhead
+- ✅ **Multi-track timeline:** picture, captions, voice (waveform), music and sound FX
+  (waveforms); ruler, playhead, zoom (Ctrl + wheel, slider, fit), snapping with a guide line
+- ✅ Drag to move, drag edges to trim, drag a picture onto another scene to swap them,
+  split at the playhead (S), delete, **undo / redo** (100 steps), keyboard shortcuts
+- ✅ Inspector: scene (replace picture, transition, motion), caption (text, keeps word
+  timing), sound (start, length, volume, fades, loop, ducking), voice volume
+- ✅ Saves by itself; every edit is checked on the server and saved completely or not at all
+- ✅ Timeline rules have their own unit tests (`cd frontend`, `npm install`, `npm test`)
+- Effects track moves to Phase 9 (effects on a time range)
 
 ### Phase 8 — Caption editor
 - Click a caption to edit text and timing; per-caption overrides of the style

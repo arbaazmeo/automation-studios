@@ -53,6 +53,7 @@ function Logo() {
 export default function Shell({ route, health, offline, children }) {
   const [open, setOpen] = useState(false);
   const page = route.slice(0, route[0] === "soon" ? 2 : 1).join("/");
+  const wide = route[0] === "projects" && route[2] === "timeline"; // the editor needs the room
 
   const sidebar = (
     <div className="flex h-full flex-col gap-1 p-4">
@@ -98,7 +99,7 @@ export default function Shell({ route, health, offline, children }) {
 
       <aside className="fixed inset-y-0 left-0 hidden w-60 border-r border-slate-800 bg-slate-950 lg:block">{sidebar}</aside>
       <main className="lg:pl-60">
-        <div className="mx-auto max-w-6xl px-4 py-8 sm:px-8">
+        <div className={`mx-auto px-4 py-8 sm:px-8 ${wide ? "max-w-[1700px]" : "max-w-6xl"}`}>
           {offline && (
             <div className="mb-6 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2 text-sm text-red-200">
               The app's server isn't running. Start it with <code>start.bat</code>, then reload this page.

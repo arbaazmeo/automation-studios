@@ -10,6 +10,7 @@ import RenderPanel from "../components/RenderPanel.jsx";
 import ScenesTable from "../components/ScenesTable.jsx";
 import VoicePanel from "../components/VoicePanel.jsx";
 import { Button } from "../components/ui.jsx";
+import TimelineEditor from "../timeline/TimelineEditor.jsx";
 import { go, href } from "../router.js";
 
 const STEPS = [
@@ -17,6 +18,7 @@ const STEPS = [
   { id: "media", label: "Images & timing", done: (p) => p.scenes.some((s) => s.media) },
   { id: "captions", label: "Captions", done: (p) => p.captions.enabled },
   { id: "music", label: "Music & sounds", done: (p) => p.audio_clips.length > 0 },
+  { id: "timeline", label: "Timeline", done: () => false },
   { id: "export", label: "Style & export", done: () => false },
 ];
 
@@ -60,7 +62,7 @@ export default function ProjectEditor({ slug, step = "voice" }) {
       </div>
 
       {/* step bar */}
-      <ol className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-5">
+      <ol className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
         {STEPS.map((s, i) => {
           const active = i === index;
           const done = s.done(project);
@@ -98,6 +100,7 @@ export default function ProjectEditor({ slug, step = "voice" }) {
         )}
         {current.id === "captions" && <CaptionsPanel project={project} onChange={setProject} />}
         {current.id === "music" && <AudioPanel key={`audio-${project.slug}`} project={project} onChange={setProject} />}
+        {current.id === "timeline" && <TimelineEditor key={project.slug} project={project} onProjectChange={setProject} />}
         {current.id === "export" && <RenderPanel key={`render-${project.slug}`} project={project} onChange={setProject} />}
       </div>
 

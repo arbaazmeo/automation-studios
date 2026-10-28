@@ -1,0 +1,86 @@
+"""API endpoints for the timeline editor."""
+
+import shutil
+import uuid
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import APIRouter, File, HTTPException, UploadFile
+from pydantic import BaseModel
+
+from studio.api.projects import Store, _load
+from studio.media import MediaError, probe_duration
+from studio.models import Project
+from studio.projects import MEDIA_EXTENSIONS
+from studio.timeline import TimelineEdit, TimelineError, apply_edit, timeline_words, waveform
+from studio.voice import Word
+
+router = APIRouter(prefix="/api/projects", tags=["timeline"])
+
+
+class Timeline(BaseModel):
+    project: Project
+    words: list[Word]
+    durations: dict[str, float]  # length in seconds of every music / sound file
+
+
+def _timeline(store, project: Project) -> Timeline:
+    folder = store.folder(project.slug)
+    durations = {}
+    for clip in project.audio_clips:
+        if clip.path not in durations:
+            try:
+                durations[clip.path] = round(probe_duration(folder / clip.path), 3)
+            except MediaError:
+                durations[clip.path] = 0.0
+    return Timeline(project=project, words=timeline_words(store, project.slug), durations=durations)
+
+
+@router.get("/{slug}/timeline")
+def get_timeline(slug: str, store: Store) -> Timeline:
+    """Everything the timeline editor shows."""
+    return _timeline(store, _load(store, slug))
+
+
+@router.put("/{slug}/timeline")
+def save_timeline(slug: str, body: TimelineEdit, store: Store) -> Timeline:
+    """Save hand edits: all of them, or (if anything is wrong) none of them."""
+    _load(store, slug)
+    try:
+        project = apply_edit(store, slug, body)
+    except TimelineError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from None
+    return _timeline(store, project)
+
+
+@router.get("/{slug}/waveform")
+def get_waveform(slug: str, path: str, store: Store) -> dict:
+    """Loudness peaks of one of the project's audio files, for drawing it."""
+    _load(store, slug)
+    try:
+        return waveform(store.folder(slug), path)
+    except TimelineError as err:
+        raise HTTPException(status_code=404, detail=str(err)) from None
+    except MediaError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from None
+
+
+@router.post("/{slug}/media-file")
+def upload_media_file(
+    slug: str, store: Store, file: Annotated[UploadFile, File(description="An image or clip")]
+) -> dict:
+    """Add one picture or clip to the project (e.g. to replace a scene's picture).
+
+    Returns its path; the timeline then puts it on a scene and saves.
+    """
+    _load(store, slug)
+    name = Path((file.filename or "file").replace("\\", "/")).name
+    suffix = Path(name).suffix.lower()
+    if suffix not in MEDIA_EXTENSIONS:
+        raise HTTPException(status_code=400, detail=f"Not a picture or video clip: {name}")
+    folder = store.folder(slug) / "images"
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"manual-{uuid.uuid4().hex[:8]}{suffix}"
+    with open(target, "wb") as out:
+        shutil.copyfileobj(file.file, out)
+    return {"path": target.relative_to(store.folder(slug)).as_posix()}
