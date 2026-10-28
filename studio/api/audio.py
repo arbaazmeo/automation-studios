@@ -4,14 +4,16 @@ import shutil
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from studio.api.projects import Store, _load, _save_uploads
+from studio.config import settings
 from studio.media import MediaError, probe_duration
 from studio.mixing import credits_text
 from studio.models import AudioClip, Project
 from studio.music_library import LibraryError, Track, archive_file_url, download, search
+from studio.sound_library import SOUNDS, SOUNDS_BY_ID, Sound, UnknownSound, copy_into, sound_file
 
 router = APIRouter(tags=["audio"])
 
@@ -24,6 +26,11 @@ class LibraryAdd(BaseModel):
     title: str
     kind: Kind = "music"
     credit: str | None = None
+    start: float = Field(0.0, ge=0)
+
+
+class BuiltinAdd(BaseModel):
+    id: str = Field(description="A built-in sound, see /api/sounds")
     start: float = Field(0.0, ge=0)
 
 
@@ -67,6 +74,36 @@ def _add(store, project: Project, path, kind: Kind, name: str, credit, start: fl
     project.audio_clips.append(clip)
     store.save(project)
     return project
+
+
+@router.get("/api/sounds")
+def builtin_sounds(kind: Kind | None = None) -> list[Sound]:
+    """Music beds and sound effects that come with the app (no internet, no credit needed)."""
+    return [s for s in SOUNDS if kind is None or s.kind == kind]
+
+
+def _sound_path(sound_id: str):
+    try:
+        return sound_file(sound_id, settings.cache_dir)
+    except UnknownSound:
+        raise HTTPException(status_code=404, detail=f"Unknown sound '{sound_id}'") from None
+    except MediaError as err:
+        raise HTTPException(status_code=500, detail=str(err)) from None
+
+
+@router.get("/api/sounds/{sound_id}/audio")
+def builtin_sound_audio(sound_id: str) -> FileResponse:
+    """Listen to a built-in sound (made the first time, then reused)."""
+    return FileResponse(_sound_path(sound_id), media_type="audio/mpeg")
+
+
+@router.post("/api/projects/{slug}/audio-clips/builtin")
+def add_builtin(slug: str, body: BuiltinAdd, store: Store) -> Project:
+    project = _load(store, slug)
+    _sound_path(body.id)  # 404 / 500 with a clear message
+    sound = SOUNDS_BY_ID[body.id]
+    path = copy_into(body.id, settings.cache_dir, store.folder(slug) / "audio" / sound.kind)
+    return _add(store, project, path, sound.kind, sound.name, None, body.start)
 
 
 @router.get("/api/music/search")

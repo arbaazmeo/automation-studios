@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from studio import __version__
-from studio.api import audio, captions, projects, voices
+from studio.api import audio, captions, projects, settings_api, voices
 from studio.config import check_env_file, ffmpeg_found, reload_settings, settings
 from studio.effects import FX, MOTIONS, TEMPLATES, available_transitions
 from studio.media import detect_encoder
@@ -19,6 +19,7 @@ app.include_router(projects.router)
 app.include_router(voices.router)
 app.include_router(captions.router)
 app.include_router(audio.router)
+app.include_router(settings_api.router)
 
 
 @app.get("/api/health")
@@ -33,7 +34,7 @@ def health() -> dict:
                 "Copy its lines into .env, then delete it."
             )
     if not Path(".env").is_file():
-        warnings.append("No .env file yet: copy .env.example to .env to add your API keys.")
+        warnings.append("No API keys yet: add them on the Settings page.")
     warnings += check_env_file()
     reload_settings()  # pick up keys you just added, without restarting
     return {
@@ -48,6 +49,7 @@ def health() -> dict:
             "gemini": bool(settings.gemini_api_key),
             "groq": bool(settings.groq_api_key),
             "youtube": bool(settings.youtube_api_key),
+            "elevenlabs": bool(settings.elevenlabs_api_key),
         },
     }
 

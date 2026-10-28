@@ -6,6 +6,8 @@ python-multipart>=0.0.9
 
 # Text-to-speech voices
 edge-tts>=7.0
+# finds the language of a script (auto voice)
+langdetect>=1.0.9
 
 # Settings from .env
 pydantic-settings>=2.4

@@ -1,10 +1,17 @@
-"""Text-to-speech with Microsoft Edge voices (free, via the edge-tts package).
+"""Text-to-speech.
 
-Besides the audio, edge-tts tells us exactly when each word is spoken. We keep
-those "word timings" to sync scenes and, later, to animate captions word by word.
+Two engines:
+- Microsoft Edge voices (free, via the edge-tts package): 400+ voices in 140+
+  languages and accents. See studio/voice_catalog.py for the full list.
+- ElevenLabs (needs ELEVENLABS_API_KEY): your cloned and designed voices. Their
+  ids look like "eleven:<voice id>". See studio/elevenlabs.py.
+
+Besides the audio, both tell us exactly when each word is spoken. We keep those
+"word timings" to sync scenes and to animate captions word by word.
 """
 
 from pathlib import Path
+from typing import Literal
 
 import edge_tts
 from pydantic import BaseModel
@@ -18,6 +25,11 @@ class Voice(BaseModel):
     name: str
     language: str
     gender: str
+    locale: str = ""  # e.g. "en-US"; empty for voices that speak many languages
+    provider: Literal["edge", "elevenlabs"] = "edge"
+    traits: list[str] = []  # e.g. "Warm", "Confident", "News"
+    multilingual: bool = False
+    preview_url: str | None = None  # a ready-made sample (ElevenLabs voices)
 
 
 class Word(BaseModel):
@@ -63,12 +75,25 @@ VOICES = [
 ]
 
 
-async def synthesize(text: str, voice: str, out_path: Path, rate: str = "+0%") -> list[Word]:
+ELEVEN_PREFIX = "eleven:"
+
+
+async def synthesize(
+    text: str, voice: str, out_path: Path, rate: str = "+0%", pitch: str = "+0Hz"
+) -> list[Word]:
     """Speak `text` with `voice`, save it as an MP3 at `out_path`, return word timings.
 
     `rate` changes the speed: "+10%" is faster, "-10%" is slower.
+    `pitch` makes the voice higher ("+20Hz") or deeper ("-20Hz"); Edge voices only.
     """
-    communicate = edge_tts.Communicate(text, voice, rate=rate, boundary="WordBoundary")
+    if voice.startswith(ELEVEN_PREFIX):
+        from studio import elevenlabs  # only needed for ElevenLabs voices
+        from studio.config import settings
+
+        return await elevenlabs.synthesize(
+            settings.elevenlabs_api_key, text, voice.removeprefix(ELEVEN_PREFIX), out_path, rate
+        )
+    communicate = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch, boundary="WordBoundary")
     words: list[Word] = []
     out_path.parent.mkdir(parents=True, exist_ok=True)
 

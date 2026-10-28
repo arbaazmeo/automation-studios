@@ -13,7 +13,7 @@ def test_health_says_ok():
     assert data["status"] == "ok"
     assert "ffmpeg" in data
     # Keys are reported only as present/missing, never the actual secret
-    assert set(data["keys"]) == {"anthropic", "gemini", "groq", "youtube"}
+    assert set(data["keys"]) == {"anthropic", "gemini", "groq", "youtube", "elevenlabs"}
     assert all(isinstance(v, bool) for v in data["keys"].values())
 
 
@@ -22,7 +22,7 @@ def test_health_warns_about_env_txt(tmp_path, monkeypatch):
     (tmp_path / ".env.txt").write_text("GROQ_API_KEY=x")
     warnings = client.get("/api/health").json()["warnings"]
     assert any(".env.txt" in w for w in warnings)
-    assert any("No .env file" in w for w in warnings)
+    assert any("No API keys yet" in w for w in warnings)
 
 
 def test_env_file_mistakes_are_explained(tmp_path):

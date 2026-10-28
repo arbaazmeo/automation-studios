@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 
 import { api, formatTime, upload } from "../api.js";
+import VoiceBrowser, { VoiceRow, loadVoices } from "./VoiceBrowser.jsx";
+import { Modal } from "./ui.jsx";
 
 const SPEEDS = ["-20%", "-10%", "+0%", "+10%", "+20%"];
+const PITCHES = { "-20Hz": "Much deeper", "-10Hz": "Deeper", "+0Hz": "Normal", "+10Hz": "Higher", "+20Hz": "Much higher" };
 
 // Same rule as split_script() in studio/voiceover.py: paragraphs are scenes,
 // and if there are no blank lines at all, every line is a scene.
@@ -20,17 +23,34 @@ export default function VoicePanel({ project, onChange }) {
   const [script, setScript] = useState(() => project.scenes.map((s) => s.text).join("\n\n").trim());
   const [voice, setVoice] = useState(project.voice);
   const [rate, setRate] = useState(project.voice_rate);
+  const [pitch, setPitch] = useState(project.voice_pitch ?? "+0Hz");
+  const [picking, setPicking] = useState(false);
+  const [autoNote, setAutoNote] = useState("");
   const [audioPath, setAudioPath] = useState("");
   const audioInput = useRef(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api("/voices").then(setVoices).catch((err) => setError(err.message));
+    loadVoices().then(setVoices).catch((err) => setError(err.message));
   }, []);
 
-  // Group voices by language for the dropdown
-  const languages = [...new Set(voices.map((v) => v.language))];
+  const chosen = voices.find((v) => v.id === voice) ?? {
+    id: voice, name: voice, language: "", gender: "", traits: [], provider: voice.startsWith("eleven:") ? "elevenlabs" : "edge",
+  };
+
+  async function autoVoice() {
+    setError("");
+    setAutoNote("");
+    try {
+      const found = await api("/voices/auto", { method: "POST", body: { text: script } });
+      if (!found.voices.length) throw new Error("Couldn't tell the script's language. Write a bit more first.");
+      setVoice(found.voices[0].id);
+      setAutoNote(`Language: ${found.language_name ?? found.language} → ${found.voices[0].name}`);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
   const sceneCount = splitScript(script).length;
   const imageCount = project.scenes.filter((s) => s.media).length;
 
@@ -54,7 +74,7 @@ export default function VoicePanel({ project, onChange }) {
   const generate = () =>
     run("Generating voiceover… this can take a minute for long scripts", async () => {
       await api(`/projects/${project.slug}/script`, { method: "PUT", body: { text: script } });
-      return api(`/projects/${project.slug}/voiceover`, { method: "POST", body: { voice, rate } });
+      return api(`/projects/${project.slug}/voiceover`, { method: "POST", body: { voice, rate, pitch } });
     });
 
   const uploadAudio = (file) =>
@@ -66,25 +86,6 @@ export default function VoicePanel({ project, onChange }) {
     run("Importing voiceover…", () =>
       api(`/projects/${project.slug}/import-voiceover`, { method: "POST", body: { path: audioPath } }),
     );
-
-  async function preview() {
-    setError("");
-    setBusy("Loading preview…");
-    try {
-      const res = await fetch(`/api/voices/${voice}/preview`);
-      if (!res.ok) {
-        const data = await res.json().catch(() => null);
-        throw new Error(data?.detail ?? "Preview failed");
-      }
-      // Turn the downloaded MP3 into a temporary link the browser can play
-      const url = URL.createObjectURL(await res.blob());
-      await new Audio(url).play();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy("");
-    }
-  }
 
   const input = "rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none focus:border-sky-500";
   const button = "rounded-lg px-4 py-2 font-medium disabled:opacity-40";
@@ -139,34 +140,58 @@ export default function VoicePanel({ project, onChange }) {
         </p>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <select value={voice} onChange={(e) => setVoice(e.target.value)} className={input}>
-          {languages.map((language) => (
-            <optgroup key={language} label={language}>
-              {voices
-                .filter((v) => v.language === language)
-                .map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name} ({v.gender})
+      <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm font-semibold text-slate-300">Voice</span>
+          <div className="flex gap-2">
+            <button type="button" onClick={autoVoice} disabled={!script.trim()} className={`${button} border border-slate-700 text-sm hover:border-slate-500`} title="Find the script's language and pick a voice">
+              ✨ Auto
+            </button>
+            <button type="button" onClick={() => setPicking(true)} className={`${button} bg-sky-600 text-sm hover:bg-sky-500`}>
+              Change voice…
+            </button>
+          </div>
+        </div>
+        <VoiceRow voice={chosen} />
+        {autoNote && <p className="mt-2 text-xs text-emerald-300">✓ {autoNote}</p>}
+        <div className="mt-3 flex flex-wrap gap-4">
+          <label className="flex items-center gap-2 text-sm text-slate-400">
+            Speed
+            <select value={rate} onChange={(e) => setRate(e.target.value)} className={input}>
+              {SPEEDS.map((s) => (
+                <option key={s} value={s}>
+                  {s === "+0%" ? "Normal" : s}
+                </option>
+              ))}
+            </select>
+          </label>
+          {chosen.provider !== "elevenlabs" && (
+            <label className="flex items-center gap-2 text-sm text-slate-400">
+              Pitch
+              <select value={pitch} onChange={(e) => setPitch(e.target.value)} className={input}>
+                {Object.entries(PITCHES).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
                   </option>
                 ))}
-            </optgroup>
-          ))}
-        </select>
-        <button type="button" onClick={preview} className={`${button} border border-slate-700 hover:border-slate-500`}>
-          ▶ Preview
-        </button>
-        <label className="flex items-center gap-2 text-sm text-slate-400">
-          Speed
-          <select value={rate} onChange={(e) => setRate(e.target.value)} className={input}>
-            {SPEEDS.map((s) => (
-              <option key={s} value={s}>
-                {s === "+0%" ? "Normal" : s}
-              </option>
-            ))}
-          </select>
-        </label>
+              </select>
+            </label>
+          )}
+        </div>
       </div>
+      {picking && (
+        <Modal title="Choose a voice" subtitle="Listen with ▶, then press Use." onClose={() => setPicking(false)} wide>
+          <VoiceBrowser
+            voices={voices}
+            selectedId={voice}
+            initialLanguage={chosen.language.split(" (")[0]}
+            onSelect={(v) => {
+              setVoice(v.id);
+              setPicking(false);
+            }}
+          />
+        </Modal>
+      )}
 
       <div className="mt-4 flex flex-wrap gap-3">
         <button onClick={saveScript} disabled={!!busy || !sceneCount} className={`${button} border border-slate-700 hover:border-slate-500`}>

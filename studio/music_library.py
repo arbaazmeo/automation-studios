@@ -22,6 +22,8 @@ ARCHIVE_METADATA = "https://archive.org/metadata/{identifier}"
 ARCHIVE_PREFIX = "/api/music/archive/"  # tracks from the Archive are fetched through the app
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9._-]{1,120}$")
 ALLOWED_LICENSES = {"cc0", "pdm", "by", "by-sa"}  # pdm = public domain mark
+# Some sites refuse requests that don't say which program is asking
+HEADERS = {"User-Agent": "AutomationStudios/0.1 (desktop video app)"}
 
 
 class LibraryError(Exception):
@@ -82,7 +84,7 @@ def _search_openverse(query: str, kind: str, page_size: int) -> list[Track]:
         "category": "sound_effect" if kind == "sfx" else "music",
     }
     try:
-        response = httpx.get(API, params=params, timeout=45)
+        response = httpx.get(API, params=params, headers=HEADERS, timeout=45)
     except httpx.HTTPError as err:
         raise LibraryError(str(err) or type(err).__name__) from None
     if response.status_code != 200:
@@ -134,7 +136,7 @@ def _search_archive(query: str, kind: str, page_size: int) -> list[Track]:
         "output": "json",
     }
     try:
-        response = httpx.get(ARCHIVE_SEARCH, params=params, timeout=30)
+        response = httpx.get(ARCHIVE_SEARCH, params=params, headers=HEADERS, timeout=30)
     except httpx.HTTPError as err:
         raise LibraryError(str(err) or type(err).__name__) from None
     if response.status_code != 200:
@@ -172,7 +174,9 @@ def archive_file_url(identifier: str) -> str:
     if not _IDENTIFIER.match(identifier):
         raise LibraryError("Not a valid Internet Archive item")
     try:
-        response = httpx.get(ARCHIVE_METADATA.format(identifier=identifier), timeout=30)
+        response = httpx.get(
+            ARCHIVE_METADATA.format(identifier=identifier), headers=HEADERS, timeout=30
+        )
     except httpx.HTTPError as err:
         raise LibraryError(f"Couldn't reach the Internet Archive: {err}") from None
     files = response.json().get("files", []) if response.status_code == 200 else []
@@ -197,7 +201,9 @@ def download(track_url: str, folder: Path, name_hint: str) -> Path:
         target = folder / f"{safe}-{n}{ext}"
         n += 1
     try:
-        with httpx.stream("GET", track_url, timeout=60, follow_redirects=True) as response:
+        with httpx.stream(
+            "GET", track_url, headers=HEADERS, timeout=60, follow_redirects=True
+        ) as response:
             if response.status_code != 200:
                 raise LibraryError(f"Download failed ({response.status_code})")
             with open(target, "wb") as out:

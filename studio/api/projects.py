@@ -52,6 +52,7 @@ class ScriptRequest(BaseModel):
 class VoiceoverRequest(BaseModel):
     voice: str | None = None
     rate: str | None = Field(None, pattern=r"^[+-]\d{1,3}%$", examples=["+10%"])
+    pitch: str | None = Field(None, pattern=r"^[+-]\d{1,3}Hz$", examples=["-10Hz"])
 
 
 class ImportVoiceoverRequest(BaseModel):
@@ -214,7 +215,9 @@ def update_script(slug: str, body: ScriptRequest, store: Store) -> Project:
 async def create_voiceover(slug: str, body: VoiceoverRequest, store: Store) -> Project:
     _load(store, slug)
     try:
-        return await generate_voiceover(store, slug, voice=body.voice, rate=body.rate)
+        return await generate_voiceover(
+            store, slug, voice=body.voice, rate=body.rate, pitch=body.pitch
+        )
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err)) from None
     except MediaError as err:

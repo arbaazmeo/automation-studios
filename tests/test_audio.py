@@ -213,8 +213,9 @@ def test_library_falls_back_to_the_internet_archive(monkeypatch):
 
     calls = []
 
-    def fake_get(url, params=None, timeout=None):
+    def fake_get(url, params=None, headers=None, timeout=None):
         calls.append(url)
+        assert "AutomationStudios" in headers["User-Agent"]  # some sites refuse unnamed apps
         if "openverse" in url:
             raise httpx.ReadTimeout("The read operation timed out")
         if "advancedsearch" in url:

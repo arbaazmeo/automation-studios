@@ -180,6 +180,28 @@ templates, names or artwork.
 - **Free music library** (Openverse, only licences that allow YouTube/commercial use) with
   one-click add and an automatic credits text for the video description; or upload your own
 - **Done when:** a video has background music that dips under the voice, plus a sound effect
+- ✅ **Built-in sound library:** 8 looping music beds and 22 sound effects made by the app
+  itself (no internet, no licence, no credit); first start prepares them in the background
+- ✅ "Add music…" / "Add sound effect…" open a pop-up: categories, ▶ listen, + Add; online
+  search (Openverse / Internet Archive) is a second tab with one-click mood chips
+
+### Voice Lab ✅ (added after Phase 6)
+- ✅ The full Microsoft voice catalogue (400+ voices, 140+ languages and accents), cached
+  for offline use; search by name, language, gender, style; multilingual voices
+- ✅ **Auto voice:** finds the script's language (writing system, then a language detector)
+  and picks the best voice; also an "✨ Auto" button in the project's voice step
+- ✅ Pitch control; "try your own text" with any voice
+- ✅ **Voice design** (describe a voice → 3 samples → save) and **voice cloning**
+  (recordings + consent checkbox) through ElevenLabs; designed/cloned voices work in projects
+  with exact word timings
+- Later: a local, offline cloning model as an alternative to ElevenLabs
+
+### Professional app layout ✅ (added after Phase 6)
+- ✅ Sidebar app with pages: Dashboard, Projects, Voice Lab, Sound Library, Settings, and
+  "coming soon" pages for the AI tools
+- ✅ Project editor in 5 steps (Script & voice → Images & timing → Captions → Music & sounds
+  → Style & export); every page has its own address (Back/Forward and bookmarks work)
+- ✅ Settings page for API keys (saved to `.env`, never shown again)
 
 ### Phase 7 — Timeline editor screen
 - Player on top, **multi-track timeline** below (picture, captions, voice, music, effects)
@@ -234,8 +256,11 @@ templates, names or artwork.
 ### Phase 16 — Reliability & packaging
 - Automatic project backups and "restore previous version"
 - Error log viewer, disk-space warnings, cleanup of old previews
-- Settings page for keys (no more editing .env by hand)
 - One-click Windows installer and update button
+
+### Phase 17 — Going public (later)
+- User accounts and sign-in, subscription plans and billing, usage limits per plan
+- Hosting the app online (today it runs on your own computer)
 
 ---
 

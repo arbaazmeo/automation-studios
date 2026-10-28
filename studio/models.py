@@ -64,6 +64,7 @@ class Project(BaseModel):
     formats: list[AspectRatio] = Field(default_factory=lambda: ["16:9"], min_length=1)
     voice: str = "en-US-GuyNeural"
     voice_rate: str = Field("+0%", pattern=r"^[+-]\d{1,3}%$", description="Speech speed")
+    voice_pitch: str = Field("+0Hz", pattern=r"^[+-]\d{1,3}Hz$", description="Higher / deeper")
     style_preset: str | None = None
     fx: list[str] = Field(default_factory=list, description="Atmosphere FX, e.g. grain, warm")
     captions: CaptionSettings = Field(default_factory=CaptionSettings)

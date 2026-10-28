@@ -24,7 +24,7 @@ from studio.voice import Word, synthesize
 AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac"}
 MAX_PARALLEL = 4  # how many scenes to request from the voice service at once
 
-Synthesizer = Callable[[str, str, Path, str], Awaitable[list[Word]]]
+Synthesizer = Callable[[str, str, Path, str, str], Awaitable[list[Word]]]
 
 
 def _forget_captions(store: ProjectStore, project: Project) -> None:
@@ -87,6 +87,7 @@ async def generate_voiceover(
     voice: str | None = None,
     rate: str | None = None,
     synth: Synthesizer | None = None,
+    pitch: str | None = None,
 ) -> Project:
     """Speak every scene, join them into audio/voice.mp3 and re-time the scenes."""
     synth = synth or synthesize
@@ -95,7 +96,9 @@ async def generate_voiceover(
         project.voice = voice
     if rate:
         project.voice_rate = rate
-    project = Project.model_validate(project.model_dump())  # checks the rate format
+    if pitch:
+        project.voice_pitch = pitch
+    project = Project.model_validate(project.model_dump())  # checks the rate and pitch
 
     if not project.scenes:
         raise ValueError("Add a script first: the project has no scenes")
@@ -115,7 +118,9 @@ async def generate_voiceover(
     async def speak(number: int, scene: Scene) -> tuple[Path, list[Word]]:
         path = scene_dir / f"scene_{number:03d}.mp3"
         async with limit:
-            words = await synth(scene.text, project.voice, path, project.voice_rate)
+            words = await synth(
+                scene.text, project.voice, path, project.voice_rate, project.voice_pitch
+            )
         return path, words
 
     results = await asyncio.gather(

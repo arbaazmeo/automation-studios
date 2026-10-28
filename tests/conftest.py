@@ -23,7 +23,9 @@ def make_silence(path: Path, seconds: float) -> None:
     )  # fmt: skip
 
 
-async def fake_synthesize(text: str, voice: str, out_path: Path, rate: str = "+0%") -> list[Word]:
+async def fake_synthesize(
+    text: str, voice: str, out_path: Path, rate: str = "+0%", pitch: str = "+0Hz"
+) -> list[Word]:
     """Stands in for the real voice service: 0.4 s of silence per word."""
     words = text.split()
     make_silence(out_path, SECONDS_PER_WORD * len(words))
@@ -36,3 +38,17 @@ async def fake_synthesize(text: str, voice: str, out_path: Path, rate: str = "+0
 @pytest.fixture
 def silence():
     return make_silence
+
+
+@pytest.fixture(autouse=True)
+def _offline_and_isolated(tmp_path, monkeypatch):
+    """Tests never touch the real cache folder, voice service or ElevenLabs account."""
+    from studio import voice_catalog
+    from studio.config import settings
+
+    async def no_network():
+        raise ConnectionError("tests run offline")
+
+    monkeypatch.setattr(settings, "cache_dir", tmp_path / "cache")
+    monkeypatch.setattr(settings, "elevenlabs_api_key", "")
+    monkeypatch.setattr(voice_catalog.edge_tts, "list_voices", no_network)

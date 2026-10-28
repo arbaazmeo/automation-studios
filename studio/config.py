@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     groq_api_key: str = ""
     youtube_api_key: str = ""
+    elevenlabs_api_key: str = ""  # voice cloning and voice design
 
 
 def ffmpeg_found() -> bool:
@@ -36,6 +37,7 @@ def ffmpeg_found() -> bool:
 
 KNOWN_NAMES = {
     "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY", "YOUTUBE_API_KEY",
+    "ELEVENLABS_API_KEY",
     "STUDIO_HOST", "STUDIO_PORT", "STUDIO_PROJECTS_DIR", "STUDIO_CACHE_DIR",
     "STUDIO_VIDEO_ENCODER",
 }  # fmt: skip
