@@ -12,6 +12,7 @@ from studio.api.projects import Store, _load
 from studio.media import MediaError, probe_duration
 from studio.models import Project
 from studio.projects import MEDIA_EXTENSIONS
+from studio.render import IMAGE_EXTENSIONS
 from studio.timeline import TimelineEdit, TimelineError, apply_edit, timeline_words, waveform
 from studio.voice import Word
 
@@ -21,18 +22,20 @@ router = APIRouter(prefix="/api/projects", tags=["timeline"])
 class Timeline(BaseModel):
     project: Project
     words: list[Word]
-    durations: dict[str, float]  # length in seconds of every music / sound file
+    durations: dict[str, float]  # length in seconds of every music / sound / video file
 
 
 def _timeline(store, project: Project) -> Timeline:
     folder = store.folder(project.slug)
     durations = {}
-    for clip in project.audio_clips:
-        if clip.path not in durations:
+    videos = [m for m in [s.media for s in project.scenes] + [o.media for o in project.overlays]
+              if m and Path(m).suffix.lower() not in IMAGE_EXTENSIONS]  # fmt: skip
+    for path in [c.path for c in project.audio_clips] + videos:
+        if path not in durations:
             try:
-                durations[clip.path] = round(probe_duration(folder / clip.path), 3)
+                durations[path] = round(probe_duration(folder / path), 3)
             except MediaError:
-                durations[clip.path] = 0.0
+                durations[path] = 0.0
     return Timeline(project=project, words=timeline_words(store, project.slug), durations=durations)
 
 
@@ -84,3 +87,38 @@ def upload_media_file(
     with open(target, "wb") as out:
         shutil.copyfileobj(file.file, out)
     return {"path": target.relative_to(store.folder(slug)).as_posix()}
+
+
+class MediaFile(BaseModel):
+    path: str
+    kind: str  # "image" or "video"
+    duration: float | None = None
+    size_mb: float
+
+
+@router.get("/{slug}/media")
+def list_media(slug: str, store: Store) -> list[MediaFile]:
+    """Every picture and clip in the project, for the editor's media panel."""
+    _load(store, slug)
+    folder = store.folder(slug)
+    found = []
+    for file in sorted((folder / "images").glob("*")) if (folder / "images").is_dir() else []:
+        suffix = file.suffix.lower()
+        if not file.is_file() or suffix not in MEDIA_EXTENSIONS:
+            continue
+        video = suffix not in IMAGE_EXTENSIONS
+        duration = None
+        if video:
+            try:
+                duration = round(probe_duration(file), 3)
+            except MediaError:
+                continue
+        found.append(
+            MediaFile(
+                path=file.relative_to(folder).as_posix(),
+                kind="video" if video else "image",
+                duration=duration,
+                size_mb=round(file.stat().st_size / 1e6, 2),
+            )
+        )
+    return found

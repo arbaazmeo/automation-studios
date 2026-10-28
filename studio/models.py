@@ -19,6 +19,57 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+Fit = Literal["auto", "fill", "fit", "blur"]
+BlendMode = Literal["normal", "screen", "multiply", "overlay", "lighten", "darken", "addition"]
+
+
+class ChromaKey(BaseModel):
+    """Make one colour (usually a green screen) transparent."""
+
+    enabled: bool = False
+    color: str = Field("#00FF00", pattern=r"^#[0-9A-Fa-f]{6}$")
+    intensity: float = Field(30, ge=0, le=100, description="How much of nearby colours goes too")
+    feather: float = Field(10, ge=0, le=100, description="Soft edges")
+    cleanup: float = Field(40, ge=0, le=100, description="Remove the green glow on edges")
+
+
+class Adjust(BaseModel):
+    """Colour and light. 0 means unchanged for every value."""
+
+    brightness: float = Field(0, ge=-100, le=100)
+    contrast: float = Field(0, ge=-100, le=100)
+    saturation: float = Field(0, ge=-100, le=100)
+    exposure: float = Field(0, ge=-100, le=100)
+    temperature: float = Field(0, ge=-100, le=100, description="- cooler / + warmer")
+    sharpen: float = Field(0, ge=0, le=100)
+    vignette: float = Field(0, ge=0, le=100)
+
+
+class Visual(BaseModel):
+    """How a picture or clip is drawn: size, place, colour and clean-up."""
+
+    fit: Fit = Field(
+        "auto", description="auto, fill (crop), fit (whole picture), blur (blurred sides)"
+    )
+    scale_x: float = Field(1.0, ge=0.05, le=5)
+    scale_y: float = Field(1.0, ge=0.05, le=5)
+    x: float = Field(0, ge=-2, le=2, description="Move right, in video widths (0.5 = half)")
+    y: float = Field(0, ge=-2, le=2, description="Move down, in video heights")
+    rotate: float = Field(0, ge=-360, le=360, description="Degrees, clockwise")
+    opacity: float = Field(1.0, ge=0, le=1)
+    blend: BlendMode = "normal"
+    chroma: ChromaKey = Field(default_factory=ChromaKey)
+    adjust: Adjust = Field(default_factory=Adjust)
+    stabilize: float = Field(0, ge=0, le=100, description="Video clips only")
+    enhance: bool = Field(False, description="Clearer, sharper picture")
+    denoise: float = Field(0, ge=0, le=100)
+    deflicker: bool = Field(False, description="Video clips only")
+    motion_blur: float = Field(0, ge=0, le=100)
+
+    def is_default(self) -> bool:
+        return self == Visual()
+
+
 class Scene(BaseModel):
     start: float = Field(ge=0, description="Seconds from the start of the voiceover")
     text: str = Field("", description="Narration spoken during this scene")
@@ -26,6 +77,19 @@ class Scene(BaseModel):
     media: str | None = Field(None, description="Image/clip path, relative to the project folder")
     transition: str = Field("fade", description="Transition into this scene")
     motion: str = Field("auto", description="Camera motion, e.g. zoom-in, pan-left")
+    visual: Visual = Field(default_factory=Visual)
+
+
+class Overlay(BaseModel):
+    """A picture or clip on top of the main pictures (picture-in-picture, green screen…)."""
+
+    id: str = Field(default_factory=lambda: uuid.uuid4().hex[:10])
+    media: str = Field(description="Image/clip path, relative to the project folder")
+    start: float = Field(0.0, ge=0, description="When it appears (seconds)")
+    duration: float = Field(3.0, gt=0, description="How long it stays")
+    offset: float = Field(0.0, ge=0, description="Video clips: skip this much of the start")
+    layer: int = Field(0, ge=0, le=20, description="Higher layers are drawn on top")
+    visual: Visual = Field(default_factory=lambda: Visual(fit="fit"))
 
 
 class AudioClip(BaseModel):
@@ -73,6 +137,7 @@ class Project(BaseModel):
     voice_volume: float = Field(1.0, ge=0, le=2)
     audio_clips: list[AudioClip] = Field(default_factory=list, description="Music and sound FX")
     scenes: list[Scene] = Field(default_factory=list)
+    overlays: list[Overlay] = Field(default_factory=list, description="Pictures on top")
 
     @field_validator("scenes")
     @classmethod

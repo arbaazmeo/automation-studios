@@ -41,6 +41,11 @@ class ImportRequest(BaseModel):
     timing: Timing = "auto"
 
 
+class ProjectChanges(BaseModel):
+    title: str | None = Field(None, min_length=1, max_length=200)
+    formats: list[AspectRatio] | None = Field(None, min_length=1)
+
+
 class TimingsRequest(BaseModel):
     times: list[str | float] = Field(description='One start time per scene, e.g. ["0:00", "0:06"]')
 
@@ -117,6 +122,18 @@ def create_project(body: NewProject, store: Store) -> Project:
 @router.get("/{slug}")
 def get_project(slug: str, store: Store) -> Project:
     return _load(store, slug)
+
+
+@router.patch("/{slug}")
+def change_project(slug: str, body: ProjectChanges, store: Store) -> Project:
+    """Rename a project or change which shapes (16:9, 9:16, 1:1) it is made in."""
+    project = _load(store, slug)
+    if body.title is not None:
+        project.title = body.title
+    if body.formats is not None:
+        project.formats = list(dict.fromkeys(body.formats))
+    store.save(project)
+    return project
 
 
 @router.post("/{slug}/import-media")

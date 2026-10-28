@@ -25,7 +25,16 @@ from studio.captions import caption_file
 from studio.effects import AUTO_MOTIONS, MOTIONS, fx_filter, motion_exprs, xfade_name
 from studio.media import MediaError, detect_encoder, probe_size
 from studio.mixing import build_mix, credits_text
-from studio.models import AspectRatio, Project
+from studio.models import AspectRatio, Project, Visual
+from studio.visuals import (
+    BLEND_MODES,
+    fit_filter,
+    look_filters,
+    needs_layering,
+    place_on_black,
+    position,
+    shape_filters,
+)
 
 Quality = Literal["preview", "final"]
 
@@ -55,12 +64,29 @@ class SceneSpan:
     first: int  # first frame it is visible (fading in)
     end: int  # frame after the last one it is visible
     motion: str
+    visual: Visual = field(default_factory=Visual)
 
     @property
     def kind(self) -> str:
         if self.media is None:
             return "blank"
         return "image" if self.media.suffix.lower() in IMAGE_EXTENSIONS else "video"
+
+
+@dataclass
+class OverlaySpan:
+    """A picture or clip drawn on top of the scenes, in frames (end is exclusive)."""
+
+    media: Path
+    first: int
+    end: int
+    offset: float  # seconds into a video clip at `first`
+    layer: int
+    visual: Visual
+
+    @property
+    def is_video(self) -> bool:
+        return self.media.suffix.lower() not in IMAGE_EXTENSIONS
 
 
 @dataclass
@@ -85,6 +111,7 @@ class RenderPlan:
     total_frames: int
     spans: list[SceneSpan]
     pieces: list[Piece] = field(default_factory=list)
+    overlays: list[OverlaySpan] = field(default_factory=list)
     fx: str | None = None  # FFmpeg filters applied to every frame (atmosphere FX)
     captions: str | None = None  # .ass subtitle file name (inside the work folder)
 
@@ -110,6 +137,9 @@ def plan_render(
     missing = [s.media for s in project.scenes if s.media and not (folder / s.media).is_file()]
     if missing:
         raise RenderError(f"Missing media files: {', '.join(missing)}")
+    lost_layers = [o.media for o in project.overlays if not (folder / o.media).is_file()]
+    if lost_layers:
+        raise RenderError(f"Missing overlay files: {', '.join(lost_layers)}")
     lost_sounds = [c.name or c.path for c in project.audio_clips if not (folder / c.path).is_file()]
     if lost_sounds:
         raise RenderError(f"Missing music/sound files: {', '.join(lost_sounds)}")
@@ -149,6 +179,7 @@ def plan_render(
                 first=starts[i] - fades[i],
                 end=ends[i],
                 motion=motion,
+                visual=scene.visual,
             )
         )
 
@@ -161,36 +192,48 @@ def plan_render(
             name = xfade_name(project.scenes[i + 1].transition)
             pieces.append(Piece(start=body_end, end=ends[i], scenes=(i, i + 1), transition=name))
 
-    return RenderPlan(width, height, fps, total, spans, pieces, fx=fx_filter(project.fx))
+    overlays = []
+    for o in sorted(project.overlays, key=lambda o: (o.layer, o.start)):
+        first = round(o.start * fps)
+        end = min(total, round((o.start + o.duration) * fps))
+        if end > first:
+            overlays.append(OverlaySpan(folder / o.media, first, end, o.offset, o.layer, o.visual))
+
+    return RenderPlan(
+        width, height, fps, total, spans, pieces, overlays=overlays, fx=fx_filter(project.fx)
+    )
 
 
 # ---------------------------------------------------------------- filters
 
 
-def _fit_filter(media: Path, width: int, height: int, tag: str) -> str:
-    """Make a picture exactly width×height.
-
-    If the picture's shape is close to the video's, crop the edges ("cover").
-    If it's very different (a landscape image in a vertical Short), show it whole
-    on top of a blurred, zoomed copy of itself instead of cutting most of it off.
-    """
-    image_w, image_h = probe_size(media)
-    ratio = (image_w / image_h) / (width / height)
-    cover = f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}"
-    if 0.75 <= ratio <= 1.33:
-        return cover
-    # `tag` keeps the inner labels unique when two scenes share one filter graph
-    return (
-        f"split=2[{tag}bg][{tag}fg];[{tag}bg]{cover},boxblur=20:2[{tag}bgb];"
-        f"[{tag}fg]scale={width}:{height}:force_original_aspect_ratio=decrease[{tag}fgs];"
-        f"[{tag}bgb][{tag}fgs]overlay=(W-w)/2:(H-h)/2"
-    )
+def _fit_filter(media: Path, width: int, height: int, tag: str, fit: str = "auto") -> str:
+    """Make a picture exactly width×height (see visuals.fit_filter)."""
+    ratio = None
+    if fit == "auto":
+        image_w, image_h = probe_size(media)
+        ratio = (image_w / image_h) / (width / height)
+    return fit_filter(fit, width, height, tag, ratio)
 
 
 def _scene_chain(span: SceneSpan, piece: Piece, plan: RenderPlan, label: str, out: str) -> str:
     """Filter chain that draws one scene's frames for one piece."""
     w, h, fps, frames = plan.width, plan.height, plan.fps, piece.frames
-    tail = f"setsar=1,settb=1/{fps},trim=end_frame={frames},setpts=PTS-STARTPTS"
+    v = span.visual
+    look = look_filters(v, span.kind == "video")
+    tail = ",".join([f"setsar=1,settb=1/{fps},trim=end_frame={frames},setpts=PTS-STARTPTS", *look])
+    if needs_layering(v):
+        # draw the scene, then key / move / scale / fade it over black
+        layered = place_on_black(v, w, h, fps, frames / fps, f"{out}r", out)
+        return _scene_frames(span, piece, plan, label, f"{out}r", tail) + ";" + layered
+    return _scene_frames(span, piece, plan, label, out, tail)
+
+
+def _scene_frames(
+    span: SceneSpan, piece: Piece, plan: RenderPlan, label: str, out: str, tail: str
+) -> str:
+    w, h, fps, frames = plan.width, plan.height, plan.fps, piece.frames
+    fit_mode = span.visual.fit
 
     if span.kind == "image":
         # Work on a bigger copy (×2) so slow zooms stay smooth instead of jittery
@@ -201,14 +244,15 @@ def _scene_chain(span: SceneSpan, piece: Piece, plan: RenderPlan, label: str, ou
         frame = f"({piece.start - span.first}+on)"  # frame number within the scene
         progress = f"({frame}/{length})"
         zoom, x, y = motion_exprs(span.motion, progress, frame, fps)
-        fit = _fit_filter(span.media, big_w, big_h, tag=out)
+        fit = _fit_filter(span.media, big_w, big_h, tag=out, fit=fit_mode)
         return (
             f"[{label}]{fit},zoompan=z='{zoom}':x='{x}':y='{y}':d={frames}:s={w}x{h}:fps={fps},"
             f"{tail}[{out}]"
         )
     if span.kind == "video":
-        cover = f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}"
-        return f"[{label}]fps={fps},{cover},{tail}[{out}]"
+        # clips fill the frame unless you choose otherwise
+        fit = fit_filter("fill" if fit_mode == "auto" else fit_mode, w, h, tag=out)
+        return f"[{label}]fps={fps},{fit},{tail}[{out}]"
     return f"[{label}]{tail}[{out}]"  # blank: black frames
 
 
@@ -221,6 +265,62 @@ def _scene_input(span: SceneSpan, piece: Piece, plan: RenderPlan) -> list[str]:
         return ["-stream_loop", "-1", "-ss", f"{offset:.3f}", "-i", str(span.media)]
     color = f"color=c=black:s={plan.width}x{plan.height}:r={plan.fps}"
     return ["-f", "lavfi", "-i", color]
+
+
+def _overlay_input(o: OverlaySpan, piece: Piece, plan: RenderPlan) -> list[str]:
+    from_frame = max(o.first, piece.start)
+    seconds = (min(o.end, piece.end) - from_frame) / plan.fps
+    if not o.is_video:
+        return [
+            "-loop",
+            "1",
+            "-framerate",
+            str(plan.fps),
+            "-t",
+            f"{seconds:.3f}",
+            "-i",
+            str(o.media),
+        ]
+    skip = o.offset + (from_frame - o.first) / plan.fps
+    return ["-ss", f"{skip:.3f}", "-t", f"{seconds:.3f}", "-i", str(o.media)]
+
+
+def _overlay_chain(
+    o: OverlaySpan, piece: Piece, plan: RenderPlan, label: str, base: str, out: str
+) -> str:
+    """Draw one overlay over [base] while it's on screen in this piece."""
+    w, h, fps = plan.width, plan.height, plan.fps
+    v = o.visual
+    start = (max(o.first, piece.start) - piece.start) / fps
+    end = (min(o.end, piece.end) - piece.start) / fps
+    when = f"between(t,{start:.4f},{end - 0.0001:.4f})"
+    fit = v.fit if v.fit != "auto" else "fit"
+    if fit == "fit":
+        size = f"scale={w}:{h}:force_original_aspect_ratio=decrease"  # whole picture, no bars
+    else:
+        size = fit_filter(fit, w, h, tag=f"{out}f")
+    look = ",".join(look_filters(v, o.is_video)) or "null"
+    mode = BLEND_MODES.get(v.blend)
+    shape = ",".join(shape_filters(v, use_alpha_for_opacity=mode is None))
+    shift = f"setpts=PTS-STARTPTS+{start:.4f}/TB"  # appear at the right moment
+    layer = f"[{label}]fps={fps},setsar=1,{size},{look},{shape},{shift}[{out}l]"
+    x, y = position(v)
+    if mode is None:
+        return (
+            f"{layer};[{base}][{out}l]overlay=x={x}:y={y}:enable='{when}':eof_action=pass"
+            f":format=auto,format=yuv420p[{out}]"
+        )
+    # Blend modes work on whole frames: put the layer on a neutral background first
+    name, neutral = mode
+    seconds = piece.frames / fps
+    return (
+        f"{layer};color=c={neutral}:s={w}x{h}:r={fps}:d={seconds + 1:.3f},format=rgba[{out}c];"
+        f"[{out}c][{out}l]overlay=x={x}:y={y}:eof_action=pass:format=auto,format=gbrp,"
+        f"trim=end_frame={piece.frames}[{out}p];"
+        f"[{base}]format=gbrp[{out}b];"  # blend in RGB, or colours mix up
+        f"[{out}b][{out}p]blend=all_mode={name}:all_opacity={v.opacity:.3f}:enable='{when}',"
+        f"format=yuv420p[{out}]"
+    )
 
 
 def _encoder_args(encoder: str, quality: Quality) -> list[str]:
@@ -251,8 +351,18 @@ def piece_command(
         )
     else:
         chains.append("[s0]null[mix]")
+    # Overlays (picture-in-picture, green screen…) on top of the scenes
+    base = "mix"
+    n = len(piece.scenes)
+    for k, layer in enumerate(
+        o for o in plan.overlays if o.first < piece.end and o.end > piece.start
+    ):
+        args += _overlay_input(layer, piece, plan)
+        chains.append(_overlay_chain(layer, piece, plan, f"{n}:v", base, f"ov{k}"))
+        base = f"ov{k}"
+        n += 1
     # Atmosphere FX (grain, colour looks...) go over the finished picture
-    chains.append(f"[mix]{plan.fx}[look]" if plan.fx else "[mix]null[look]")
+    chains.append(f"[{base}]{plan.fx}[look]" if plan.fx else f"[{base}]null[look]")
     if plan.captions:
         # Captions on top of everything. The subtitles use the whole video's clock,
         # so shift this piece to its real time, draw them, then shift it back.

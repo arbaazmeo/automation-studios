@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from studio.api.main import app
 from studio.api.projects import get_store
 from studio.captions import load_words
-from studio.models import AudioClip, Scene
+from studio.models import AudioClip, Overlay, Scene
 from studio.render import render_project
 from studio.timeline import TimelineEdit, TimelineError, apply_edit, waveform
 from studio.voice import Word
@@ -160,3 +160,45 @@ def test_tone_helper_makes_audio(tmp_path):
     tone(tmp_path / "t.wav", 0.5)
     out = subprocess.run(["ffprobe", "-v", "error", str(tmp_path / "t.wav")], check=False)
     assert out.returncode == 0
+
+
+def test_overlays_are_saved_checked_and_left_alone(project_store):  # noqa: F811
+    project = project_store.load("caps")
+    layer = Overlay(media="images/a.png", start=1, duration=1.5)
+    saved = apply_edit(project_store, "caps", edit_of(project, overlays=[layer]))
+    assert saved.overlays == [layer]
+    # overlays=None (an older page) keeps them
+    assert apply_edit(project_store, "caps", edit_of(project)).overlays == [layer]
+    for bad, message in [
+        (layer.model_copy(update={"media": "../x.png"}), "isn't in this project"),
+        (layer.model_copy(update={"start": 9}), "after the end"),
+    ]:
+        with pytest.raises(TimelineError, match=message):
+            apply_edit(project_store, "caps", edit_of(project, overlays=[bad]))
+
+
+def test_media_list_and_ratio_changes(project_store):  # noqa: F811
+    app.dependency_overrides[get_store] = lambda: project_store
+    client = TestClient(app)
+    try:
+        folder = project_store.folder("caps")
+        subprocess.run(
+            ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=64x36:r=10",
+             "-t", "2", "-pix_fmt", "yuv420p", str(folder / "images" / "clip.mp4")],
+            check=True,
+        )  # fmt: skip
+        (folder / "images" / "notes.txt").write_text("not media")
+        media = client.get("/api/projects/caps/media").json()
+        assert [m["path"] for m in media] == ["images/a.png", "images/b.png", "images/clip.mp4"]
+        assert media[2]["kind"] == "video" and media[2]["duration"] == pytest.approx(2, abs=0.1)
+
+        project = project_store.load("caps")
+        project.overlays = [Overlay(media="images/clip.mp4", start=0, duration=1)]
+        project_store.save(project)
+        assert "images/clip.mp4" in client.get("/api/projects/caps/timeline").json()["durations"]
+
+        changed = client.patch("/api/projects/caps", json={"formats": ["9:16", "16:9", "9:16"]})
+        assert changed.json()["formats"] == ["9:16", "16:9"]
+        assert client.patch("/api/projects/caps", json={"formats": []}).status_code == 422
+    finally:
+        app.dependency_overrides.clear()

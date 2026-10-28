@@ -7,6 +7,7 @@ anything is written: an edit is saved completely or not at all.
 What the timeline can change:
 - scenes: when each one starts, which picture it shows, its transition and motion
 - audio_clips: music and sound effects (start, trim, volume, fades…)
+- overlays: pictures and clips on top of the scenes (with their size, colour, chroma key…)
 - words: caption word timings and text
 """
 
@@ -21,7 +22,7 @@ from pydantic import BaseModel, Field, ValidationError
 from studio.captions import load_words, save_words
 from studio.effects import MOTIONS, TRANSITIONS
 from studio.media import MediaError, probe_duration
-from studio.models import AudioClip, Project, Scene
+from studio.models import AudioClip, Overlay, Project, Scene
 from studio.projects import ProjectStore
 from studio.voice import Word
 
@@ -36,6 +37,7 @@ class TimelineError(ValueError):
 class TimelineEdit(BaseModel):
     scenes: list[Scene] = Field(min_length=1)
     audio_clips: list[AudioClip] = Field(default_factory=list)
+    overlays: list[Overlay] | None = Field(None, description="None = leave overlays alone")
     words: list[Word] | None = Field(None, description="None = leave the captions alone")
     voice_volume: float | None = Field(None, ge=0, le=2)
 
@@ -66,6 +68,13 @@ def apply_edit(store: ProjectStore, slug: str, edit: TimelineEdit) -> Project:
     if total and total - scenes[-1].start < MIN_SCENE - 1e-6:
         raise TimelineError("The last scene starts after (or right at) the end of the voiceover")
 
+    overlays = project.overlays if edit.overlays is None else edit.overlays
+    for n, layer in enumerate(overlays, start=1):
+        if not _inside(folder, layer.media):
+            raise TimelineError(f"Overlay {n}: '{layer.media}' isn't in this project")
+        if total and layer.start >= total:
+            raise TimelineError(f"Overlay {n} starts after the end of the video")
+
     for clip in edit.audio_clips:
         if not _inside(folder, clip.path):
             raise TimelineError(f"The sound '{clip.name or clip.path}' isn't in this project")
@@ -76,6 +85,7 @@ def apply_edit(store: ProjectStore, slug: str, edit: TimelineEdit) -> Project:
                 **project.model_dump(),
                 "scenes": [s.model_dump() for s in scenes],
                 "audio_clips": [c.model_dump() for c in edit.audio_clips],
+                "overlays": [o.model_dump() for o in overlays],
                 "voice_volume": edit.voice_volume
                 if edit.voice_volume is not None
                 else project.voice_volume,
