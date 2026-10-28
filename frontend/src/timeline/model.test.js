@@ -4,6 +4,8 @@ import {
   clipLength, deleteLine, deleteScene, fromProject, groupWords, lineEnd, lineStart, lineText, moveClip,
   moveCut, moveLine, sceneAt, setLineText, snap, splitClip, splitLine, splitScene, swapScenes,
   toPayload, trimClipEnd, trimClipStart, trimLine,
+  addOverlay, completeOrder, deleteOverlay, freeLayer, moveOverlay, moveTrack, splitOverlay,
+  trimOverlayEnd, trimOverlayStart,
 } from "./model.js";
 
 const TOTAL = 10;
@@ -140,7 +142,67 @@ describe("snapping and saving", () => {
   it("round-trips a project", () => {
     const project = { scenes: [scene(0, "a")], audio_clips: [clip()], voice_volume: 0.9 };
     const d = fromProject(project, [word("Hi", 0, 0.5)]);
-    expect(toPayload(d, true)).toEqual({ scenes: project.scenes, audio_clips: project.audio_clips, words: [word("Hi", 0, 0.5)], voice_volume: 0.9 });
+    expect(toPayload(d, true)).toEqual({ scenes: project.scenes, audio_clips: project.audio_clips, overlays: [], words: [word("Hi", 0, 0.5)], voice_volume: 0.9 });
     expect(toPayload(d, false).words).toBeNull();
+  });
+});
+
+describe("overlays", () => {
+  const visual = { opacity: 1, chroma: { enabled: false } };
+  const base = () => ({ ...doc(), overlays: [] });
+
+  it("adds a picture for 3 s (a clip for its length) on a free layer", () => {
+    const { doc: d, id } = addOverlay(base(), "images/a.png", 2, TOTAL, null, visual);
+    expect(d.overlays[0]).toMatchObject({ id, start: 2, duration: 3, layer: 0, offset: 0 });
+    const { doc: d2 } = addOverlay(d, "images/b.mp4", 3, TOTAL, 1.5, visual);
+    expect(d2.overlays[1]).toMatchObject({ start: 3, duration: 1.5, layer: 1 }); // overlaps → above
+    const { doc: d3 } = addOverlay(d, "images/c.png", 6, TOTAL, null, visual);
+    expect(d3.overlays[1].layer).toBe(0); // no overlap → same layer
+    expect(addOverlay(base(), "images/a.png", 9, TOTAL, null, visual).doc.overlays[0].duration).toBe(1);
+  });
+
+  it("copies the look, so later edits don't leak between overlays", () => {
+    const { doc: d } = addOverlay(base(), "images/a.png", 0, TOTAL, null, visual);
+    d.overlays[0].visual.opacity = 0.2;
+    expect(visual.opacity).toBe(1);
+  });
+
+  it("moves and trims; clips can't be stretched past their file", () => {
+    let { doc: d, id } = addOverlay(base(), "images/v.mp4", 2, TOTAL, 4, visual);
+    expect(moveOverlay(d, id, 20, TOTAL).overlays[0].start).toBe(9.9);
+    d = trimOverlayStart(d, id, 3, 4);
+    expect(d.overlays[0]).toMatchObject({ start: 3, duration: 3, offset: 1 });
+    expect(trimOverlayStart(d, id, 0, 4).overlays[0].start).toBe(2); // back to the clip's first frame
+    expect(trimOverlayEnd(d, id, 9, 4, TOTAL).overlays[0].duration).toBe(3); // 4 s file − 1 s skipped
+    const pic = addOverlay(base(), "images/a.png", 2, TOTAL, null, visual);
+    expect(trimOverlayEnd(pic.doc, pic.id, 9, null, TOTAL).overlays[0].duration).toBe(7);
+  });
+
+  it("splits a clip so the second half continues from the same frame", () => {
+    const { doc: d, id } = addOverlay(base(), "images/v.mp4", 2, TOTAL, 4, visual);
+    const { doc: s, id: second } = splitOverlay(d, id, 3);
+    expect(s.overlays.map((o) => [o.start, o.duration, o.offset])).toEqual([[2, 1, 0], [3, 3, 1]]);
+    expect(second).not.toBe(id);
+    expect(deleteOverlay(s, id).overlays).toHaveLength(1);
+  });
+
+  it("finds a free layer", () => {
+    const overlays = [{ id: "a", layer: 0, start: 0, duration: 5 }, { id: "b", layer: 1, start: 0, duration: 2 }];
+    expect(freeLayer(overlays, 1, 3)).toBe(2);
+    expect(freeLayer(overlays, 3, 4)).toBe(1);
+    expect(freeLayer(overlays, 1, 3, "a")).toBe(0);
+  });
+});
+
+describe("track order", () => {
+  it("fills in missing tracks and drops unknown ones", () => {
+    expect(completeOrder(["picture", "captions", "bogus"])).toEqual(["picture", "captions", "overlays", "voice", "music", "sfx"]);
+    expect(completeOrder(null)).toEqual(["captions", "overlays", "picture", "voice", "music", "sfx"]);
+  });
+
+  it("moves a track", () => {
+    const order = completeOrder(null);
+    expect(moveTrack(order, "captions", 2)).toEqual(["overlays", "picture", "captions", "voice", "music", "sfx"]);
+    expect(moveTrack(order, "captions", 99)).toBe(order);
   });
 });

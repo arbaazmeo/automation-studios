@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { usePreferredAspect } from "../aspect.js";
 import { api } from "../api.js";
 
 const QUALITIES = {
@@ -12,7 +13,7 @@ const nice = (name) => name[0].toUpperCase() + name.slice(1).replaceAll("-", " "
 
 export default function RenderPanel({ project, onChange }) {
   const [options, setOptions] = useState({ transitions: [], motions: [], fx: [], templates: [] });
-  const [aspect, setAspect] = useState(project.formats[0]);
+  const [aspect, setAspect] = usePreferredAspect(project);
   const [quality, setQuality] = useState("preview");
   const [status, setStatus] = useState(null);
   const [renders, setRenders] = useState([]);

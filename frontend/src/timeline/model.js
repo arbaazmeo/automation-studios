@@ -239,6 +239,7 @@ export function snap(time, points, within) {
 // Every edge on the timeline (to snap to), except those of the item being dragged
 export function snapPoints(doc, total, playhead, lengthOf, skip = {}) {
   const points = [0, total, playhead];
+  for (const o of doc.overlays ?? []) if (o.id !== skip.overlay) points.push(o.start, o.start + o.duration);
   doc.scenes.forEach((s, i) => i > 0 && i !== skip.scene && points.push(s.start));
   for (const line of doc.lines) if (line.id !== skip.line) points.push(lineStart(line), lineEnd(line));
   for (const clip of doc.clips) if (clip.id !== skip.clip) points.push(clip.start, clip.start + lengthOf(clip));
@@ -249,6 +250,7 @@ export function fromProject(project, words) {
   return {
     scenes: project.scenes.map((s) => ({ ...s })),
     clips: project.audio_clips.map((c) => ({ ...c })),
+    overlays: (project.overlays ?? []).map((o) => structuredClone(o)),
     lines: groupWords(words),
     voiceVolume: project.voice_volume,
   };
@@ -258,7 +260,112 @@ export function toPayload(doc, includeWords) {
   return {
     scenes: doc.scenes,
     audio_clips: doc.clips,
+    overlays: doc.overlays,
     words: includeWords ? flattenWords(doc.lines) : null,
     voice_volume: doc.voiceVolume,
   };
+}
+
+// ------------------------------------------------------------------ overlays
+
+const VIDEO_FILE = /\.(mp4|mov|mkv|webm|m4v)$/i;
+export const isVideo = (path) => VIDEO_FILE.test(path ?? "");
+
+const findOverlay = (doc, id) => doc.overlays.findIndex((o) => o.id === id);
+const replaceOverlay = (doc, id, overlay) => ({ ...doc, overlays: doc.overlays.map((o) => (o.id === id ? overlay : o)) });
+
+export const overlayEnd = (o) => o.start + o.duration;
+
+// The lowest layer with room at [start, end): new overlays don't hide each other by accident
+export function freeLayer(overlays, start, end, skip) {
+  for (let layer = 0; layer < 20; layer++) {
+    if (!overlays.some((o) => o.id !== skip && o.layer === layer && o.start < end && overlayEnd(o) > start)) return layer;
+  }
+  return 19;
+}
+
+export function addOverlay(doc, media, start, total, fileDuration, defaults) {
+  const length = Math.min(isVideo(media) ? fileDuration || 3 : 3, Math.max(MIN_CLIP, total - start));
+  const overlay = {
+    id: newId(),
+    media,
+    start: round(Math.max(0, Math.min(start, total - MIN_CLIP))),
+    duration: round(length),
+    offset: 0,
+    layer: 0,
+    visual: structuredClone(defaults),
+  };
+  overlay.layer = freeLayer(doc.overlays, overlay.start, overlay.start + overlay.duration);
+  return { doc: { ...doc, overlays: [...doc.overlays, overlay] }, id: overlay.id };
+}
+
+export function moveOverlay(doc, id, start, total) {
+  const i = findOverlay(doc, id);
+  if (i < 0) return null;
+  const o = doc.overlays[i];
+  return replaceOverlay(doc, id, { ...o, start: round(clamp(start, 0, Math.max(0, total - MIN_CLIP))) });
+}
+
+export function trimOverlayStart(doc, id, start, fileDuration) {
+  const i = findOverlay(doc, id);
+  if (i < 0) return null;
+  const o = doc.overlays[i];
+  const end = overlayEnd(o);
+  const lo = isVideo(o.media) ? Math.max(0, o.start - o.offset) : 0;
+  const s = clamp(start, lo, end - MIN_CLIP);
+  const offset = isVideo(o.media) ? round(o.offset + (s - o.start)) : 0;
+  return replaceOverlay(doc, id, { ...o, start: round(s), duration: round(end - s), offset });
+}
+
+export function trimOverlayEnd(doc, id, end, fileDuration, total) {
+  const i = findOverlay(doc, id);
+  if (i < 0) return null;
+  const o = doc.overlays[i];
+  let most = total - o.start;
+  if (isVideo(o.media) && fileDuration) most = Math.min(most, fileDuration - o.offset);
+  return replaceOverlay(doc, id, { ...o, duration: round(clamp(end - o.start, MIN_CLIP, Math.max(MIN_CLIP, most))) });
+}
+
+export function splitOverlay(doc, id, t) {
+  const i = findOverlay(doc, id);
+  if (i < 0) return null;
+  const o = doc.overlays[i];
+  if (t - o.start < MIN_CLIP || overlayEnd(o) - t < MIN_CLIP) return null;
+  const first = { ...o, duration: round(t - o.start) };
+  const second = {
+    ...structuredClone(o),
+    id: newId(),
+    start: round(t),
+    duration: round(overlayEnd(o) - t),
+    offset: isVideo(o.media) ? round(o.offset + (t - o.start)) : 0,
+  };
+  const overlays = [...doc.overlays.slice(0, i), first, second, ...doc.overlays.slice(i + 1)];
+  return { doc: { ...doc, overlays }, id: second.id };
+}
+
+export function deleteOverlay(doc, id) {
+  return findOverlay(doc, id) < 0 ? null : { ...doc, overlays: doc.overlays.filter((o) => o.id !== id) };
+}
+
+export function updateOverlay(doc, id, changes) {
+  const i = findOverlay(doc, id);
+  return i < 0 ? null : replaceOverlay(doc, id, { ...doc.overlays[i], ...changes });
+}
+
+// ------------------------------------------------------------------ track order
+
+export const BASE_TRACKS = ["captions", "overlays", "picture", "voice", "music", "sfx"];
+
+// A saved order (from an older version, or with names missing) → a complete one
+export function completeOrder(saved) {
+  const known = (saved ?? []).filter((t, i, all) => BASE_TRACKS.includes(t) && all.indexOf(t) === i);
+  return [...known, ...BASE_TRACKS.filter((t) => !known.includes(t))];
+}
+
+export function moveTrack(order, track, to) {
+  const from = order.indexOf(track);
+  if (from < 0 || to < 0 || to >= order.length || from === to) return order;
+  const next = order.filter((t) => t !== track);
+  next.splice(to, 0, track);
+  return next;
 }

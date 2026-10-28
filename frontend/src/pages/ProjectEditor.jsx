@@ -100,7 +100,28 @@ export default function ProjectEditor({ slug, step = "voice" }) {
         )}
         {current.id === "captions" && <CaptionsPanel project={project} onChange={setProject} />}
         {current.id === "music" && <AudioPanel key={`audio-${project.slug}`} project={project} onChange={setProject} />}
-        {current.id === "timeline" && <TimelineEditor key={project.slug} project={project} onProjectChange={setProject} />}
+        {current.id === "timeline" && (
+          <TimelineEditor
+            key={project.slug}
+            project={project}
+            onProjectChange={setProject}
+            onExport={() => goStep(STEPS.findIndex((s) => s.id === "export"))}
+            nav={
+              <nav className="flex gap-1">
+                {STEPS.map((s, i) => (
+                  <a
+                    key={s.id}
+                    href={href(`/projects/${slug}/${s.id}`)}
+                    className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs transition ${s.id === current.id ? "bg-sky-500/20 text-sky-200" : "text-slate-400 hover:bg-slate-800 hover:text-white"}`}
+                  >
+                    {s.done(project) ? "✓ " : `${i + 1}. `}
+                    {s.label}
+                  </a>
+                ))}
+              </nav>
+            }
+          />
+        )}
         {current.id === "export" && <RenderPanel key={`render-${project.slug}`} project={project} onChange={setProject} />}
       </div>
 

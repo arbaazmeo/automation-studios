@@ -1,32 +1,50 @@
-// The timeline editor: player + inspector on top, tracks below.
-// Edits happen instantly in the browser, can be undone, and save by themselves.
+// The editor workspace. It fills the whole window (only the project's step tabs stay
+// on top): media on the left, player in the middle, settings on the right and the
+// timeline below. Edits are instant, can be undone, and save by themselves.
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { api, formatTime, upload } from "../api.js";
-import { Button, Notice } from "../components/ui.jsx";
+import { api, timecode, upload } from "../api.js";
+import { remember, store, usePreferredAspect } from "../aspect.js";
+import { createMixer, setVolume } from "./audioGraph.js";
 import Inspector from "./Inspector.jsx";
+import LevelMeter from "./LevelMeter.jsx";
+import MediaBin from "./MediaBin.jsx";
 import {
-  clipLength, deleteClip, deleteLine, deleteScene, fromProject, setLineText, splitClip, splitLine,
-  splitScene, toPayload, updateClip, updateScene,
+  addOverlay, completeOrder, deleteClip, deleteLine, deleteOverlay, deleteScene, freeLayer, fromProject,
+  moveTrack, setLineText, splitClip, splitLine, splitOverlay, splitScene, toPayload, updateClip, updateOverlay, updateScene,
 } from "./model.js";
+import { PLATFORMS } from "./PlatformOverlay.jsx";
 import PreviewPlayer from "./PreviewPlayer.jsx";
 import Timeline, { HEAD } from "./Timeline.jsx";
+import { OVERLAY_VISUAL } from "./visual.js";
 
 const HISTORY = 100;
 const FPS = 30;
+const RATIO_LABEL = { "16:9": "16:9 · YouTube", "9:16": "9:16 · Shorts / Reels / TikTok", "1:1": "1:1 · Square post" };
 
-function IconButton({ label, shortcut, ...props }) {
+function ToolButton({ label, shortcut, children, ...props }) {
   return (
     <button
       type="button"
       title={shortcut ? `${label} (${shortcut})` : label}
+      aria-label={label}
       {...props}
-      className="flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent"
-    />
+      className="flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-md px-2 text-sm text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent"
+    >
+      {children}
+    </button>
   );
 }
 
-export default function TimelineEditor({ project: initial, onProjectChange }) {
+// deep-merge visual changes ({ chroma: { intensity: 40 } } only changes the intensity)
+function mergeVisual(visual, changes) {
+  const next = { ...visual, ...changes };
+  if (changes.chroma) next.chroma = { ...visual.chroma, ...changes.chroma };
+  if (changes.adjust) next.adjust = { ...visual.adjust, ...changes.adjust };
+  return next;
+}
+
+export default function TimelineEditor({ project: initial, onProjectChange, nav, onExport }) {
   const slug = initial.slug;
   const [project, setProject] = useState(initial);
   const [history, setHistory] = useState(null); // { past: [], present: doc, future: [] }
@@ -40,13 +58,21 @@ export default function TimelineEditor({ project: initial, onProjectChange }) {
   const [playing, setPlaying] = useState(false);
   const [zoom, setZoom] = useState(null);
   const [snapping, setSnapping] = useState(true);
-  const [aspect, setAspect] = useState(initial.formats[0]);
+  const [aspect, setAspect] = usePreferredAspect(initial);
+  const [platform, setPlatform] = useState("none");
+  const [order, setOrder] = useState(() => completeOrder(remember(`tracks:${slug}`, null)));
+  const [locked, setLocked] = useState(() => remember(`locks:${slug}`, {}));
+  const [timelineHeight, setTimelineHeight] = useState(() => remember("timelineHeight", 300));
+  const [showMedia, setShowMedia] = useState(() => remember("showMedia", true));
   const [save, setSave] = useState({ state: "saved", error: "" });
   const [error, setError] = useState("");
   const hadWords = useRef(false);
   const voice = useRef(null);
-  const box = useRef(null);
+  const playerBox = useRef(null);
+  const timelineBox = useRef(null);
   const version = useRef(0);
+  const mixer = useRef(null);
+  if (!mixer.current) mixer.current = createMixer();
 
   const total = project.audio_duration ?? 0;
   const doc = draft ?? history?.present;
@@ -64,6 +90,7 @@ export default function TimelineEditor({ project: initial, onProjectChange }) {
       .catch((err) => setError(err.message));
     api("/render-options").then(setOptions).catch(() => {});
     api("/caption-styles").then(setStyles).catch(() => {});
+    return () => mixer.current?.close();
   }, [slug]);
 
   // waveforms: the voice and every music / sound file
@@ -78,10 +105,14 @@ export default function TimelineEditor({ project: initial, onProjectChange }) {
     }
   }, [paths]);
 
-  // fit the whole video in the timeline at first
+  const fit = () => timelineBox.current && total && setZoom(Math.max(4, Math.min(200, (timelineBox.current.clientWidth - HEAD - 80) / total)));
   useEffect(() => {
-    if (zoom === null && total && box.current) setZoom(Math.max(4, Math.min(200, (box.current.clientWidth - HEAD - 60) / total)));
+    if (zoom === null && history) fit();
   }, [total, zoom, history]);
+
+  useEffect(() => store(`tracks:${slug}`, order), [order]);
+  useEffect(() => store(`locks:${slug}`, locked), [locked]);
+  useEffect(() => store("showMedia", showMedia), [showMedia]);
 
   // ---------------------------------------------------------------- editing + saving
 
@@ -91,11 +122,9 @@ export default function TimelineEditor({ project: initial, onProjectChange }) {
     setHistory((h) => (next === h.present ? h : { past: [...h.past, h.present].slice(-HISTORY), present: next, future: [] }));
     version.current += 1;
   }, []);
-
   const undo = () => setHistory((h) => (h.past.length ? (version.current++, { past: h.past.slice(0, -1), present: h.past[h.past.length - 1], future: [h.present, ...h.future] }) : h));
   const redo = () => setHistory((h) => (h.future.length ? (version.current++, { past: [...h.past, h.present], present: h.future[0], future: h.future.slice(1) }) : h));
 
-  // Save a moment after the last change (and again for every later change)
   const present = history?.present;
   useEffect(() => {
     if (!present || version.current === 0) return undefined;
@@ -118,7 +147,6 @@ export default function TimelineEditor({ project: initial, onProjectChange }) {
     return () => clearTimeout(timer);
   }, [present]);
 
-  // warn before closing the page with unsaved changes
   useEffect(() => {
     const onLeave = (e) => {
       if (save.state === "unsaved" || save.state === "saving") e.preventDefault();
@@ -145,6 +173,8 @@ export default function TimelineEditor({ project: initial, onProjectChange }) {
       el.pause();
       return undefined;
     }
+    mixer.current.resume();
+    setVolume(mixer.current, el, doc?.voiceVolume ?? 1);
     if (time >= total - 0.05) seek(0);
     el.play().catch(() => setPlaying(false));
     let frame;
@@ -158,61 +188,120 @@ export default function TimelineEditor({ project: initial, onProjectChange }) {
   }, [playing]);
 
   useEffect(() => {
-    if (voice.current) voice.current.volume = Math.min(1, doc?.voiceVolume ?? 1);
+    if (voice.current && doc) setVolume(playing ? mixer.current : null, voice.current, doc.voiceVolume);
   }, [doc?.voiceVolume]);
 
   // ---------------------------------------------------------------- actions
 
-  const lengthOf = (clip) => clipLength(clip, durations[clip.path], total);
-
   const split = () => {
     if (!doc) return;
-    if (selection?.type === "clip") {
+    const type = selection?.type;
+    let result = null;
+    if (type === "clip") {
       const clip = doc.clips.find((c) => c.id === selection.id);
-      const result = clip && splitClip(doc, clip.id, time, durations[clip.path], total);
-      if (result) commit(result.doc);
-    } else if (selection?.type === "line") {
-      const result = splitLine(doc, selection.id, time);
-      if (result) commit(result.doc);
-    } else {
-      const result = splitScene(doc, time, total);
-      if (result) {
-        commit(result.doc);
-        setSelection({ type: "scene", index: result.index });
-      }
+      result = clip && splitClip(doc, clip.id, time, durations[clip.path], total);
+    } else if (type === "line") result = splitLine(doc, selection.id, time);
+    else if (type === "overlay") result = splitOverlay(doc, selection.id, time);
+    else {
+      result = splitScene(doc, time, total);
+      if (result) setSelection({ type: "scene", index: result.index });
     }
+    if (result) commit(result.doc);
   };
 
   const remove = () => {
     if (!doc || !selection) return;
-    let next = null;
-    if (selection.type === "scene") next = deleteScene(doc, selection.index);
-    if (selection.type === "clip") next = deleteClip(doc, selection.id);
-    if (selection.type === "line") next = deleteLine(doc, selection.id);
+    const next = {
+      scene: () => deleteScene(doc, selection.index),
+      clip: () => deleteClip(doc, selection.id),
+      line: () => deleteLine(doc, selection.id),
+      overlay: () => deleteOverlay(doc, selection.id),
+    }[selection.type]?.();
     if (next) {
       commit(next);
       setSelection(null);
     }
   };
 
+  const changeVisual = (target, changes, live) => {
+    let next;
+    if (target.type === "scene") next = updateScene(doc, target.index, { visual: mergeVisual(doc.scenes[target.index].visual, changes) });
+    else {
+      const o = doc.overlays.find((v) => v.id === target.id);
+      next = updateOverlay(doc, target.id, { visual: mergeVisual(o.visual, changes) });
+    }
+    if (live) setDraft(next);
+    else commit(next);
+  };
+
+  const placeOverlay = (item, at, layer) => {
+    const result = addOverlay(doc, item.path, at, total, item.duration, OVERLAY_VISUAL);
+    let next = result.doc;
+    if (layer !== undefined) {
+      const added = next.overlays.find((o) => o.id === result.id);
+      const free = freeLayer(next.overlays, added.start, added.start + added.duration, added.id);
+      next = updateOverlay(next, result.id, { layer: Math.max(layer, free === layer ? layer : free) });
+    }
+    if (item.duration) setDurations((d) => ({ ...d, [item.path]: item.duration }));
+    commit(next);
+    setSelection({ type: "overlay", id: result.id });
+  };
+
+  const usePicture = (index, item) => {
+    if (item.duration) setDurations((d) => ({ ...d, [item.path]: item.duration }));
+    commit(updateScene(doc, index, { media: item.path }));
+    setSelection({ type: "scene", index });
+  };
+
   const actions = {
     split,
     remove,
+    visual: changeVisual,
     updateScene: (index, changes) => commit(updateScene(doc, index, changes)),
+    updateOverlay: (id, changes) => commit(updateOverlay(doc, id, changes)),
     updateClip: (id, changes) => commit(updateClip(doc, id, changes)),
     setLineText: (id, text) => commit(setLineText(doc, id, text)),
     setVoiceVolume: (v) => commit({ ...doc, voiceVolume: v }),
-    replacePicture: async (index, file) => {
+    frameRatio: () => ({ "16:9": 16 / 9, "9:16": 9 / 16, "1:1": 1 })[aspect],
+    replacePicture: async (target, file) => {
       try {
         const { path } = await upload(`/projects/${slug}/media-file`, [file], { fieldName: "file" });
-        setHistory((h) => {
-          version.current += 1;
-          return { past: [...h.past, h.present].slice(-HISTORY), present: updateScene(h.present, index, { media: path }), future: [] };
-        });
+        if (target.type === "scene") commit(updateScene(doc, target.index, { media: path }));
+        else commit(updateOverlay(doc, target.id, { media: path, offset: 0 }));
       } catch (err) {
         setSave({ state: "error", error: err.message });
       }
     },
+  };
+
+  const addSound = async (choice) => {
+    const body = choice.source === "builtin" ? { id: choice.sound.id, start: time } : { url: choice.track.url, title: choice.track.title, credit: choice.track.credit, kind: choice.kind ?? "music", start: time };
+    try {
+      const url = choice.source === "builtin" ? `/projects/${slug}/audio-clips/builtin` : `/projects/${slug}/audio-clips/library`;
+      const saved = await api(url, { method: "POST", body });
+      const known = new Set(doc.clips.map((c) => c.id));
+      const added = saved.audio_clips.filter((c) => !known.has(c.id));
+      const data = await api(`/projects/${slug}/timeline`);
+      setDurations(data.durations);
+      commit({ ...doc, clips: [...doc.clips, ...added] });
+      if (added[0]) setSelection({ type: "clip", id: added[0].id });
+    } catch (err) {
+      setSave({ state: "error", error: err.message });
+    }
+  };
+
+  const chooseAspect = async (next) => {
+    setAspect(next);
+    setPlatform("none");
+    if (!project.formats.includes(next)) {
+      try {
+        const changed = await api(`/projects/${slug}`, { method: "PATCH", body: { formats: [...project.formats, next] } });
+        setProject((p) => ({ ...p, formats: changed.formats }));
+        onProjectChange?.({ ...project, formats: changed.formats });
+      } catch (err) {
+        setSave({ state: "error", error: err.message });
+      }
+    }
   };
 
   // keyboard shortcuts (not while typing in a box)
@@ -220,16 +309,17 @@ export default function TimelineEditor({ project: initial, onProjectChange }) {
     const onKey = (e) => {
       if (e.target.closest("input, textarea, select, [contenteditable]")) return;
       const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
       if (e.code === "Space") {
         e.preventDefault();
         setPlaying((p) => !p);
-      } else if (mod && e.key.toLowerCase() === "z") {
+      } else if (mod && key === "z") {
         e.preventDefault();
         e.shiftKey ? redo() : undo();
-      } else if (mod && e.key.toLowerCase() === "y") {
+      } else if (mod && key === "y") {
         e.preventDefault();
         redo();
-      } else if (!mod && e.key.toLowerCase() === "s") {
+      } else if (!mod && key === "s") {
         e.preventDefault();
         split();
       } else if (e.key === "Delete" || e.key === "Backspace") {
@@ -237,134 +327,220 @@ export default function TimelineEditor({ project: initial, onProjectChange }) {
         remove();
       } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         e.preventDefault();
-        const stepBy = e.shiftKey ? 1 : 1 / FPS;
-        seek(time + (e.key === "ArrowLeft" ? -stepBy : stepBy));
-      } else if (e.key === "Escape") {
-        setSelection(null);
-      } else if (e.key === "+" || e.key === "=") {
-        setZoom((z) => Math.min(400, z * 1.25));
-      } else if (e.key === "-") {
-        setZoom((z) => Math.max(4, z / 1.25));
-      }
+        const by = e.shiftKey ? 1 : 1 / FPS;
+        seek(time + (e.key === "ArrowLeft" ? -by : by));
+      } else if (e.key === "Escape") setSelection(null);
+      else if (e.key === "+" || e.key === "=") setZoom((z) => Math.min(400, z * 1.25));
+      else if (e.key === "-") setZoom((z) => Math.max(4, z / 1.25));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  // drag the bar between the player and the timeline to resize them
+  const startResize = (e) => {
+    e.preventDefault();
+    const y0 = e.clientY;
+    const h0 = timelineHeight;
+    const move = (ev) => setTimelineHeight(Math.max(160, Math.min(window.innerHeight - 260, h0 - (ev.clientY - y0))));
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      document.body.style.cursor = "";
+      setTimelineHeight((h) => (store("timelineHeight", h), h));
+    };
+    document.body.style.cursor = "row-resize";
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
   // ---------------------------------------------------------------- page
 
-  if (error) return <Notice tone="error">{error}</Notice>;
-  if (!project.audio) return <Notice tone="warn">Add a voiceover first (step 1): the timeline is built around it.</Notice>;
-  if (!doc) return <p className="text-slate-500">Loading the timeline…</p>;
-
   const saveLabel = { saved: "✓ Saved", unsaved: "Unsaved…", saving: "Saving…", error: "⚠ Not saved" }[save.state];
+  const header = (
+    <header className="flex h-12 shrink-0 items-center gap-3 border-b border-slate-800 bg-slate-950 px-3">
+      <a href="#/projects" className="text-sm text-slate-400 hover:text-white" title="Back to projects">
+        ←
+      </a>
+      <span className="max-w-[16rem] truncate text-sm font-semibold">{project.title}</span>
+      <div className="min-w-0 flex-1 overflow-x-auto">{nav}</div>
+      <span title={save.error} className={`rounded-md px-2 py-1 text-xs ${save.state === "error" ? "bg-red-500/15 text-red-300" : save.state === "saved" ? "text-emerald-400" : "text-slate-400"}`}>
+        {saveLabel}
+      </span>
+      <button type="button" onClick={onExport} className="rounded-lg bg-gradient-to-r from-sky-500 to-indigo-500 px-4 py-1.5 text-sm font-semibold text-white shadow hover:brightness-110">
+        ⇪ Export
+      </button>
+    </header>
+  );
 
-  return (
-    <div ref={box} className="mt-6 space-y-3">
-      {/* toolbar */}
-      <div className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-800 bg-slate-900/80 px-2 py-1">
-        <IconButton label="Undo" shortcut="Ctrl+Z" onClick={undo} disabled={!history.past.length}>
-          ↶
-        </IconButton>
-        <IconButton label="Redo" shortcut="Ctrl+Y" onClick={redo} disabled={!history.future.length}>
-          ↷
-        </IconButton>
-        <span className="mx-1 h-5 w-px bg-slate-700" />
-        <IconButton label="Split at the playhead" shortcut="S" onClick={split}>
-          ✂ <span className="hidden sm:inline">Split</span>
-        </IconButton>
-        <IconButton label="Delete selected" shortcut="Delete" onClick={remove} disabled={!selection || selection.type === "voice"}>
-          🗑 <span className="hidden sm:inline">Delete</span>
-        </IconButton>
-        <span className="mx-1 h-5 w-px bg-slate-700" />
-        <IconButton label="Snap to edges and the playhead" onClick={() => setSnapping((s) => !s)}>
-          <span className={snapping ? "text-sky-400" : ""}>🧲</span> <span className="hidden sm:inline">{snapping ? "Snap on" : "Snap off"}</span>
-        </IconButton>
-        <div className="ml-auto flex items-center gap-2">
-          <IconButton label="Zoom out" shortcut="-" onClick={() => setZoom((z) => Math.max(4, z / 1.25))}>
-            −
-          </IconButton>
-          <input type="range" min={Math.log(4)} max={Math.log(400)} step={0.01} value={Math.log(zoom ?? 40)} onChange={(e) => setZoom(Math.exp(Number(e.target.value)))} className="w-28 accent-sky-500" title="Zoom" />
-          <IconButton label="Zoom in" shortcut="+" onClick={() => setZoom((z) => Math.min(400, z * 1.25))}>
-            +
-          </IconButton>
-          <IconButton label="Fit the whole video" onClick={() => setZoom(Math.max(4, (box.current.clientWidth - HEAD - 60) / total))}>
-            ⤢
-          </IconButton>
-          <span
-            title={save.error}
-            className={`ml-2 rounded-md px-2 py-1 text-xs ${save.state === "error" ? "bg-red-500/15 text-red-300" : save.state === "saved" ? "text-emerald-400" : "text-slate-400"}`}
-          >
-            {saveLabel}
-          </span>
+  if (error || !project.audio || !doc) {
+    return (
+      <div className="fixed inset-0 z-40 flex flex-col bg-slate-950 text-slate-100">
+        {header}
+        <div className="flex flex-1 items-center justify-center p-8 text-center text-slate-400">
+          {error ? <p className="text-red-400">{error}</p> : !project.audio ? <p>Add a voiceover first (step 1): the timeline is built around it.</p> : <p>Loading the timeline…</p>}
         </div>
       </div>
+    );
+  }
+
+  const platforms = PLATFORMS[aspect] ?? [];
+  return (
+    <div className="fixed inset-0 z-40 flex flex-col bg-slate-950 text-slate-100">
+      {header}
       {save.state === "error" && (
-        <Notice tone="error">
-          {save.error} <button onClick={undo} className="ml-2 underline">Undo the last change</button>
-        </Notice>
+        <div className="flex items-center gap-3 bg-red-500/15 px-4 py-1.5 text-sm text-red-200">
+          ⚠ {save.error}
+          <button type="button" onClick={undo} className="underline">
+            Undo the last change
+          </button>
+        </div>
       )}
 
-      {/* player + inspector */}
-      <div className="grid gap-3 lg:grid-cols-[1fr_300px]">
-        <div className="flex flex-col justify-center rounded-xl border border-slate-800 bg-[radial-gradient(ellipse_at_center,_#1e293b_0%,_#020617_70%)] p-4">
-          <PreviewPlayer project={project} doc={doc} time={time} playing={playing} aspect={aspect} styles={styles} durations={durations} maxHeight={aspect === "9:16" ? 420 : 340} />
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <button onClick={() => seek(0)} title="To the start" className="text-slate-400 hover:text-white">
-              ⏮
+      {/* top: media · player · settings */}
+      <div className="flex min-h-0 flex-1">
+        {showMedia && (
+          <aside className="w-[290px] shrink-0 border-r border-slate-800 bg-slate-900/40">
+            <MediaBin
+              slug={slug}
+              canUse={selection?.type === "scene"}
+              onAddOverlay={(item) => placeOverlay(item, time)}
+              onUseForScene={(item) => selection?.type === "scene" && usePicture(selection.index, item)}
+              onAddSound={addSound}
+            />
+          </aside>
+        )}
+        <section ref={playerBox} className="flex min-w-0 flex-1 flex-col bg-[#0b1020]">
+          <div className="flex h-9 shrink-0 items-center justify-between border-b border-slate-800 px-3 text-xs text-slate-400">
+            <button type="button" onClick={() => setShowMedia((s) => !s)} className="hover:text-white" title={showMedia ? "Hide the media panel" : "Show the media panel"}>
+              {showMedia ? "◧ Hide media" : "◧ Show media"}
             </button>
-            <button
-              onClick={() => setPlaying((p) => !p)}
-              title="Play / pause (Space)"
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-slate-900 shadow-lg transition hover:scale-105"
-            >
-              {playing ? "❚❚" : "▶"}
-            </button>
-            <span className="font-mono text-sm tabular-nums text-slate-300">
-              {formatTime(time)} <span className="text-slate-600">/ {formatTime(total)}</span>
-            </span>
-            {project.formats.length > 1 && (
-              <div className="ml-auto flex gap-1">
-                {project.formats.map((f) => (
-                  <button key={f} onClick={() => setAspect(f)} className={`rounded-md px-2 py-1 text-xs ${aspect === f ? "bg-slate-700 text-white" : "text-slate-400 hover:text-white"}`}>
-                    {f}
-                  </button>
+            <span>Player</span>
+            <label className="flex items-center gap-1.5">
+              Preview on
+              <select value={platform} onChange={(e) => setPlatform(e.target.value)} className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-xs text-slate-200">
+                <option value="none">Off (clean)</option>
+                {platforms.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
                 ))}
-              </div>
-            )}
-            <span className="w-full text-[11px] text-slate-600 sm:ml-auto sm:w-auto">Quick preview · render for the exact look</span>
+              </select>
+            </label>
           </div>
-          <audio ref={voice} src={`/api/projects/${slug}/files/${project.audio}`} preload="auto" onLoadedMetadata={(e) => (e.currentTarget.currentTime = time)} />
-        </div>
-        <aside className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+          <div className="min-h-0 flex-1 p-3">
+            <PreviewPlayer project={project} doc={doc} time={time} playing={playing} aspect={aspect} styles={styles} durations={durations} platform={platform} mixer={mixer.current} />
+          </div>
+          <div className="flex h-11 shrink-0 items-center gap-3 border-t border-slate-800 px-3">
+            <span className="w-[13.5rem] font-mono text-sm tabular-nums">
+              <span className="text-sky-400">{timecode(time)}</span>
+              <span className="text-slate-600"> / {timecode(total)}</span>
+            </span>
+            <div className="flex flex-1 items-center justify-center gap-2">
+              <ToolButton label="To the start" onClick={() => seek(0)}>
+                ⏮
+              </ToolButton>
+              <ToolButton label="Back 1 frame" shortcut="←" onClick={() => seek(time - 1 / FPS)}>
+                ◂
+              </ToolButton>
+              <button type="button" onClick={() => setPlaying((p) => !p)} title="Play / pause (Space)" className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-slate-900 shadow transition hover:scale-105">
+                {playing ? "❚❚" : "▶"}
+              </button>
+              <ToolButton label="Forward 1 frame" shortcut="→" onClick={() => seek(time + 1 / FPS)}>
+                ▸
+              </ToolButton>
+            </div>
+            <select value={aspect} onChange={(e) => chooseAspect(e.target.value)} title="Video shape (it stays until you change it)" className="w-[13.5rem] rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200">
+              {Object.entries(RATIO_LABEL).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <ToolButton label="Full screen" onClick={() => playerBox.current?.requestFullscreen?.()}>
+              ⛶
+            </ToolButton>
+          </div>
+          <audio ref={voice} src={`/api/projects/${slug}/files/${project.audio}`} preload="auto" crossOrigin="anonymous" onLoadedMetadata={(e) => (e.currentTarget.currentTime = time)} />
+        </section>
+        <aside className="editor-scroll w-[340px] shrink-0 overflow-y-auto border-l border-slate-800 bg-slate-900/60 p-4">
           <Inspector selection={selection} doc={doc} total={total} options={options} slug={slug} durations={durations} time={time} actions={actions} />
         </aside>
       </div>
 
-      {zoom !== null && (
-        <Timeline
-          doc={doc}
-          total={total}
-          time={time}
-          zoom={zoom}
-          setZoom={setZoom}
-          durations={durations}
-          waves={waves}
-          selection={selection}
-          onSelect={setSelection}
-          onSeek={seek}
-          onDraft={setDraft}
-          onCommit={commit}
-          snapping={snapping}
-          slug={slug}
-          captionsOn={project.captions.enabled}
-          voiceVolume={doc.voiceVolume}
-        />
-      )}
-      <p className="text-xs text-slate-600">
-        {doc.scenes.length} scenes · {doc.lines.length} captions · {doc.clips.length} sounds · total {formatTime(total)} ·{" "}
-        {doc.clips.length ? `music ends at ${formatTime(Math.max(...doc.clips.map((c) => c.start + lengthOf(c))))}` : "no music yet"}
-      </p>
+      {/* resize bar */}
+      <div onPointerDown={startResize} className="group flex h-2 shrink-0 cursor-row-resize items-center justify-center border-y border-slate-800 bg-slate-900 hover:bg-sky-500/30" title="Drag to resize the timeline">
+        <span className="h-0.5 w-10 rounded bg-slate-600 group-hover:bg-sky-300" />
+      </div>
+
+      {/* timeline */}
+      <div ref={timelineBox} className="flex shrink-0 flex-col" style={{ height: timelineHeight }}>
+        <div className="flex h-10 shrink-0 items-center gap-1 border-b border-slate-800 bg-slate-900/80 px-2">
+          <ToolButton label="Undo" shortcut="Ctrl+Z" onClick={undo} disabled={!history.past.length}>
+            ↶
+          </ToolButton>
+          <ToolButton label="Redo" shortcut="Ctrl+Y" onClick={redo} disabled={!history.future.length}>
+            ↷
+          </ToolButton>
+          <span className="mx-1 h-5 w-px bg-slate-700" />
+          <ToolButton label="Split at the playhead" shortcut="S" onClick={split}>
+            ✂ <span className="hidden text-xs xl:inline">Split</span>
+          </ToolButton>
+          <ToolButton label="Delete selected" shortcut="Delete" onClick={remove} disabled={!selection || selection.type === "voice"}>
+            🗑 <span className="hidden text-xs xl:inline">Delete</span>
+          </ToolButton>
+          <span className="mx-1 h-5 w-px bg-slate-700" />
+          <ToolButton label="Snap to edges and the playhead" onClick={() => setSnapping((s) => !s)}>
+            <span className={snapping ? "text-sky-400" : "text-slate-500"}>🧲</span> <span className="hidden text-xs xl:inline">{snapping ? "Snap on" : "Snap off"}</span>
+          </ToolButton>
+          <span className="ml-3 hidden text-[11px] text-slate-500 lg:inline">
+            {doc.scenes.length} scenes · {doc.overlays.length} overlays · {doc.lines.length} captions · {doc.clips.length} sounds
+          </span>
+          <div className="ml-auto flex items-center gap-1">
+            <ToolButton label="Zoom out" shortcut="-" onClick={() => setZoom((z) => Math.max(4, z / 1.25))}>
+              −
+            </ToolButton>
+            <input type="range" min={Math.log(4)} max={Math.log(400)} step={0.01} value={Math.log(zoom ?? 40)} onChange={(e) => setZoom(Math.exp(Number(e.target.value)))} className="w-28 accent-sky-500" title="Zoom" />
+            <ToolButton label="Zoom in" shortcut="+" onClick={() => setZoom((z) => Math.min(400, z * 1.25))}>
+              +
+            </ToolButton>
+            <ToolButton label="Fit the whole video" onClick={fit}>
+              ⤢
+            </ToolButton>
+          </div>
+        </div>
+        <div className="flex min-h-0 flex-1">
+          <div className="min-w-0 flex-1">
+            {zoom !== null && (
+              <Timeline
+                doc={doc}
+                total={total}
+                time={time}
+                zoom={zoom}
+                setZoom={setZoom}
+                durations={durations}
+                waves={waves}
+                selection={selection}
+                onSelect={setSelection}
+                onSeek={seek}
+                onDraft={setDraft}
+                onCommit={commit}
+                snapping={snapping}
+                slug={slug}
+                captionsOn={project.captions.enabled}
+                voiceVolume={doc.voiceVolume}
+                order={order}
+                onReorder={(track, to) => setOrder((o) => moveTrack(o, track, to))}
+                locked={locked}
+                onLock={(track) => setLocked((l) => ({ ...l, [track]: !l[track] }))}
+                onDropMedia={(item, where, at, layer) => (where === "picture" ? usePicture(doc.scenes.findLastIndex((s, i) => i === 0 || s.start <= at), item) : placeOverlay(item, at, layer))}
+                height="100%"
+              />
+            )}
+          </div>
+          <LevelMeter mixer={mixer.current} playing={playing} height="100%" />
+        </div>
+      </div>
     </div>
   );
 }

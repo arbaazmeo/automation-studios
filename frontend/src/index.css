@@ -81,3 +81,32 @@
   src: url("/api/fonts/NotoSansDevanagari.ttf") format("truetype");
   font-display: swap;
 }
+
+/* Cursors: a hand on everything you can click (Tailwind leaves buttons with the arrow) */
+button:not(:disabled),
+[role="button"],
+a[href],
+select,
+summary,
+label:has(> input[type="checkbox"]),
+label:has(> input[type="radio"]),
+input[type="checkbox"],
+input[type="radio"],
+input[type="color"],
+input[type="range"] {
+  cursor: pointer;
+}
+button:disabled,
+select:disabled,
+input:disabled {
+  cursor: not-allowed;
+}
+input[type="range"]:active {
+  cursor: grabbing;
+}
+
+/* Thin, dark scrollbars inside the editor */
+.editor-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #334155 transparent;
+}

@@ -42,3 +42,13 @@ export async function upload(path, files, fields = {}) {
   }
   return data;
 }
+
+// 62.4 → "00:01:02:12" (hours:minutes:seconds:frames). Always the same width, so
+// nothing next to it jumps around while the video plays.
+export function timecode(seconds, fps = 30) {
+  const totalFrames = Math.max(0, Math.round(seconds * fps));
+  const f = totalFrames % fps;
+  const s = Math.floor(totalFrames / fps);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}:${pad(f)}`;
+}

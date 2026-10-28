@@ -217,6 +217,27 @@ templates, names or artwork.
 - ✅ Timeline rules have their own unit tests (`cd frontend`, `npm install`, `npm test`)
 - Effects track moves to Phase 9 (effects on a time range)
 
+### Phase 7b — Pro editor workspace ✅ (CapCut-style, added after Phase 7)
+- ✅ The Timeline step fills the whole window (only the project's step tabs stay on top):
+  media panel · player · inspector, timeline below with a draggable divider
+- ✅ **Overlay layers**: pictures and clips on top of the scenes (picture-in-picture, green
+  screen); drag from the media panel onto the timeline, move between layers
+- ✅ Inspector tabs **Video** (Basic · Remove BG · Mask · Retouch), **Adjust**, **Animation**, **AI**
+  - Basic: scale (uniform or not), position, rotate, align buttons, framing (auto reframe:
+    fill / fit / blur sides), opacity + blend modes, stabilize, enhance quality, reduce noise,
+    remove flickers, motion blur
+  - Remove BG: **chroma key** with colour picker + screen eyedropper, intensity, feather edge,
+    clean up edge (live in the preview through WebGL, exact in the render)
+  - Adjust: brightness, contrast, saturation, exposure, temperature, sharpen, vignette
+- ✅ Everything above is in the **render** too, checked by tests that read rendered pixels
+- ✅ Tracks can be dragged into any order (captions on top by default) and locked
+- ✅ Mirrored waveforms on voice / music / sound FX, and a live **level meter**
+- ✅ **Platform preview**: YouTube Shorts, Instagram Reels, TikTok (9:16), YouTube (16:9),
+  Instagram post (1:1) screens drawn over the player, with a safe-area guide for captions
+- ✅ The chosen ratio is remembered and only changes when you change it (all steps);
+  picking a new ratio in the editor adds it to the project
+- ✅ Fixed-width timecode (00:00:00:00), hand cursor on everything clickable, resize cursors
+
 ### Phase 8 — Caption editor
 - Click a caption to edit text and timing; per-caption overrides of the style
 - Full style controls: font, size, colours, outline, shadow, box, spacing, position (drag on
@@ -233,6 +254,9 @@ templates, names or artwork.
 
 ### Phase 10 — Text & overlays
 - Titles, lower-thirds, sticker/emoji images, logo watermark, each with animations
+- **Masks** (split, filmstrip, circle, rectangle, heart, star, text, brush, pen) and in/out
+  animations for overlays
+- Speed for video clips (slow motion, with optional optical-flow smoothing)
 - **Done when:** a video has an animated title and a watermark
 
 ### Phase 11 — AI Script Writer
@@ -248,6 +272,8 @@ templates, names or artwork.
 - Saved styles and characters for consistency across a whole video; reroll, approve, bulk
   generate every scene, ZIP download
 - **Done when:** a whole project's scene images are generated in one click, in one style
+- Also here: **AI expand** (outpainting), **AI remove** (erase an object), **AI stylize**
+  for pictures, through the same image API
 
 ### Phase 13 — Batch & Autopilot
 - Job queue stored in SQLite: line up many renders/voiceovers, live progress, cancel, retry
@@ -261,12 +287,19 @@ templates, names or artwork.
 ### Phase 15 — Publishing
 - YouTube upload (OAuth), scheduling, thumbnails, description with music credits
 
-### Phase 16 — Reliability & packaging
+### Phase 16 — AI video tools
+- Background removal without a green screen, retouch (face/body), relight, lip sync,
+  AI movement (picture → moving clip), camera tracking, AI remix
+- Each needs an AI model or service; we'll choose per feature (local model where the
+  laptop can run it, otherwise a paid API) and show the cost before using it
+- Until then these appear in the editor marked "Soon"
+
+### Phase 17 — Reliability & packaging
 - Automatic project backups and "restore previous version"
 - Error log viewer, disk-space warnings, cleanup of old previews
 - One-click Windows installer and update button
 
-### Phase 17 — Going public (later)
+### Phase 18 — Going public (later)
 - User accounts and sign-in, subscription plans and billing, usage limits per plan
 - Hosting the app online (today it runs on your own computer)
 

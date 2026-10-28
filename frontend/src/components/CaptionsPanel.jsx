@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import { usePreferredAspect } from "../aspect.js";
 import { api, formatTime } from "../api.js";
 
 const SOURCES = {
@@ -69,7 +70,7 @@ function StylePreview({ style }) {
 // own video when you point at a card. Clicking a card picks the style.
 function StyleGallery({ project, styles, settings, onPick }) {
   const [tab, setTab] = useState("Trending");
-  const [aspect, setAspect] = useState(project.formats[0]);
+  const [aspect, setAspect] = usePreferredAspect(project);
   const [hovered, setHovered] = useState(null);
   const [previews, setPreviews] = useState({}); // "style|aspect" → url, "loading" or {error}
   const timer = useRef(null);

@@ -1,34 +1,39 @@
-// The multi-track timeline: picture, captions, voice, music and sound effects.
-// Drag a clip to move it, drag its edges to trim, click the ruler to jump.
+// The multi-track timeline. Tracks can be dragged into any order (by their names on
+// the left) and locked. Drag a clip to move it, drag its edges to trim, drop pictures
+// from the media panel, click the ruler to jump.
 import { useEffect, useRef, useState } from "react";
 
-import { formatTime } from "../api.js";
+import { timecode } from "../api.js";
+import { MEDIA_TYPE } from "./MediaBin.jsx";
 import {
-  clipLength, lineEnd, lineStart, lineText, moveClip, moveCut, moveLine, sceneAt, sceneSpans, snap,
-  snapPoints, swapScenes, trimClipEnd, trimClipStart, trimLine,
+  clipLength, isVideo, lineEnd, lineStart, lineText, moveClip, moveCut, moveLine, moveOverlay, overlayEnd,
+  sceneAt, sceneSpans, snap, snapPoints, swapScenes, trimClipEnd, trimClipStart, trimLine, trimOverlayEnd,
+  trimOverlayStart, updateOverlay,
 } from "./model.js";
 
-export const HEAD = 124; // width of the track names column (px)
+export const HEAD = 172; // width of the track names column (px)
 const PAD = 16; // space before 0:00 (px)
 const EDGE = 7; // grab zone for trimming (px)
-const TRACKS = [
-  { id: "picture", label: "Picture", icon: "▣", height: 64 },
-  { id: "captions", label: "Captions", icon: "T", height: 38 },
-  { id: "voice", label: "Voice", icon: "◉", height: 46 },
-  { id: "music", label: "Music", icon: "♪", height: 42 },
-  { id: "sfx", label: "Sound FX", icon: "✦", height: 42 },
-];
-const VIDEO = /\.(mp4|mov|mkv|webm|m4v)$/i;
+const GAP = 4;
+const TRACK = {
+  captions: { label: "Captions", icon: "T", height: 34 },
+  overlay: { label: "Overlay", icon: "◫", height: 46 },
+  picture: { label: "Picture", icon: "▣", height: 60 },
+  voice: { label: "Voiceover", icon: "◉", height: 52 },
+  music: { label: "Music", icon: "♪", height: 46 },
+  sfx: { label: "Sound FX", icon: "✦", height: 46 },
+};
 
 function tickStep(zoom) {
-  for (const s of [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]) if (s * zoom >= 64) return s;
+  for (const s of [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]) if (s * zoom >= 80) return s;
   return 1200;
 }
 
-// Loudness bars of an audio file, from `from` seconds into it, `length` seconds long
-function Wave({ wave, from = 0, length, loop, fileDuration, width, height, color }) {
+// Loudness bars, mirrored around the middle like a sound editor
+export function Wave({ wave, from = 0, length, loop, fileDuration, width, height, color }) {
   if (!wave || width < 4 || !length) return null;
-  const bars = Math.max(1, Math.floor(width / 3));
+  const bars = Math.max(1, Math.floor(width / 2));
+  const mid = height / 2;
   let d = "";
   for (let b = 0; b < bars; b++) {
     let a = from + (b / bars) * length;
@@ -41,31 +46,55 @@ function Wave({ wave, from = 0, length, loop, fileDuration, width, height, color
     const i1 = Math.max(i0 + 1, Math.floor(z * wave.per_second));
     let peak = 0;
     for (let i = i0; i < i1 && i < wave.peaks.length; i++) peak = Math.max(peak, wave.peaks[i]);
-    const h = Math.max(1, (peak / 100) * height * 0.85);
-    d += `M${b * 3},${((height - h) / 2).toFixed(1)}h2v${h.toFixed(1)}h-2z`;
+    const h = Math.max(0.6, (peak / 100) * mid * 0.92);
+    d += `M${b * 2},${(mid - h).toFixed(1)}h1.4v${(h * 2).toFixed(1)}h-1.4z`;
   }
   return (
     <svg width={width} height={height} className="pointer-events-none absolute inset-0">
+      <line x1="0" x2={width} y1={mid} y2={mid} stroke={color} strokeOpacity="0.35" />
       <path d={d} fill={color} />
     </svg>
   );
 }
 
 export default function Timeline({
-  doc, total, time, zoom, setZoom, durations, waves, selection, onSelect, onSeek, onDraft, onCommit,
-  snapping, slug, captionsOn, voiceVolume,
+  doc, total, time, zoom, setZoom, durations, waves, selection, onSelect, onSeek, onDraft, onCommit, snapping, slug,
+  captionsOn, voiceVolume, order, onReorder, locked, onLock, onDropMedia, height: areaHeight,
 }) {
   const scroller = useRef(null);
+  const names = useRef(null);
+  const rowsBox = useRef(null);
   const drag = useRef(null);
   const [guide, setGuide] = useState(null);
   const [ghost, setGhost] = useState(null);
-  const width = total * zoom + PAD * 2 + 120;
+  const [dragTrack, setDragTrack] = useState(null);
+  const [dropRow, setDropRow] = useState(null);
+  const width = total * zoom + PAD * 2 + 160;
   const lengthOf = (clip) => clipLength(clip, durations[clip.path], total);
   const x = (t) => PAD + t * zoom;
+
+  // rows, top to bottom: the overlay group shows one row per layer (highest first)
+  const topLayer = Math.max(0, ...doc.overlays.map((o) => o.layer));
+  const rows = [];
+  for (const key of order) {
+    if (key === "overlays") {
+      for (let layer = topLayer; layer >= 0; layer--) rows.push({ key, kind: "overlay", layer, ...TRACK.overlay, label: topLayer ? `Overlay ${layer + 1}` : "Overlay" });
+    } else rows.push({ key, kind: key, ...TRACK[key] });
+  }
+  let y = 0;
+  for (const row of rows) {
+    row.top = y;
+    y += row.height + GAP;
+  }
+  const rowsHeight = y;
 
   const timeAt = (clientX) => {
     const box = scroller.current.getBoundingClientRect();
     return Math.max(0, Math.min(total, (clientX - box.left + scroller.current.scrollLeft - PAD) / zoom));
+  };
+  const rowAt = (clientY) => {
+    const top = rowsBox.current.getBoundingClientRect().top;
+    return rows.find((r) => clientY - top >= r.top && clientY - top < r.top + r.height + GAP);
   };
 
   // Ctrl + mouse wheel zooms around the mouse
@@ -93,17 +122,18 @@ export default function Timeline({
     if (px < el.scrollLeft + 20 || px > el.scrollLeft + el.clientWidth - 60) el.scrollLeft = Math.max(0, px - 80);
   }, [time, zoom]);
 
-  // ---------------------------------------------------------------- dragging
+  // ---------------------------------------------------------------- dragging clips
 
   function snapTo(t, skip) {
     if (!snapping) return { time: t, point: null };
     return snap(t, snapPoints(drag.current.base, total, time, lengthOf, skip), 8 / zoom);
   }
 
-  const dragProps = (info) => ({
+  const dragProps = (info, track) => ({
     onPointerDown: (e) => {
       if (e.button !== 0) return;
       e.stopPropagation();
+      if (track && locked[track]) return info.select && onSelect(info.select);
       e.currentTarget.setPointerCapture(e.pointerId);
       drag.current = { ...info, x0: e.clientX, base: doc, moved: false, last: null };
       if (info.kind === "scrub") onSeek(timeAt(e.clientX));
@@ -113,7 +143,7 @@ export default function Timeline({
       if (!d) return;
       if (d.kind === "scrub") return onSeek(timeAt(e.clientX));
       const dx = e.clientX - d.x0;
-      if (!d.moved && Math.abs(dx) < 4) return;
+      if (!d.moved && Math.abs(dx) < 4 && !(d.kind === "ov-move" && Math.abs(e.movementY) > 2)) return;
       d.moved = true;
       const dt = dx / zoom;
       const base = d.base;
@@ -125,7 +155,7 @@ export default function Timeline({
       } else if (d.kind === "scene") {
         const target = sceneAt(base.scenes, timeAt(e.clientX));
         d.target = target;
-        setGhost({ index: d.index, target, left: e.clientX });
+        setGhost({ index: d.index, target });
       } else if (d.kind.startsWith("clip")) {
         const clip = base.clips.find((c) => c.id === d.id);
         const len = lengthOf(clip);
@@ -145,6 +175,27 @@ export default function Timeline({
           const a = snapTo(clip.start + len + dt, skip);
           point = a.point;
           next = trimClipEnd(base, d.id, a.time, durations[clip.path], total);
+        }
+      } else if (d.kind.startsWith("ov")) {
+        const o = base.overlays.find((v) => v.id === d.id);
+        const skip = { overlay: d.id };
+        if (d.kind === "ov-move") {
+          let s = o.start + dt;
+          const a = snapTo(s, skip);
+          const b = snapTo(s + o.duration, skip);
+          if (a.point !== null) [s, point] = [a.time, a.point];
+          else if (b.point !== null) [s, point] = [b.time - o.duration, b.point];
+          next = moveOverlay(base, d.id, s, total);
+          const row = rowAt(e.clientY);
+          if (next && row?.kind === "overlay" && row.layer !== o.layer) next = updateOverlay(next, d.id, { layer: row.layer });
+        } else if (d.kind === "ov-start") {
+          const a = snapTo(o.start + dt, skip);
+          point = a.point;
+          next = trimOverlayStart(base, d.id, a.time, durations[o.media]);
+        } else {
+          const a = snapTo(overlayEnd(o) + dt, skip);
+          point = a.point;
+          next = trimOverlayEnd(base, d.id, a.time, durations[o.media], total);
         }
       } else if (d.kind.startsWith("line")) {
         const line = base.lines.find((l) => l.id === d.id);
@@ -188,169 +239,237 @@ export default function Timeline({
 
   const isSelected = (type, key) => selection && selection.type === type && (selection.id ?? selection.index) === key;
 
+  // ---------------------------------------------------------------- dropping media from the panel
+
+  const mediaDrop = (row) => ({
+    onDragOver: (e) => {
+      if (!e.dataTransfer.types.includes(MEDIA_TYPE) || locked[row.key]) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      setDropRow(row.kind === "overlay" ? `overlay${row.layer}` : row.key);
+    },
+    onDragLeave: () => setDropRow(null),
+    onDrop: (e) => {
+      setDropRow(null);
+      const raw = e.dataTransfer.getData(MEDIA_TYPE);
+      if (!raw) return;
+      e.preventDefault();
+      onDropMedia(JSON.parse(raw), row.kind === "picture" ? "picture" : "overlay", timeAt(e.clientX), row.layer);
+    },
+  });
+
   // ---------------------------------------------------------------- drawing
 
   const step = tickStep(zoom);
   const ticks = [];
   for (let t = 0; t <= total + 1e-6; t += step) ticks.push(t);
   const spans = sceneSpans(doc.scenes, total);
-  const trackTop = {};
-  let y = 0;
-  for (const track of TRACKS) {
-    trackTop[track.id] = y;
-    y += track.height + 6;
-  }
-  const height = y;
 
-  const clipBlock = (clip) => {
+  const clipBlock = (clip, row) => {
     const len = lengthOf(clip);
     const w = Math.max(6, len * zoom);
-    const selected = isSelected("clip", clip.id);
     const music = clip.kind === "music";
     return (
       <div
         key={clip.id}
-        {...dragProps({ kind: "clip-move", id: clip.id, select: { type: "clip", id: clip.id } })}
+        {...dragProps({ kind: "clip-move", id: clip.id, select: { type: "clip", id: clip.id } }, row.key)}
         className={`group absolute top-0 h-full cursor-grab overflow-hidden rounded-md border active:cursor-grabbing ${
-          music ? "border-sky-400/40 bg-sky-500/20" : "border-amber-400/40 bg-amber-500/20"
-        } ${selected ? "ring-2 ring-white" : ""}`}
+          music ? "border-sky-400/50 bg-sky-950/80" : "border-amber-400/50 bg-amber-950/80"
+        } ${isSelected("clip", clip.id) ? "ring-2 ring-white" : ""}`}
         style={{ left: x(clip.start), width: w }}
-        title={`${clip.name || clip.path} · ${formatTime(clip.start)}–${formatTime(clip.start + len)}`}
+        title={`${clip.name || clip.path} · ${timecode(clip.start)} – ${timecode(clip.start + len)}`}
       >
-        <Wave wave={waves[clip.path]} from={clip.offset} length={len} loop={clip.loop} fileDuration={durations[clip.path]} width={w} height={TRACKS[3].height - 2} color={music ? "#7dd3fc80" : "#fcd34d80"} />
-        <span className="pointer-events-none relative block truncate px-2 pt-0.5 text-[11px] font-medium text-white drop-shadow">
+        <Wave wave={waves[clip.path]} from={clip.offset} length={len} loop={clip.loop} fileDuration={durations[clip.path]} width={w} height={row.height - 2} color={music ? "#38bdf8" : "#fbbf24"} />
+        <span className="pointer-events-none relative inline-block max-w-full truncate rounded-br bg-black/50 px-1.5 text-[10px] font-medium text-white">
           {clip.loop && music ? "⟳ " : ""}
           {clip.name || clip.path.split("/").pop()}
         </span>
-        <div {...dragProps({ kind: "clip-start", id: clip.id, select: { type: "clip", id: clip.id } })} className="absolute inset-y-0 left-0 cursor-ew-resize bg-white/0 hover:bg-white/30" style={{ width: EDGE }} />
-        <div {...dragProps({ kind: "clip-end", id: clip.id, select: { type: "clip", id: clip.id } })} className="absolute inset-y-0 right-0 cursor-ew-resize bg-white/0 hover:bg-white/30" style={{ width: EDGE }} />
+        <div {...dragProps({ kind: "clip-start", id: clip.id, select: { type: "clip", id: clip.id } }, row.key)} className="absolute inset-y-0 left-0 cursor-ew-resize hover:bg-white/30" style={{ width: EDGE }} />
+        <div {...dragProps({ kind: "clip-end", id: clip.id, select: { type: "clip", id: clip.id } }, row.key)} className="absolute inset-y-0 right-0 cursor-ew-resize hover:bg-white/30" style={{ width: EDGE }} />
       </div>
     );
   };
 
-  return (
-    <div className="flex select-none overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
-      {/* track names */}
-      <div className="shrink-0 border-r border-slate-800 bg-slate-900/80" style={{ width: HEAD }}>
-        <div className="h-7 border-b border-slate-800" />
-        <div className="pt-2">
-          {TRACKS.map((track) => (
-            <div key={track.id} className="flex items-center gap-2 px-3 text-xs text-slate-400" style={{ height: track.height, marginBottom: 6 }}>
-              <span className="flex h-5 w-5 items-center justify-center rounded bg-slate-800 text-[11px] text-slate-300">{track.icon}</span>
-              <span className="truncate">{track.label}</span>
-              {track.id === "captions" && !captionsOn && <span className="rounded bg-slate-800 px-1 text-[9px] uppercase">off</span>}
-              {track.id === "voice" && <span className="ml-auto text-[10px] text-slate-500">{Math.round(voiceVolume * 100)}%</span>}
+  const rowContent = (row) => {
+    if (row.kind === "picture") {
+      return spans.map((span) => {
+        const scene = doc.scenes[span.index];
+        const w = Math.max(4, (span.end - span.start) * zoom);
+        const url = scene.media && !isVideo(scene.media) ? `/api/projects/${slug}/files/${scene.media}` : null;
+        const target = ghost && ghost.target === span.index && ghost.index !== span.index;
+        return (
+          <div
+            key={span.index}
+            {...dragProps({ kind: "scene", index: span.index, select: { type: "scene", index: span.index } }, row.key)}
+            className={`absolute top-0 h-full cursor-grab overflow-hidden rounded-md border border-slate-600 bg-slate-800 active:cursor-grabbing ${
+              isSelected("scene", span.index) ? "ring-2 ring-white" : ""
+            } ${target ? "ring-2 ring-fuchsia-400" : ""} ${ghost?.index === span.index ? "opacity-50" : ""}`}
+            style={{ left: x(span.start), width: w, backgroundImage: url ? `url("${url}")` : undefined, backgroundSize: "auto 100%", backgroundRepeat: "repeat-x" }}
+            title={`Scene ${span.index + 1} · ${timecode(span.start)} – ${timecode(span.end)}${scene.text ? ` · ${scene.text}` : ""}`}
+          >
+            {scene.media && isVideo(scene.media) && <video src={`/api/projects/${slug}/files/${scene.media}#t=0.5`} muted preload="metadata" className="pointer-events-none h-full w-auto" />}
+            <span className="pointer-events-none absolute left-1 top-1 rounded bg-black/70 px-1.5 text-[10px] font-semibold text-white">{span.index + 1}</span>
+            {span.index > 0 && scene.transition !== "cut" && <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-fuchsia-600/80 px-1 text-[9px] text-white" title={scene.transition}>⇄</span>}
+            {span.index > 0 && <div {...dragProps({ kind: "cut", index: span.index, select: { type: "scene", index: span.index } }, row.key)} className="absolute inset-y-0 left-0 z-10 cursor-ew-resize hover:bg-white/40" style={{ width: EDGE }} />}
+            {span.index < spans.length - 1 && (
+              <div {...dragProps({ kind: "cut", index: span.index + 1, select: { type: "scene", index: span.index } }, row.key)} className="absolute inset-y-0 right-0 z-10 cursor-ew-resize hover:bg-white/40" style={{ width: EDGE }} />
+            )}
+          </div>
+        );
+      });
+    }
+    if (row.kind === "overlay") {
+      return doc.overlays
+        .filter((o) => o.layer === row.layer)
+        .map((o) => {
+          const w = Math.max(6, o.duration * zoom);
+          const url = `/api/projects/${slug}/files/${o.media}`;
+          const select = { type: "overlay", id: o.id };
+          return (
+            <div
+              key={o.id}
+              {...dragProps({ kind: "ov-move", id: o.id, select }, row.key)}
+              className={`absolute top-0 h-full cursor-grab overflow-hidden rounded-md border border-violet-400/50 bg-violet-950/80 active:cursor-grabbing ${isSelected("overlay", o.id) ? "ring-2 ring-white" : ""}`}
+              style={{ left: x(o.start), width: w, backgroundImage: isVideo(o.media) ? undefined : `url("${url}")`, backgroundSize: "auto 100%", backgroundRepeat: "repeat-x" }}
+              title={`${o.media.split("/").pop()} · ${timecode(o.start)} – ${timecode(overlayEnd(o))}`}
+            >
+              {isVideo(o.media) && <video src={`${url}#t=${o.offset + 0.3}`} muted preload="metadata" className="pointer-events-none h-full w-auto" />}
+              <span className="pointer-events-none absolute left-1 top-1 max-w-[90%] truncate rounded bg-black/70 px-1.5 text-[10px] text-white">
+                {o.visual?.chroma?.enabled ? "🟩 " : ""}
+                {o.media.split("/").pop()}
+              </span>
+              <div {...dragProps({ kind: "ov-start", id: o.id, select }, row.key)} className="absolute inset-y-0 left-0 cursor-ew-resize hover:bg-white/30" style={{ width: EDGE }} />
+              <div {...dragProps({ kind: "ov-end", id: o.id, select }, row.key)} className="absolute inset-y-0 right-0 cursor-ew-resize hover:bg-white/30" style={{ width: EDGE }} />
             </div>
-          ))}
+          );
+        });
+    }
+    if (row.kind === "captions") {
+      return doc.lines.map((line) => {
+        const s = lineStart(line);
+        const w = Math.max(6, (lineEnd(line) - s) * zoom);
+        const select = { type: "line", id: line.id };
+        return (
+          <div
+            key={line.id}
+            {...dragProps({ kind: "line-move", id: line.id, select }, row.key)}
+            className={`absolute top-0 h-full cursor-grab overflow-hidden rounded-md border border-orange-400/50 bg-orange-700/60 active:cursor-grabbing ${isSelected("line", line.id) ? "ring-2 ring-white" : ""} ${captionsOn ? "" : "opacity-50"}`}
+            style={{ left: x(s), width: w }}
+            title={lineText(line)}
+          >
+            <span className="pointer-events-none block truncate px-2 pt-2 text-[11px] text-orange-50">{lineText(line)}</span>
+            <div {...dragProps({ kind: "line-start", id: line.id, select }, row.key)} className="absolute inset-y-0 left-0 cursor-ew-resize hover:bg-white/30" style={{ width: EDGE }} />
+            <div {...dragProps({ kind: "line-end", id: line.id, select }, row.key)} className="absolute inset-y-0 right-0 cursor-ew-resize hover:bg-white/30" style={{ width: EDGE }} />
+          </div>
+        );
+      });
+    }
+    if (row.kind === "voice") {
+      return (
+        <div
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            onSelect({ type: "voice" });
+          }}
+          className={`absolute top-0 h-full cursor-pointer overflow-hidden rounded-md border border-emerald-400/50 bg-emerald-950/80 ${isSelected("voice", undefined) ? "ring-2 ring-white" : ""}`}
+          style={{ left: x(0), width: total * zoom }}
+        >
+          <Wave wave={waves.voice} length={total} width={total * zoom} height={row.height - 2} color="#34d399" />
+          <span className="pointer-events-none relative rounded-br bg-black/50 px-1.5 text-[10px] text-white">Voiceover</span>
+        </div>
+      );
+    }
+    return doc.clips.filter((c) => c.kind === row.kind).map((c) => clipBlock(c, row));
+  };
+
+  return (
+    <div className="flex h-full min-h-0 select-none bg-slate-950" style={{ height: areaHeight }}>
+      {/* track names: drag one up or down to change the order */}
+      <div ref={names} className="shrink-0 overflow-hidden border-r border-slate-800 bg-slate-900" style={{ width: HEAD }}>
+        <div className="sticky top-0 z-10 h-7 border-b border-slate-800 bg-slate-900" />
+        <div className="pt-2" style={{ height: rowsHeight + 40 }}>
+          {rows.map((row, i) => {
+            const id = row.kind === "overlay" ? `overlay${row.layer}` : row.key;
+            const first = rows.findIndex((r) => r.key === row.key) === i;
+            return (
+              <div
+                key={id}
+                draggable={first}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData("application/x-studio-track", row.key);
+                  setDragTrack(row.key);
+                }}
+                onDragEnd={() => setDragTrack(null)}
+                onDragOver={(e) => {
+                  if (!e.dataTransfer.types.includes("application/x-studio-track")) return;
+                  e.preventDefault();
+                  if (dragTrack && dragTrack !== row.key) onReorder(dragTrack, order.indexOf(row.key));
+                }}
+                className={`group flex items-center gap-1.5 px-2 text-xs text-slate-400 ${dragTrack === row.key ? "opacity-50" : ""} ${first ? "cursor-grab active:cursor-grabbing" : ""}`}
+                style={{ height: row.height, marginBottom: GAP }}
+                title={first ? "Drag to move this track up or down" : undefined}
+              >
+                <span className={`-ml-1 w-2 text-[10px] text-slate-700 ${first ? "group-hover:text-slate-300" : "invisible"}`}>⋮</span>
+                <span className="flex h-5 w-5 items-center justify-center rounded bg-slate-800 text-[11px] text-slate-300">{row.icon}</span>
+                <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                {row.kind === "captions" && !captionsOn && <span className="rounded bg-slate-800 px-1 text-[9px] uppercase">off</span>}
+                {row.kind === "voice" && <span className="text-[10px] text-slate-500">{Math.round(voiceVolume * 100)}%</span>}
+                {first && (
+                  <button type="button" onClick={() => onLock(row.key)} title={locked[row.key] ? "Unlock track" : "Lock track (no accidental edits)"} className={`rounded px-1 ${locked[row.key] ? "text-amber-400" : "text-slate-600 hover:text-slate-300"}`}>
+                    {locked[row.key] ? "🔒" : "🔓"}
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
 
       {/* the scrolling part */}
-      <div ref={scroller} className="relative min-w-0 flex-1 overflow-x-auto overflow-y-hidden">
-        <div className="relative" style={{ width, height: height + 36 }}>
+      <div
+        ref={scroller}
+        className="editor-scroll relative min-w-0 flex-1 overflow-auto"
+        onScroll={() => names.current && (names.current.scrollTop = scroller.current.scrollTop)}
+      >
+        <div className="relative" style={{ width, height: rowsHeight + 40 }}>
           {/* ruler */}
-          <div {...dragProps({ kind: "scrub" })} className="sticky top-0 z-20 h-7 cursor-pointer border-b border-slate-800 bg-slate-900/95">
+          <div {...dragProps({ kind: "scrub" })} className="sticky top-0 z-20 h-7 border-b border-slate-800 bg-slate-900/95" style={{ cursor: "col-resize" }}>
             {ticks.map((t) => (
               <div key={t} className="absolute top-0 h-full border-l border-slate-700" style={{ left: x(t) }}>
-                <span className="absolute left-1 top-1 text-[10px] text-slate-500">{formatTime(t)}</span>
+                <span className="absolute left-1 top-1 font-mono text-[10px] text-slate-500">{timecode(t).slice(3, 8)}</span>
               </div>
             ))}
           </div>
 
-          {/* tracks (clicking an empty spot moves the playhead there) */}
-          <div className="relative pt-2" style={{ height: height + 8 }} onPointerDown={(e) => e.target === e.currentTarget && onSeek(timeAt(e.clientX))}>
-            {TRACKS.map((track) => (
-              <div
-                key={track.id}
-                className="absolute inset-x-0 rounded bg-slate-900/40"
-                style={{ top: trackTop[track.id] + 8, height: track.height }}
-                onPointerDown={(e) => {
-                  if (e.target !== e.currentTarget) return;
-                  onSelect(null);
-                  onSeek(timeAt(e.clientX));
-                }}
-              >
-                {track.id === "picture" &&
-                  spans.map((span) => {
-                    const scene = doc.scenes[span.index];
-                    const w = Math.max(4, (span.end - span.start) * zoom);
-                    const url = scene.media && !VIDEO.test(scene.media) ? `/api/projects/${slug}/files/${scene.media}` : null;
-                    const target = ghost && ghost.target === span.index && ghost.index !== span.index;
-                    return (
-                      <div
-                        key={span.index}
-                        {...dragProps({ kind: "scene", index: span.index, select: { type: "scene", index: span.index } })}
-                        className={`absolute top-0 h-full cursor-grab overflow-hidden rounded-md border border-slate-600 bg-slate-800 active:cursor-grabbing ${
-                          isSelected("scene", span.index) ? "ring-2 ring-white" : ""
-                        } ${target ? "ring-2 ring-fuchsia-400" : ""} ${ghost?.index === span.index ? "opacity-50" : ""}`}
-                        style={{
-                          left: x(span.start),
-                          width: w,
-                          backgroundImage: url ? `url("${url}")` : undefined,
-                          backgroundSize: "auto 100%",
-                          backgroundRepeat: "repeat-x",
-                        }}
-                        title={`Scene ${span.index + 1} · ${formatTime(span.start)}–${formatTime(span.end)}${scene.text ? ` · ${scene.text}` : ""}`}
-                      >
-                        <span className="pointer-events-none absolute left-1 top-1 rounded bg-black/70 px-1.5 text-[10px] font-semibold text-white">
-                          {span.index + 1}
-                          {!url && scene.media ? " 🎬" : ""}
-                        </span>
-                        {span.index > 0 && scene.transition !== "cut" && (
-                          <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-fuchsia-600/80 px-1 text-[9px] text-white">⇄</span>
-                        )}
-                        {span.index > 0 && (
-                          <div {...dragProps({ kind: "cut", index: span.index, select: { type: "scene", index: span.index } })} className="absolute inset-y-0 left-0 z-10 cursor-ew-resize hover:bg-white/40" style={{ width: EDGE }} />
-                        )}
-                        {span.index < spans.length - 1 && (
-                          <div {...dragProps({ kind: "cut", index: span.index + 1, select: { type: "scene", index: span.index } })} className="absolute inset-y-0 right-0 z-10 cursor-ew-resize hover:bg-white/40" style={{ width: EDGE }} />
-                        )}
-                      </div>
-                    );
-                  })}
-
-                {track.id === "captions" &&
-                  doc.lines.map((line) => {
-                    const s = lineStart(line);
-                    const w = Math.max(6, (lineEnd(line) - s) * zoom);
-                    return (
-                      <div
-                        key={line.id}
-                        {...dragProps({ kind: "line-move", id: line.id, select: { type: "line", id: line.id } })}
-                        className={`absolute top-0 h-full cursor-grab overflow-hidden rounded-md border border-fuchsia-400/40 bg-fuchsia-500/25 active:cursor-grabbing ${
-                          isSelected("line", line.id) ? "ring-2 ring-white" : ""
-                        } ${captionsOn ? "" : "opacity-50"}`}
-                        style={{ left: x(s), width: w }}
-                        title={lineText(line)}
-                      >
-                        <span className="pointer-events-none block truncate px-2 pt-2.5 text-[11px] text-fuchsia-50">{lineText(line)}</span>
-                        <div {...dragProps({ kind: "line-start", id: line.id, select: { type: "line", id: line.id } })} className="absolute inset-y-0 left-0 cursor-ew-resize hover:bg-white/30" style={{ width: EDGE }} />
-                        <div {...dragProps({ kind: "line-end", id: line.id, select: { type: "line", id: line.id } })} className="absolute inset-y-0 right-0 cursor-ew-resize hover:bg-white/30" style={{ width: EDGE }} />
-                      </div>
-                    );
-                  })}
-
-                {track.id === "voice" && (
-                  <div
-                    onPointerDown={() => onSelect({ type: "voice" })}
-                    className={`absolute top-0 h-full overflow-hidden rounded-md border border-emerald-400/40 bg-emerald-500/15 ${isSelected("voice", undefined) ? "ring-2 ring-white" : ""}`}
-                    style={{ left: x(0), width: total * zoom }}
-                  >
-                    <Wave wave={waves.voice} length={total} width={total * zoom} height={track.height - 2} color="#6ee7b7b0" />
-                  </div>
-                )}
-
-                {track.id === "music" && doc.clips.filter((c) => c.kind === "music").map(clipBlock)}
-                {track.id === "sfx" && doc.clips.filter((c) => c.kind === "sfx").map(clipBlock)}
-              </div>
-            ))}
+          <div ref={rowsBox} className="relative pt-2" style={{ height: rowsHeight + 8 }}>
+            {rows.map((row) => {
+              const id = row.kind === "overlay" ? `overlay${row.layer}` : row.key;
+              return (
+                <div
+                  key={id}
+                  {...mediaDrop(row)}
+                  className={`absolute inset-x-0 rounded ${dropRow === id ? "bg-sky-500/20 ring-1 ring-sky-400" : "bg-slate-900/50"} ${locked[row.key] ? "opacity-60" : ""}`}
+                  style={{ top: row.top + 8, height: row.height }}
+                  onPointerDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
+                    onSelect(null);
+                    onSeek(timeAt(e.clientX));
+                  }}
+                >
+                  {rowContent(row)}
+                  {row.kind === "overlay" && !doc.overlays.some((o) => o.layer === row.layer) && (
+                    <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[11px] text-slate-600">Drag pictures or clips here to put them on top</span>
+                  )}
+                </div>
+              );
+            })}
           </div>
 
           {/* snap guide and playhead */}
-          {guide !== null && <div className="pointer-events-none absolute top-7 z-20 w-px bg-yellow-300" style={{ left: x(guide), height: height + 8 }} />}
-          <div className="pointer-events-none absolute top-0 z-30" style={{ left: x(time) - 6, height: height + 36 }}>
-            <div className="h-3 w-3 translate-x-[0.5px] rotate-45 rounded-sm bg-red-500" style={{ marginLeft: 0.5, marginTop: 12 }} />
-            <div className="absolute left-1.5 top-4 w-0.5 bg-red-500" style={{ height: height + 20 }} />
+          {guide !== null && <div className="pointer-events-none absolute top-7 z-20 w-px bg-yellow-300" style={{ left: x(guide), height: rowsHeight + 8 }} />}
+          <div className="absolute top-0 z-30" style={{ left: x(time) - 7, height: rowsHeight + 40 }}>
+            <div {...dragProps({ kind: "scrub" })} className="relative mt-1 h-4 w-3.5 rounded-sm bg-white shadow" style={{ cursor: "col-resize", clipPath: "polygon(0 0,100% 0,100% 65%,50% 100%,0 65%)" }} title="Drag to move through the video" />
+            <div className="pointer-events-none absolute left-[6px] top-5 w-0.5 bg-white" style={{ height: rowsHeight + 16 }} />
           </div>
         </div>
       </div>
