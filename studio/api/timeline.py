@@ -6,11 +6,12 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from studio.api.projects import Store, _load
+from studio.effect_preview import PreviewError, effect_preview, transition_preview
 from studio.media import MediaError, probe_duration
-from studio.models import Project
+from studio.models import AspectRatio, Project
 from studio.projects import MEDIA_EXTENSIONS
 from studio.render import IMAGE_EXTENSIONS
 from studio.timeline import TimelineEdit, TimelineError, apply_edit, timeline_words, waveform
@@ -122,3 +123,41 @@ def list_media(slug: str, store: Store) -> list[MediaFile]:
             )
         )
     return found
+
+
+# ---------------------------------------------------------------- effects
+
+
+class EffectPreviewRequest(BaseModel):
+    kind: str
+    intensity: float = Field(60, ge=0, le=100)
+    aspect: AspectRatio = "16:9"
+    at: float = Field(0, ge=0, description="Use the picture at this time")
+
+
+class TransitionPreviewRequest(BaseModel):
+    name: str
+    aspect: AspectRatio = "16:9"
+    at: float = Field(0, ge=0)
+
+
+@router.post("/{slug}/effects/preview")
+def preview_effect(slug: str, body: EffectPreviewRequest, store: Store) -> dict:
+    """A 2-second sample of an effect on your own picture (made once, then reused)."""
+    _load(store, slug)
+    try:
+        path = effect_preview(store, slug, body.kind, body.intensity, body.aspect, body.at)
+    except (PreviewError, MediaError) as err:
+        raise HTTPException(status_code=400, detail=str(err)) from None
+    return {"url": f"/api/projects/{slug}/files/{path.relative_to(store.folder(slug)).as_posix()}"}
+
+
+@router.post("/{slug}/transitions/preview")
+def preview_transition(slug: str, body: TransitionPreviewRequest, store: Store) -> dict:
+    """A 2-second sample of a transition between two of your pictures."""
+    _load(store, slug)
+    try:
+        path = transition_preview(store, slug, body.name, body.aspect, body.at)
+    except (PreviewError, MediaError) as err:
+        raise HTTPException(status_code=400, detail=str(err)) from None
+    return {"url": f"/api/projects/{slug}/files/{path.relative_to(store.folder(slug)).as_posix()}"}

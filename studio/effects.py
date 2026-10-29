@@ -80,6 +80,13 @@ TRANSITIONS: dict[str, str | None] = {
     "zoom-in": "zoomin",
     "squeeze-horizontal": "squeezeh",
     "squeeze-vertical": "squeezev",
+    # made by the app (studio/video_effects.transition_graph), not by xfade
+    "flash": "@flash",
+    "glitch": "@glitch",
+    "spin": "@spin",
+    "pull-in": "@pull-in",
+    "pull-out": "@pull-out",
+    "zoom-blur": "@zoom-blur",
 }
 
 # Transitions every FFmpeg from version 5 has, used if detection fails
@@ -107,7 +114,10 @@ def _ffmpeg_xfade_names() -> set[str]:
 def available_transitions() -> list[str]:
     """Friendly names of the transitions this computer's FFmpeg can do."""
     known = _ffmpeg_xfade_names()
-    return [name for name, xfade in TRANSITIONS.items() if xfade is None or xfade in known]
+    return [
+        name for name, xfade in TRANSITIONS.items()
+        if xfade is None or xfade.startswith("@") or xfade in known
+    ]  # fmt: skip
 
 
 def xfade_name(transition: str) -> str | None:
@@ -115,7 +125,7 @@ def xfade_name(transition: str) -> str | None:
     if transition not in TRANSITIONS:
         return "fade"
     xfade = TRANSITIONS[transition]
-    if xfade is not None and xfade not in _ffmpeg_xfade_names():
+    if xfade is not None and not xfade.startswith("@") and xfade not in _ffmpeg_xfade_names():
         return "fade"
     return xfade
 

@@ -25,7 +25,8 @@ from studio.captions import caption_file
 from studio.effects import AUTO_MOTIONS, MOTIONS, fx_filter, motion_exprs, xfade_name
 from studio.media import MediaError, detect_encoder, probe_size
 from studio.mixing import build_mix, credits_text
-from studio.models import AspectRatio, Project, Visual
+from studio.models import AspectRatio, EffectClip, Project, Visual
+from studio.video_effects import effect_graph, transition_graph
 from studio.visuals import (
     BLEND_MODES,
     fit_filter,
@@ -104,6 +105,17 @@ class Piece:
 
 
 @dataclass
+class EffectSpan:
+    """A video effect, in frames (end is exclusive), with its exact times in seconds."""
+
+    clip: EffectClip
+    first: int
+    end: int
+    start_s: float
+    end_s: float
+
+
+@dataclass
 class RenderPlan:
     width: int
     height: int
@@ -112,6 +124,7 @@ class RenderPlan:
     spans: list[SceneSpan]
     pieces: list[Piece] = field(default_factory=list)
     overlays: list[OverlaySpan] = field(default_factory=list)
+    effects: list[EffectSpan] = field(default_factory=list)
     fx: str | None = None  # FFmpeg filters applied to every frame (atmosphere FX)
     captions: str | None = None  # .ass subtitle file name (inside the work folder)
 
@@ -199,9 +212,17 @@ def plan_render(
         if end > first:
             overlays.append(OverlaySpan(folder / o.media, first, end, o.offset, o.layer, o.visual))
 
+    effects = []
+    for e in sorted(project.effects, key=lambda e: e.start):
+        end_s = min(e.start + e.duration, total / fps)
+        first, end = round(e.start * fps), round(end_s * fps)
+        if end > first:
+            effects.append(EffectSpan(e, first, end, e.start, end_s))
+
     return RenderPlan(
-        width, height, fps, total, spans, pieces, overlays=overlays, fx=fx_filter(project.fx)
-    )
+        width, height, fps, total, spans, pieces,
+        overlays=overlays, effects=effects, fx=fx_filter(project.fx),
+    )  # fmt: skip
 
 
 # ---------------------------------------------------------------- filters
@@ -342,7 +363,11 @@ def piece_command(
         args += _scene_input(span, piece, plan)
         chains.append(_scene_chain(span, piece, plan, f"{n}:v", f"s{n}"))
 
-    if piece.transition:
+    if piece.transition and piece.transition.startswith("@"):
+        seconds = piece.frames / plan.fps
+        name = piece.transition[1:]
+        chains.append(transition_graph(name, seconds, plan.width, plan.height, plan.fps))
+    elif piece.transition:
         seconds = piece.frames / plan.fps
         chains.append(
             f"[s0][s1]xfade=transition={piece.transition}:duration={seconds:.4f}:offset=0,"
@@ -361,18 +386,25 @@ def piece_command(
         chains.append(_overlay_chain(layer, piece, plan, f"{n}:v", base, f"ov{k}"))
         base = f"ov{k}"
         n += 1
+    # From here on the piece runs on the whole video's clock, so effects and captions
+    # know exactly when they are; it's shifted back at the end.
+    offset = piece.start / plan.fps
+    chains.append(f"[{base}]setpts=PTS+{offset:.6f}/TB[clock]")
+    base = "clock"
+    active = [e for e in plan.effects if e.first < piece.end and e.end > piece.start]
+    for k, e in enumerate(active):
+        chains.append(
+            effect_graph(
+                e.clip, base, f"fx{k}", e.start_s, e.end_s, plan.width, plan.height,
+                plan.fps, piece.frames / plan.fps, offset,
+            )
+        )  # fmt: skip
+        base = f"fx{k}"
     # Atmosphere FX (grain, colour looks...) go over the finished picture
     chains.append(f"[{base}]{plan.fx}[look]" if plan.fx else f"[{base}]null[look]")
-    if plan.captions:
-        # Captions on top of everything. The subtitles use the whole video's clock,
-        # so shift this piece to its real time, draw them, then shift it back.
-        offset = piece.start / plan.fps
-        chains.append(
-            f"[look]setpts=PTS+{offset:.6f}/TB,ass={plan.captions}:fontsdir=fonts,"
-            "setpts=PTS-STARTPTS[v]"
-        )
-    else:
-        chains.append("[look]null[v]")
+    # Captions on top of everything
+    captions = f"ass={plan.captions}:fontsdir=fonts," if plan.captions else ""
+    chains.append(f"[look]{captions}setpts=PTS-STARTPTS[v]")
 
     return args + [
         "-filter_complex", ";".join(chains), "-map", "[v]",

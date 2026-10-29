@@ -10,6 +10,7 @@ from studio.api import audio, captions, projects, settings_api, timeline, voices
 from studio.config import check_env_file, ffmpeg_found, reload_settings, settings
 from studio.effects import FX, MOTIONS, TEMPLATES, available_transitions
 from studio.media import detect_encoder
+from studio.video_effects import VIDEO_EFFECTS
 
 # The built React app (created by "npm run build" inside frontend/)
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -53,6 +54,12 @@ def health() -> dict:
             "elevenlabs": bool(settings.elevenlabs_api_key),
         },
     }
+
+
+@app.get("/api/effects")
+def video_effects() -> list[dict]:
+    """Effects you can put on part of the video (static, glitch, light leak…)."""
+    return [e.model_dump() for e in VIDEO_EFFECTS]
 
 
 @app.get("/api/render-options")

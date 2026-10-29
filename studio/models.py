@@ -70,6 +70,16 @@ class Visual(BaseModel):
         return self == Visual()
 
 
+class EffectClip(BaseModel):
+    """A video effect (static, glitch, flash, light leak…) over part of the video."""
+
+    id: str = Field(default_factory=lambda: uuid.uuid4().hex[:10])
+    kind: str = Field(description="See studio/video_effects.py")
+    start: float = Field(0.0, ge=0)
+    duration: float = Field(2.0, gt=0)
+    intensity: float = Field(60, ge=0, le=100)
+
+
 class Scene(BaseModel):
     start: float = Field(ge=0, description="Seconds from the start of the voiceover")
     text: str = Field("", description="Narration spoken during this scene")
@@ -193,6 +203,7 @@ class Project(BaseModel):
     audio_clips: list[AudioClip] = Field(default_factory=list, description="Music and sound FX")
     scenes: list[Scene] = Field(default_factory=list)
     overlays: list[Overlay] = Field(default_factory=list, description="Pictures on top")
+    effects: list[EffectClip] = Field(default_factory=list, description="Video effects")
 
     @field_validator("scenes")
     @classmethod

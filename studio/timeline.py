@@ -23,8 +23,9 @@ from studio.caption_styles import STYLES_BY_NAME
 from studio.captions import load_words, save_words
 from studio.effects import MOTIONS, TRANSITIONS
 from studio.media import MediaError, probe_duration
-from studio.models import AudioClip, CaptionSettings, Overlay, Project, Scene
+from studio.models import AudioClip, CaptionSettings, EffectClip, Overlay, Project, Scene
 from studio.projects import ProjectStore
+from studio.video_effects import EFFECTS_BY_ID
 from studio.voice import Word
 
 MIN_SCENE = 0.2  # seconds; shorter scenes can't be seen anyway
@@ -39,6 +40,7 @@ class TimelineEdit(BaseModel):
     scenes: list[Scene] = Field(min_length=1)
     audio_clips: list[AudioClip] = Field(default_factory=list)
     overlays: list[Overlay] | None = Field(None, description="None = leave overlays alone")
+    effects: list[EffectClip] | None = Field(None, description="None = leave effects alone")
     words: list[Word] | None = Field(None, description="None = leave the captions alone")
     voice_volume: float | None = Field(None, ge=0, le=2)
     captions: CaptionSettings | None = Field(None, description="None = leave them alone")
@@ -77,6 +79,13 @@ def apply_edit(store: ProjectStore, slug: str, edit: TimelineEdit) -> Project:
         if total and layer.start >= total:
             raise TimelineError(f"Overlay {n} starts after the end of the video")
 
+    effects = project.effects if edit.effects is None else edit.effects
+    for n, effect in enumerate(effects, start=1):
+        if effect.kind not in EFFECTS_BY_ID:
+            raise TimelineError(f"Effect {n}: unknown effect '{effect.kind}'")
+        if total and effect.start >= total:
+            raise TimelineError(f"Effect {n} starts after the end of the video")
+
     for clip in edit.audio_clips:
         if not _inside(folder, clip.path):
             raise TimelineError(f"The sound '{clip.name or clip.path}' isn't in this project")
@@ -91,6 +100,7 @@ def apply_edit(store: ProjectStore, slug: str, edit: TimelineEdit) -> Project:
                 "scenes": [s.model_dump() for s in scenes],
                 "audio_clips": [c.model_dump() for c in edit.audio_clips],
                 "overlays": [o.model_dump() for o in overlays],
+                "effects": [e.model_dump() for e in effects],
                 "captions": (edit.captions or project.captions).model_dump(),
                 "voice_volume": edit.voice_volume
                 if edit.voice_volume is not None
