@@ -107,11 +107,17 @@ def build_mix(
 
 
 def credits_text(project: Project) -> str:
-    """Attribution lines for music that needs it (paste into the video description)."""
+    """Attribution lines for music and stickers that need it (for the video description)."""
     lines = []
     for clip in project.audio_clips:
         if clip.credit and clip.credit not in lines:
             lines.append(clip.credit)
-    if not lines:
-        return ""
-    return "Music & sounds:\n" + "\n".join(f"• {line}" for line in lines) + "\n"
+    text = ""
+    if lines:
+        text = "Music & sounds:\n" + "\n".join(f"• {line}" for line in lines) + "\n"
+    if any(o.media.startswith("images/sticker-") for o in project.overlays):
+        text += (
+            "Emoji stickers: Twemoji by Twitter, Inc. and other contributors, "
+            "CC-BY 4.0 (https://github.com/jdecked/twemoji)\n"
+        )
+    return text

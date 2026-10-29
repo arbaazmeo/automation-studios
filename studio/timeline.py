@@ -30,6 +30,7 @@ from studio.models import (
     Overlay,
     Project,
     Scene,
+    TextClip,
     TrackName,
 )
 from studio.projects import ProjectStore
@@ -49,6 +50,7 @@ class TimelineEdit(BaseModel):
     audio_clips: list[AudioClip] = Field(default_factory=list)
     overlays: list[Overlay] | None = Field(None, description="None = leave overlays alone")
     effects: list[EffectClip] | None = Field(None, description="None = leave effects alone")
+    texts: list[TextClip] | None = Field(None, description="None = leave texts alone")
     words: list[Word] | None = Field(None, description="None = leave the captions alone")
     voice_volume: float | None = Field(None, ge=0, le=2)
     captions: CaptionSettings | None = Field(None, description="None = leave them alone")
@@ -97,6 +99,11 @@ def apply_edit(store: ProjectStore, slug: str, edit: TimelineEdit) -> Project:
         if total and effect.start >= total:
             raise TimelineError(f"Effect {n} starts after the end of the video")
 
+    texts = project.texts if edit.texts is None else edit.texts
+    for n, text in enumerate(texts, start=1):
+        if total and text.start >= total:
+            raise TimelineError(f"Text {n} starts after the end of the video")
+
     for clip in edit.audio_clips:
         if not _inside(folder, clip.path):
             raise TimelineError(f"The sound '{clip.name or clip.path}' isn't in this project")
@@ -112,6 +119,7 @@ def apply_edit(store: ProjectStore, slug: str, edit: TimelineEdit) -> Project:
                 "audio_clips": [c.model_dump() for c in edit.audio_clips],
                 "overlays": [o.model_dump() for o in overlays],
                 "effects": [e.model_dump() for e in effects],
+                "texts": [t.model_dump() for t in texts],
                 "captions": (edit.captions or project.captions).model_dump(),
                 "voice_start": voice_start,
                 "hidden_tracks": project.hidden_tracks

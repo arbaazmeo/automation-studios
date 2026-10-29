@@ -5,6 +5,7 @@ these rules in the browser (frontend/src/timeline/visual.js), so what you see is
 close to what you get.
 """
 
+from studio.masks import apply_mask
 from studio.models import Adjust, ChromaKey, Visual
 
 # Blend modes: FFmpeg's name, and the "neutral" background colour that leaves the
@@ -101,9 +102,14 @@ def has_transform(v: Visual) -> bool:
     return (v.scale_x, v.scale_y, v.x, v.y, v.rotate, v.opacity) != (1, 1, 0, 0, 0, 1)
 
 
-def shape_filters(v: Visual, use_alpha_for_opacity: bool = True) -> list[str]:
-    """Chroma key, size, rotation and transparency of a layer (as RGBA)."""
-    out = ["format=rgba", *chroma_filters(v.chroma)]
+def key_filters(v: Visual) -> list[str]:
+    """The layer as RGBA, with its chroma key colour made transparent."""
+    return ["format=rgba", *chroma_filters(v.chroma)]
+
+
+def move_filters(v: Visual, use_alpha_for_opacity: bool = True) -> list[str]:
+    """Size, rotation and transparency of an RGBA layer."""
+    out = []
     if v.scale_x != 1 or v.scale_y != 1:
         out.append(f"scale=trunc(iw*{_n(v.scale_x)}/2)*2:trunc(ih*{_n(v.scale_y)}/2)*2")
     if v.rotate:
@@ -114,20 +120,36 @@ def shape_filters(v: Visual, use_alpha_for_opacity: bool = True) -> list[str]:
     return out
 
 
+def shape_filters(v: Visual, use_alpha_for_opacity: bool = True) -> list[str]:
+    """Chroma key, size, rotation and transparency of a layer (as RGBA)."""
+    return key_filters(v) + move_filters(v, use_alpha_for_opacity)
+
+
 def position(v: Visual) -> tuple[str, str]:
     """overlay x/y that centre the layer, then move it by (x, y) frame sizes."""
     return f"(W-w)/2+{_n(v.x)}*W", f"(H-h)/2+{_n(v.y)}*H"
 
 
-def place_on_black(v: Visual, w: int, h: int, fps: int, seconds: float, src: str, out: str) -> str:
-    """For a main picture: key / move / scale / fade it, over a black frame."""
+def place_on_black(
+    v: Visual, w: int, h: int, fps: int, seconds: float, src: str, out: str,
+    mask: str | None = None,
+) -> str:  # fmt: skip
+    """For a main picture: key / mask / move / scale / fade it, over a black frame."""
     x, y = position(v)
+    moves = ",".join(move_filters(v)) or "null"
+    if mask:
+        shaped = (
+            f"[{src}]{','.join(key_filters(v))}[{out}k];"
+            f"{apply_mask(f'{out}k', mask, (w, h), f'{out}m')};"
+            f"[{out}m]{moves}[{out}l];"
+        )
+    else:
+        shaped = f"[{src}]{','.join(shape_filters(v))}[{out}l];"
     return (
-        f"[{src}]{','.join(shape_filters(v))}[{out}l];"
-        f"color=c=black:s={w}x{h}:r={fps}:d={_n(seconds + 1)},format=rgba[{out}c];"
+        shaped + f"color=c=black:s={w}x{h}:r={fps}:d={_n(seconds + 1)},format=rgba[{out}c];"
         f"[{out}c][{out}l]overlay=x={x}:y={y}:shortest=1:format=auto,format=yuv420p[{out}]"
     )
 
 
 def needs_layering(v: Visual) -> bool:
-    return v.chroma.enabled or has_transform(v)
+    return v.chroma.enabled or has_transform(v) or v.mask.shape != "none"

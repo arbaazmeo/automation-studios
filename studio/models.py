@@ -45,6 +45,16 @@ class Adjust(BaseModel):
     vignette: float = Field(0, ge=0, le=100)
 
 
+class Mask(BaseModel):
+    """Show the picture only through a shape (it moves and scales with the picture)."""
+
+    shape: Literal["none", "circle", "rectangle", "heart", "star", "split"] = "none"
+    size: float = Field(0.8, ge=0.05, le=1.5, description="1 = as big as the picture")
+    feather: float = Field(10, ge=0, le=100, description="Soft edge")
+    round: float = Field(0, ge=0, le=100, description="Rounded corners (rectangle)")
+    invert: bool = Field(False, description="Show everything except the shape")
+
+
 class Visual(BaseModel):
     """How a picture or clip is drawn: size, place, colour and clean-up."""
 
@@ -65,6 +75,7 @@ class Visual(BaseModel):
     denoise: float = Field(0, ge=0, le=100)
     deflicker: bool = Field(False, description="Video clips only")
     motion_blur: float = Field(0, ge=0, le=100)
+    mask: Mask = Field(default_factory=Mask)
 
     def is_default(self) -> bool:
         return self == Visual()
@@ -89,6 +100,12 @@ class Scene(BaseModel):
     transition: str = Field("fade", description="Transition into this scene")
     motion: str = Field("auto", description="Camera motion, e.g. zoom-in, pan-left")
     visual: Visual = Field(default_factory=Visual)
+    speed: float = Field(1.0, ge=0.25, le=4, description="Video clips: 0.5 = slow motion")
+
+
+OverlayAnimation = Literal[
+    "none", "fade", "slide-left", "slide-right", "slide-up", "slide-down", "zoom", "pop"
+]
 
 
 class Overlay(BaseModel):
@@ -101,6 +118,11 @@ class Overlay(BaseModel):
     offset: float = Field(0.0, ge=0, description="Video clips: skip this much of the start")
     layer: int = Field(0, ge=0, le=20, description="Higher layers are drawn on top")
     visual: Visual = Field(default_factory=lambda: Visual(fit="fit"))
+    anim_in: OverlayAnimation = "none"
+    anim_out: OverlayAnimation = "none"
+    anim_in_duration: float = Field(0.5, ge=0.1, le=5)
+    anim_out_duration: float = Field(0.5, ge=0.1, le=5)
+    speed: float = Field(1.0, ge=0.25, le=4, description="Video clips: 0.5 = slow motion")
 
 
 class AudioClip(BaseModel):
@@ -187,7 +209,19 @@ class CaptionSettings(BaseModel):
     custom: CaptionLook = Field(default_factory=CaptionLook, description="Changes to the style")
 
 
-TrackName = Literal["captions", "effects", "overlays", "picture", "voice", "music", "sfx"]
+TrackName = Literal["captions", "text", "effects", "overlays", "picture", "voice", "music", "sfx"]
+
+
+class TextClip(BaseModel):
+    """A title, lower-third or label on the video (see studio/text_styles.py)."""
+
+    id: str = Field(default_factory=lambda: uuid.uuid4().hex[:10])
+    text: str = Field(min_length=1, max_length=500, description="New lines are kept")
+    start: float = Field(0.0, ge=0)
+    duration: float = Field(3.0, gt=0)
+    lane: int = Field(0, ge=0, le=9)
+    template: str = "title"
+    look: CaptionLook = Field(default_factory=CaptionLook, description="Changes to the template")
 
 
 class Project(BaseModel):
@@ -213,6 +247,7 @@ class Project(BaseModel):
     scenes: list[Scene] = Field(default_factory=list)
     overlays: list[Overlay] = Field(default_factory=list, description="Pictures on top")
     effects: list[EffectClip] = Field(default_factory=list, description="Video effects")
+    texts: list[TextClip] = Field(default_factory=list, description="Titles and labels")
 
     @field_validator("scenes")
     @classmethod

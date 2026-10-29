@@ -1,5 +1,6 @@
 """The web server. The React interface (and you, in the browser) talk to these endpoints."""
 
+import json
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -10,6 +11,7 @@ from studio.api import audio, captions, projects, settings_api, timeline, voices
 from studio.config import check_env_file, ffmpeg_found, reload_settings, settings
 from studio.effects import FX, MOTIONS, TEMPLATES, available_transitions
 from studio.media import detect_encoder
+from studio.text_styles import TEXT_EXTRAS, TEXT_STYLES
 from studio.video_effects import VIDEO_EFFECTS
 
 # The built React app (created by "npm run build" inside frontend/)
@@ -62,6 +64,18 @@ def video_effects() -> list[dict]:
     return [e.model_dump() for e in VIDEO_EFFECTS]
 
 
+@app.get("/api/text-styles")
+def text_styles() -> list[dict]:
+    """Templates for titles, lower-thirds and labels."""
+    return [{**s.model_dump(), **TEXT_EXTRAS[s.name]} for s in TEXT_STYLES]
+
+
+@app.get("/api/stickers")
+def stickers() -> list[dict]:
+    """Free emoji stickers (Twemoji, CC-BY 4.0); the pictures are under /api/sticker-files."""
+    return json.loads((STICKERS / "stickers.json").read_text("utf-8"))
+
+
 @app.get("/api/render-options")
 def render_options() -> dict:
     """Everything you can choose from: transitions, camera motions, FX and templates."""
@@ -76,6 +90,8 @@ def render_options() -> dict:
 # The bundled caption fonts, so the page can show style previews in the real fonts
 FONTS = Path(__file__).resolve().parents[2] / "assets" / "fonts"
 app.mount("/api/fonts", StaticFiles(directory=FONTS), name="fonts")
+STICKERS = Path(__file__).resolve().parents[2] / "assets" / "stickers"
+app.mount("/api/sticker-files", StaticFiles(directory=STICKERS), name="stickers")
 
 
 # Serve the dashboard at http://127.0.0.1:7870/ once it has been built.

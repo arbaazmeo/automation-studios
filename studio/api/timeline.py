@@ -1,5 +1,6 @@
 """API endpoints for the timeline editor."""
 
+import re
 import shutil
 import uuid
 from pathlib import Path
@@ -161,3 +162,23 @@ def preview_transition(slug: str, body: TransitionPreviewRequest, store: Store) 
     except (PreviewError, MediaError) as err:
         raise HTTPException(status_code=400, detail=str(err)) from None
     return {"url": f"/api/projects/{slug}/files/{path.relative_to(store.folder(slug)).as_posix()}"}
+
+
+# ---------------------------------------------------------------- stickers
+
+STICKERS = Path(__file__).resolve().parents[2] / "assets" / "stickers"
+
+
+@router.post("/{slug}/stickers/{sticker_id}")
+def add_sticker(slug: str, sticker_id: str, store: Store) -> dict:
+    """Copy a sticker into the project (so the project stands on its own); returns its path."""
+    _load(store, slug)
+    source = STICKERS / f"{sticker_id}.png"
+    if not re.fullmatch(r"[0-9a-f-]{2,40}", sticker_id) or not source.is_file():
+        raise HTTPException(status_code=404, detail="Unknown sticker")
+    folder = store.folder(slug) / "images"
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"sticker-{sticker_id}.png"
+    if not target.is_file():
+        shutil.copyfile(source, target)
+    return {"path": target.relative_to(store.folder(slug)).as_posix()}

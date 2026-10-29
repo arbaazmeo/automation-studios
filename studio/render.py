@@ -21,20 +21,23 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
-from studio.captions import caption_file
+from studio.captions import CAPTION_STYLES, build_ass, caption_file
 from studio.effects import AUTO_MOTIONS, MOTIONS, fx_filter, motion_exprs, xfade_name
+from studio.masks import apply_mask, make_mask
 from studio.media import MediaError, detect_encoder, probe_size
 from studio.mixing import build_mix, credits_text
 from studio.models import AspectRatio, EffectClip, Project, Visual
+from studio.text_styles import with_texts
 from studio.video_effects import effect_graph, transition_graph
 from studio.visuals import (
     BLEND_MODES,
     fit_filter,
+    key_filters,
     look_filters,
+    move_filters,
     needs_layering,
     place_on_black,
     position,
-    shape_filters,
 )
 
 Quality = Literal["preview", "final"]
@@ -66,6 +69,8 @@ class SceneSpan:
     end: int  # frame after the last one it is visible
     motion: str
     visual: Visual = field(default_factory=Visual)
+    speed: float = 1.0
+    mask_file: str | None = None  # made in the work folder by render_project
 
     @property
     def kind(self) -> str:
@@ -84,6 +89,13 @@ class OverlaySpan:
     offset: float  # seconds into a video clip at `first`
     layer: int
     visual: Visual
+    speed: float = 1.0
+    anim_in: str = "none"
+    anim_out: str = "none"
+    in_seconds: float = 0.5
+    out_seconds: float = 0.5
+    mask_file: str | None = None
+    content: tuple[int, int] | None = None  # exact picture size when masked
 
     @property
     def is_video(self) -> bool:
@@ -194,6 +206,7 @@ def plan_render(
                 end=ends[i],
                 motion=motion,
                 visual=scene.visual,
+                speed=scene.speed,
             )
         )
 
@@ -213,7 +226,12 @@ def plan_render(
         first = round(o.start * fps)
         end = min(total, round((o.start + o.duration) * fps))
         if end > first:
-            overlays.append(OverlaySpan(folder / o.media, first, end, o.offset, o.layer, o.visual))
+            overlays.append(
+                OverlaySpan(
+                    folder / o.media, first, end, o.offset, o.layer, o.visual, o.speed,
+                    o.anim_in, o.anim_out, o.anim_in_duration, o.anim_out_duration,
+                )
+            )  # fmt: skip
 
     effects = []
     for e in sorted([] if "effects" in hidden else project.effects, key=lambda e: e.start):
@@ -240,15 +258,17 @@ def _fit_filter(media: Path, width: int, height: int, tag: str, fit: str = "auto
     return fit_filter(fit, width, height, tag, ratio)
 
 
-def _scene_chain(span: SceneSpan, piece: Piece, plan: RenderPlan, label: str, out: str) -> str:
+def _scene_chain(
+    span: SceneSpan, piece: Piece, plan: RenderPlan, label: str, out: str, mask: str | None = None
+) -> str:
     """Filter chain that draws one scene's frames for one piece."""
     w, h, fps, frames = plan.width, plan.height, plan.fps, piece.frames
     v = span.visual
     look = look_filters(v, span.kind == "video")
     tail = ",".join([f"setsar=1,settb=1/{fps},trim=end_frame={frames},setpts=PTS-STARTPTS", *look])
     if needs_layering(v):
-        # draw the scene, then key / move / scale / fade it over black
-        layered = place_on_black(v, w, h, fps, frames / fps, f"{out}r", out)
+        # draw the scene, then key / mask / move / scale / fade it over black
+        layered = place_on_black(v, w, h, fps, frames / fps, f"{out}r", out, mask=mask)
         return _scene_frames(span, piece, plan, label, f"{out}r", tail) + ";" + layered
     return _scene_frames(span, piece, plan, label, out, tail)
 
@@ -276,7 +296,8 @@ def _scene_frames(
     if span.kind == "video":
         # clips fill the frame unless you choose otherwise
         fit = fit_filter("fill" if fit_mode == "auto" else fit_mode, w, h, tag=out)
-        return f"[{label}]fps={fps},{fit},{tail}[{out}]"
+        speed = f"setpts=(PTS-STARTPTS)/{span.speed:.4f}," if span.speed != 1 else ""
+        return f"[{label}]{speed}fps={fps},{fit},{tail}[{out}]"
     return f"[{label}]{tail}[{out}]"  # blank: black frames
 
 
@@ -285,7 +306,7 @@ def _scene_input(span: SceneSpan, piece: Piece, plan: RenderPlan) -> list[str]:
         return ["-i", str(span.media)]
     if span.kind == "video":
         # Start the clip where this piece is in the scene; loop short clips
-        offset = (piece.start - span.first) / plan.fps
+        offset = (piece.start - span.first) / plan.fps * span.speed
         return ["-stream_loop", "-1", "-ss", f"{offset:.3f}", "-i", str(span.media)]
     color = f"color=c=black:s={plan.width}x{plan.height}:r={plan.fps}"
     return ["-f", "lavfi", "-i", color]
@@ -305,13 +326,56 @@ def _overlay_input(o: OverlaySpan, piece: Piece, plan: RenderPlan) -> list[str]:
             "-i",
             str(o.media),
         ]
-    skip = o.offset + (from_frame - o.first) / plan.fps
-    return ["-ss", f"{skip:.3f}", "-t", f"{seconds:.3f}", "-i", str(o.media)]
+    skip = o.offset + (from_frame - o.first) / plan.fps * o.speed
+    return ["-ss", f"{skip:.3f}", "-t", f"{seconds * o.speed:.3f}", "-i", str(o.media)]
+
+
+def _mask_input(mask_file: str, piece: Piece, plan: RenderPlan) -> list[str]:
+    seconds = piece.frames / plan.fps + 1
+    return ["-loop", "1", "-framerate", str(plan.fps), "-t", f"{seconds:.3f}", "-i", mask_file]
+
+
+# Where a sliding overlay comes from / goes to (in frame widths and heights)
+_SLIDES = {"slide-left": (1, 0), "slide-right": (-1, 0), "slide-up": (0, 1), "slide-down": (0, -1)}
+
+
+def _overlay_motion(o: OverlaySpan, a: float, b: float) -> tuple[list[str], str, str]:
+    """In / out animations: (layer filters, extra x, extra y). a, b: on / off time."""
+    filters, dx, dy = [], "", ""
+    din, dout = min(o.in_seconds, (b - a) / 2), min(o.out_seconds, (b - a) / 2)
+    p_in = f"clip((t-{a:.4f})/{din:.4f},0,1)"
+    p_out = f"clip((t-{b - dout:.4f})/{dout:.4f},0,1)"
+    if o.anim_in == "fade":
+        filters.append(f"fade=t=in:st={max(0, a):.4f}:d={max(0.04, din + min(0, a)):.4f}:alpha=1")
+    if o.anim_out == "fade":
+        filters.append(f"fade=t=out:st={max(0, b - dout):.4f}:d={dout:.4f}:alpha=1")
+    grow = []
+    if o.anim_in == "zoom":
+        grow.append(f"(0.3+0.7*{p_in})")
+    if o.anim_in == "pop":
+        grow.append(f"if(lt({p_in},0.7),0.5+0.6*{p_in}/0.7,1.1-0.1*({p_in}-0.7)/0.3)")
+    if o.anim_out in ("zoom", "pop"):
+        grow.append(f"(1-0.95*{p_out})")
+    if grow:
+        f = "*".join(grow)
+        filters.append(
+            f"scale=w='max(2,trunc(iw*{f}/2)*2)':h='max(2,trunc(ih*{f}/2)*2)':eval=frame"
+        )
+    if o.anim_in in _SLIDES:
+        sx, sy = _SLIDES[o.anim_in]
+        dx += f"+{sx}*W*(1-{p_in})" if sx else ""
+        dy += f"+{sy}*H*(1-{p_in})" if sy else ""
+    if o.anim_out in _SLIDES:
+        sx, sy = _SLIDES[o.anim_out]
+        dx += f"-{sx}*W*{p_out}" if sx else ""
+        dy += f"-{sy}*H*{p_out}" if sy else ""
+    return filters, dx, dy
 
 
 def _overlay_chain(
-    o: OverlaySpan, piece: Piece, plan: RenderPlan, label: str, base: str, out: str
-) -> str:
+    o: OverlaySpan, piece: Piece, plan: RenderPlan, label: str, base: str, out: str,
+    mask: str | None = None,
+) -> str:  # fmt: skip
     """Draw one overlay over [base] while it's on screen in this piece."""
     w, h, fps = plan.width, plan.height, plan.fps
     v = o.visual
@@ -319,19 +383,34 @@ def _overlay_chain(
     end = (min(o.end, piece.end) - piece.start) / fps
     when = f"between(t,{start:.4f},{end - 0.0001:.4f})"
     fit = v.fit if v.fit != "auto" else "fit"
-    if fit == "fit":
+    if o.content:  # masked: exactly the size the mask was made for
+        size = f"scale={o.content[0]}:{o.content[1]}"
+    elif fit == "fit":
         size = f"scale={w}:{h}:force_original_aspect_ratio=decrease"  # whole picture, no bars
     else:
         size = fit_filter(fit, w, h, tag=f"{out}f")
     look = ",".join(look_filters(v, o.is_video)) or "null"
     mode = BLEND_MODES.get(v.blend)
-    shape = ",".join(shape_filters(v, use_alpha_for_opacity=mode is None))
+    moves = move_filters(v, use_alpha_for_opacity=mode is None)
     shift = f"setpts=PTS-STARTPTS+{start:.4f}/TB"  # appear at the right moment
-    layer = f"[{label}]fps={fps},setsar=1,{size},{look},{shape},{shift}[{out}l]"
+    on_at = (o.first - piece.start) / fps  # may be before this piece: animations continue
+    off_at = (o.end - piece.start) / fps
+    animate, dx, dy = _overlay_motion(o, on_at, off_at)
+    tail = ",".join([*moves, shift, *animate])
+    speed = f"setpts=(PTS-STARTPTS)/{o.speed:.4f}," if o.is_video and o.speed != 1 else ""
+    keyed = f"[{label}]{speed}fps={fps},setsar=1,{size},{look},{','.join(key_filters(v))}"
+    if mask:
+        layer = (
+            f"{keyed}[{out}k];{apply_mask(f'{out}k', mask, o.content, f'{out}m')};"
+            f"[{out}m]{tail}[{out}l]"
+        )
+    else:
+        layer = f"{keyed},{tail}[{out}l]"
     x, y = position(v)
+    x, y = x + dx, y + dy
     if mode is None:
         return (
-            f"{layer};[{base}][{out}l]overlay=x={x}:y={y}:enable='{when}':eof_action=pass"
+            f"{layer};[{base}][{out}l]overlay=x='{x}':y='{y}':enable='{when}':eof_action=pass"
             f":format=auto,format=yuv420p[{out}]"
         )
     # Blend modes work on whole frames: put the layer on a neutral background first
@@ -339,7 +418,7 @@ def _overlay_chain(
     seconds = piece.frames / fps
     return (
         f"{layer};color=c={neutral}:s={w}x{h}:r={fps}:d={seconds + 1:.3f},format=rgba[{out}c];"
-        f"[{out}c][{out}l]overlay=x={x}:y={y}:eof_action=pass:format=auto,format=gbrp,"
+        f"[{out}c][{out}l]overlay=x='{x}':y='{y}':eof_action=pass:format=auto,format=gbrp,"
         f"trim=end_frame={piece.frames}[{out}p];"
         f"[{base}]format=gbrp[{out}b];"  # blend in RGB, or colours mix up
         f"[{out}b][{out}p]blend=all_mode={name}:all_opacity={v.opacity:.3f}:enable='{when}',"
@@ -363,8 +442,13 @@ def piece_command(
     chains = []
     for n, scene_index in enumerate(piece.scenes):
         span = plan.spans[scene_index]
+        index = args.count("-i")
         args += _scene_input(span, piece, plan)
-        chains.append(_scene_chain(span, piece, plan, f"{n}:v", f"s{n}"))
+        mask = None
+        if span.mask_file:
+            mask = f"{args.count('-i')}:v"
+            args += _mask_input(span.mask_file, piece, plan)
+        chains.append(_scene_chain(span, piece, plan, f"{index}:v", f"s{n}", mask))
 
     if piece.transition and piece.transition.startswith("@"):
         seconds = piece.frames / plan.fps
@@ -381,14 +465,17 @@ def piece_command(
         chains.append("[s0]null[mix]")
     # Overlays (picture-in-picture, green screen…) on top of the scenes
     base = "mix"
-    n = len(piece.scenes)
     for k, layer in enumerate(
         o for o in plan.overlays if o.first < piece.end and o.end > piece.start
     ):
+        index = args.count("-i")
         args += _overlay_input(layer, piece, plan)
-        chains.append(_overlay_chain(layer, piece, plan, f"{n}:v", base, f"ov{k}"))
+        mask = None
+        if layer.mask_file:
+            mask = f"{args.count('-i')}:v"
+            args += _mask_input(layer.mask_file, piece, plan)
+        chains.append(_overlay_chain(layer, piece, plan, f"{index}:v", base, f"ov{k}", mask))
         base = f"ov{k}"
-        n += 1
     # From here on the piece runs on the whole video's clock, so effects and captions
     # know exactly when they are; it's shifted back at the end.
     offset = piece.start / plan.fps
@@ -467,17 +554,39 @@ def render_project(
     report()
     paths = [work / f"piece_{n:04d}.mp4" for n in range(len(plan.pieces))]
 
-    if project.captions.enabled and "captions" not in project.hidden_tracks:
-        ass = caption_file(project, folder, aspect, plan.width, plan.height, caption_words)
+    show_captions = project.captions.enabled and "captions" not in project.hidden_tracks
+    texts = [] if "text" in project.hidden_tracks else project.texts
+    if show_captions or texts:
+        if show_captions:
+            ass = caption_file(project, folder, aspect, plan.width, plan.height, caption_words)
+            if caption_words is None:
+                # keep a copy next to the other caption files, e.g. for editing in Aegisub
+                (folder / "captions").mkdir(exist_ok=True)
+                (folder / "captions" / f"captions_{aspect.replace(':', 'x')}.ass").write_text(
+                    ass, encoding="utf-8"
+                )
+        else:  # titles only: an empty caption file to add them to
+            ass = build_ass([], CAPTION_STYLES[0], plan.width, plan.height, aspect)
+        ass = with_texts(ass, texts, plan.width, plan.height, aspect)
         (work / "captions.ass").write_text(ass, encoding="utf-8")
-        if caption_words is None:
-            # keep a copy next to the other caption files, e.g. for editing in Aegisub
-            (folder / "captions" / f"captions_{aspect.replace(':', 'x')}.ass").write_text(
-                ass, encoding="utf-8"
-            )
         # the subtitle engine loads the bundled fonts from this folder
         shutil.copytree(FONTS_DIR, work / "fonts", ignore=shutil.ignore_patterns("licenses"))
         plan.captions = "captions.ass"
+
+    # Mask pictures, one per masked scene / overlay (in the shape of that picture)
+    for span in plan.spans:
+        if span.visual.mask.shape != "none" and span.media is not None:
+            span.mask_file = make_mask(span.visual.mask, plan.width / plan.height, work)
+    for o in plan.overlays:
+        if o.visual.mask.shape == "none":
+            continue
+        if (o.visual.fit if o.visual.fit != "auto" else "fit") == "fit":
+            mw, mh = probe_size(o.media)
+            k = min(plan.width / mw, plan.height / mh)
+            o.content = (max(2, round(mw * k / 2) * 2), max(2, round(mh * k / 2) * 2))
+        else:
+            o.content = (plan.width, plan.height)
+        o.mask_file = make_mask(o.visual.mask, o.content[0] / o.content[1], work)
 
     def render_piece(n: int) -> None:
         command = piece_command(plan, plan.pieces[n], paths[n], encoder, quality)

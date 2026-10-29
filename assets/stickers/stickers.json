@@ -1,0 +1,404 @@
+[
+ {
+  "id": "1f525",
+  "name": "Fire",
+  "category": "Reactions",
+  "file": "1f525.png"
+ },
+ {
+  "id": "1f602",
+  "name": "Laughing",
+  "category": "Reactions",
+  "file": "1f602.png"
+ },
+ {
+  "id": "1f60d",
+  "name": "Heart eyes",
+  "category": "Reactions",
+  "file": "1f60d.png"
+ },
+ {
+  "id": "1f631",
+  "name": "Scream",
+  "category": "Reactions",
+  "file": "1f631.png"
+ },
+ {
+  "id": "1f62d",
+  "name": "Crying",
+  "category": "Reactions",
+  "file": "1f62d.png"
+ },
+ {
+  "id": "1f914",
+  "name": "Thinking",
+  "category": "Reactions",
+  "file": "1f914.png"
+ },
+ {
+  "id": "1f92f",
+  "name": "Mind blown",
+  "category": "Reactions",
+  "file": "1f92f.png"
+ },
+ {
+  "id": "1f60e",
+  "name": "Cool",
+  "category": "Reactions",
+  "file": "1f60e.png"
+ },
+ {
+  "id": "1f621",
+  "name": "Angry",
+  "category": "Reactions",
+  "file": "1f621.png"
+ },
+ {
+  "id": "1f973",
+  "name": "Party",
+  "category": "Reactions",
+  "file": "1f973.png"
+ },
+ {
+  "id": "1f480",
+  "name": "Skull",
+  "category": "Reactions",
+  "file": "1f480.png"
+ },
+ {
+  "id": "1f44d",
+  "name": "Thumbs up",
+  "category": "Reactions",
+  "file": "1f44d.png"
+ },
+ {
+  "id": "1f44f",
+  "name": "Clap",
+  "category": "Reactions",
+  "file": "1f44f.png"
+ },
+ {
+  "id": "1f64f",
+  "name": "Pray",
+  "category": "Reactions",
+  "file": "1f64f.png"
+ },
+ {
+  "id": "1f4af",
+  "name": "100",
+  "category": "Reactions",
+  "file": "1f4af.png"
+ },
+ {
+  "id": "2764",
+  "name": "Heart",
+  "category": "Symbols",
+  "file": "2764.png"
+ },
+ {
+  "id": "2b50",
+  "name": "Star",
+  "category": "Symbols",
+  "file": "2b50.png"
+ },
+ {
+  "id": "26a1",
+  "name": "Lightning",
+  "category": "Symbols",
+  "file": "26a1.png"
+ },
+ {
+  "id": "1f4a5",
+  "name": "Boom",
+  "category": "Symbols",
+  "file": "1f4a5.png"
+ },
+ {
+  "id": "2728",
+  "name": "Sparkles",
+  "category": "Symbols",
+  "file": "2728.png"
+ },
+ {
+  "id": "1f4a1",
+  "name": "Idea",
+  "category": "Symbols",
+  "file": "1f4a1.png"
+ },
+ {
+  "id": "2705",
+  "name": "Check",
+  "category": "Symbols",
+  "file": "2705.png"
+ },
+ {
+  "id": "274c",
+  "name": "Cross",
+  "category": "Symbols",
+  "file": "274c.png"
+ },
+ {
+  "id": "2757",
+  "name": "Exclamation",
+  "category": "Symbols",
+  "file": "2757.png"
+ },
+ {
+  "id": "2753",
+  "name": "Question",
+  "category": "Symbols",
+  "file": "2753.png"
+ },
+ {
+  "id": "1f6a8",
+  "name": "Siren",
+  "category": "Symbols",
+  "file": "1f6a8.png"
+ },
+ {
+  "id": "1f514",
+  "name": "Bell",
+  "category": "Symbols",
+  "file": "1f514.png"
+ },
+ {
+  "id": "1f3af",
+  "name": "Target",
+  "category": "Symbols",
+  "file": "1f3af.png"
+ },
+ {
+  "id": "1f3c6",
+  "name": "Trophy",
+  "category": "Symbols",
+  "file": "1f3c6.png"
+ },
+ {
+  "id": "1f451",
+  "name": "Crown",
+  "category": "Symbols",
+  "file": "1f451.png"
+ },
+ {
+  "id": "1f48e",
+  "name": "Gem",
+  "category": "Symbols",
+  "file": "1f48e.png"
+ },
+ {
+  "id": "27a1",
+  "name": "Arrow right",
+  "category": "Arrows",
+  "file": "27a1.png"
+ },
+ {
+  "id": "2b05",
+  "name": "Arrow left",
+  "category": "Arrows",
+  "file": "2b05.png"
+ },
+ {
+  "id": "2b06",
+  "name": "Arrow up",
+  "category": "Arrows",
+  "file": "2b06.png"
+ },
+ {
+  "id": "2b07",
+  "name": "Arrow down",
+  "category": "Arrows",
+  "file": "2b07.png"
+ },
+ {
+  "id": "1f449",
+  "name": "Point right",
+  "category": "Arrows",
+  "file": "1f449.png"
+ },
+ {
+  "id": "1f448",
+  "name": "Point left",
+  "category": "Arrows",
+  "file": "1f448.png"
+ },
+ {
+  "id": "1f446",
+  "name": "Point up",
+  "category": "Arrows",
+  "file": "1f446.png"
+ },
+ {
+  "id": "1f447",
+  "name": "Point down",
+  "category": "Arrows",
+  "file": "1f447.png"
+ },
+ {
+  "id": "1f4dc",
+  "name": "Scroll",
+  "category": "Objects",
+  "file": "1f4dc.png"
+ },
+ {
+  "id": "1f3db",
+  "name": "Ancient building",
+  "category": "Objects",
+  "file": "1f3db.png"
+ },
+ {
+  "id": "2694",
+  "name": "Swords",
+  "category": "Objects",
+  "file": "2694.png"
+ },
+ {
+  "id": "1f6e1",
+  "name": "Shield",
+  "category": "Objects",
+  "file": "1f6e1.png"
+ },
+ {
+  "id": "1f30d",
+  "name": "Globe",
+  "category": "Objects",
+  "file": "1f30d.png"
+ },
+ {
+  "id": "1f5fa",
+  "name": "Map",
+  "category": "Objects",
+  "file": "1f5fa.png"
+ },
+ {
+  "id": "23f3",
+  "name": "Hourglass",
+  "category": "Objects",
+  "file": "23f3.png"
+ },
+ {
+  "id": "1f4b0",
+  "name": "Money bag",
+  "category": "Objects",
+  "file": "1f4b0.png"
+ },
+ {
+  "id": "1f4b8",
+  "name": "Money",
+  "category": "Objects",
+  "file": "1f4b8.png"
+ },
+ {
+  "id": "1f4c8",
+  "name": "Chart up",
+  "category": "Objects",
+  "file": "1f4c8.png"
+ },
+ {
+  "id": "1f4c9",
+  "name": "Chart down",
+  "category": "Objects",
+  "file": "1f4c9.png"
+ },
+ {
+  "id": "1f9e0",
+  "name": "Brain",
+  "category": "Objects",
+  "file": "1f9e0.png"
+ },
+ {
+  "id": "1f50d",
+  "name": "Search",
+  "category": "Objects",
+  "file": "1f50d.png"
+ },
+ {
+  "id": "1f4f8",
+  "name": "Camera",
+  "category": "Objects",
+  "file": "1f4f8.png"
+ },
+ {
+  "id": "1f3ac",
+  "name": "Clapper",
+  "category": "Objects",
+  "file": "1f3ac.png"
+ },
+ {
+  "id": "1f3b5",
+  "name": "Music",
+  "category": "Objects",
+  "file": "1f3b5.png"
+ },
+ {
+  "id": "1f4e2",
+  "name": "Announce",
+  "category": "Objects",
+  "file": "1f4e2.png"
+ },
+ {
+  "id": "1f680",
+  "name": "Rocket",
+  "category": "Objects",
+  "file": "1f680.png"
+ },
+ {
+  "id": "1f400",
+  "name": "Rat",
+  "category": "Nature",
+  "file": "1f400.png"
+ },
+ {
+  "id": "1f42d",
+  "name": "Mouse",
+  "category": "Nature",
+  "file": "1f42d.png"
+ },
+ {
+  "id": "1f36f",
+  "name": "Honey",
+  "category": "Nature",
+  "file": "1f36f.png"
+ },
+ {
+  "id": "1f356",
+  "name": "Meat",
+  "category": "Nature",
+  "file": "1f356.png"
+ },
+ {
+  "id": "1f377",
+  "name": "Wine",
+  "category": "Nature",
+  "file": "1f377.png"
+ },
+ {
+  "id": "1f30b",
+  "name": "Volcano",
+  "category": "Nature",
+  "file": "1f30b.png"
+ },
+ {
+  "id": "1f30a",
+  "name": "Wave",
+  "category": "Nature",
+  "file": "1f30a.png"
+ },
+ {
+  "id": "26c8",
+  "name": "Storm",
+  "category": "Nature",
+  "file": "26c8.png"
+ },
+ {
+  "id": "2600",
+  "name": "Sun",
+  "category": "Nature",
+  "file": "2600.png"
+ },
+ {
+  "id": "1f319",
+  "name": "Moon",
+  "category": "Nature",
+  "file": "1f319.png"
+ }
+]
