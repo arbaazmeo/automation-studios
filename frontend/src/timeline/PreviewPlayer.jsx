@@ -7,6 +7,7 @@ import { setVolume } from "./audioGraph.js";
 import ChromaCanvas from "./ChromaCanvas.jsx";
 import { clipLength, flattenWords, sceneSpans } from "./model.js";
 import PlatformOverlay from "./PlatformOverlay.jsx";
+import { effectiveLook } from "../components/CaptionLookEditor.jsx";
 import { DEFAULT_VISUAL, OVERLAY_VISUAL, cssBlend, cssFilter, naturalSizes, resolveFit, tintStyle, vignetteStyle, withDefaults } from "./visual.js";
 
 const AUTO = ["zoom-in", "pan-right", "zoom-out", "pan-left", "ken-burns", "diagonal-down"]; // as studio/effects.py
@@ -123,12 +124,14 @@ export function MediaLayer({ slug, media, visual, overlay = false, local = 0, pl
 
 // ------------------------------------------------------------------ captions
 
-function groups(words, maxWords) {
+// Same grouping as group_words() in studio/captions.py
+function groups(words, maxWords, maxChars) {
   const out = [];
   let cur = [];
   for (const w of words) {
     const last = cur[cur.length - 1];
-    if (cur.length && (cur.length >= maxWords || w.start - last.end > 0.6 || /[.!?…।۔]$/.test(last.text))) {
+    const length = cur.reduce((n, x) => n + x.text.length + 1, 0) + w.text.length;
+    if (cur.length && (cur.length >= maxWords || (maxChars && length > maxChars) || w.start - last.end > 0.6 || /[.!?…।۔]$/.test(last.text))) {
       out.push(cur);
       cur = [];
     }
@@ -144,55 +147,132 @@ function hexToCss(hex) {
   return `${hex.slice(0, 7)}${Math.round(alpha * 255).toString(16).padStart(2, "0")}`;
 }
 
-function CaptionOverlay({ words, style, settings, aspect, time, height, width }) {
-  const maxWords = settings.max_words || style.max_words || { "16:9": 6, "9:16": 3, "1:1": 4 }[aspect];
-  const all = useMemo(() => groups(words, maxWords), [words, maxWords]);
-  const index = all.findIndex((g, i) => time >= g[0].start && time < Math.min(g[g.length - 1].end + 0.25, all[i + 1]?.[0].start ?? Infinity));
+// How far into an animation we are (0 → 1) after `seconds` of a `length`-second move
+const ease = (seconds, length) => Math.max(0, Math.min(1, seconds / length));
+
+// In / out / loop animations as a CSS transform and opacity (like build_ass)
+function motion(g, sinceStart, untilEnd, rise) {
+  let scale = 1;
+  let y = 0;
+  let rotate = 0;
+  let opacity = 1;
+  const k = ease(sinceStart, 0.22);
+  if (g.anim_in === "fade") opacity *= k;
+  if (g.anim_in === "pop") scale *= sinceStart < 0.12 ? 0.6 + 0.48 * (sinceStart / 0.12) : 1.08 - 0.08 * ease(sinceStart - 0.12, 0.08);
+  if (g.anim_in === "zoom") [scale, opacity] = [scale * (1.4 - 0.4 * k), opacity * k];
+  if (g.anim_in === "slide-up") [y, opacity] = [y + rise * (1 - k), opacity * Math.min(1, k * 1.4)];
+  const o = ease(0.22 - untilEnd, 0.22);
+  if (g.anim_out === "fade") opacity *= 1 - o;
+  if (g.anim_out === "pop") scale *= 1 - ease(0.15 - untilEnd, 0.15);
+  if (g.anim_out === "zoom") [scale, opacity] = [scale * (1 + 0.4 * o), opacity * (1 - o)];
+  if (g.anim_out === "slide-down") y += rise * o;
+  if (g.anim_loop === "pulse") scale *= 1 + 0.03 * (1 - Math.cos((sinceStart / 0.6) * 2 * Math.PI));
+  if (g.anim_loop === "wobble") rotate += 3 * Math.sin((sinceStart / 0.4) * 2 * Math.PI);
+  if (g.animation === "fade") opacity *= Math.min(ease(sinceStart, 0.15), ease(untilEnd, 0.1));
+  if (g.animation === "slide") [y, opacity] = [y + rise * (1 - k), opacity * ease(sinceStart, 0.16)];
+  return { transform: `translateY(${y}px) rotate(${rotate}deg) scale(${scale})`, opacity };
+}
+
+function CaptionOverlay({ words, style, captions, aspect, time, height, width, onDrag, selectedWords }) {
+  const maxWords = captions.max_words || style.max_words || { "16:9": 6, "9:16": 3, "1:1": 4 }[aspect];
+  const maxChars = maxWords === 1 ? null : style.max_chars || { "16:9": 36, "9:16": 20, "1:1": 26 }[aspect];
+  const all = useMemo(() => groups(words, maxWords, maxChars), [words, maxWords, maxChars]);
+  const drag = useRef(null);
+  const index = all.findIndex((g, i) => time >= g[0].start && time < Math.min(g[g.length - 1].end + 0.4, all[i + 1]?.[0].start ?? Infinity));
   if (index < 0) return null;
   const group = all[index];
+  const end = Math.min(group[group.length - 1].end + 0.4, all[index + 1]?.[0].start ?? Infinity);
+  const g = effectiveLook(style, captions.custom, group[0].look, captions);
   const scale = (Math.min(width, height) / 1080) * { "16:9": 1.2, "9:16": 1.35, "1:1": 1.2 }[aspect];
-  const position = settings.position || style.position;
-  const upper = settings.uppercase ?? style.uppercase;
-  const anim = style.animation;
+  const anim = g.animation;
   const spoken = group.findIndex((w) => time >= w.start && time < w.end + 0.05);
-  const outline = Math.max(0.5, style.outline * scale);
-  const place =
-    position === "top" ? { top: "8%" } : position === "middle" ? { top: "50%", transform: "translateY(-50%)" } : { bottom: aspect === "9:16" ? "22%" : "8%" };
+  const outline = Math.max(0.5, g.outline * scale);
+  const free = g.pos_x !== null && g.pos_x !== undefined;
+  const place = free
+    ? { left: g.pos_x * width, top: g.pos_y * height, transform: "translate(-50%, -50%)", width: width * 0.88 }
+    : g.position === "top"
+      ? { top: "8%", left: "6%", right: "6%" }
+      : g.position === "middle"
+        ? { top: "50%", left: "6%", right: "6%", transform: "translateY(-50%)" }
+        : { bottom: aspect === "9:16" ? "22%" : "8%", left: "6%", right: "6%" };
+  const editing = selectedWords && group.some((w) => selectedWords.has(w));
 
   let shown = group;
   if (anim === "typewriter") shown = group.filter((w) => w.start <= time);
-  if (maxWords === 1 && spoken >= 0) shown = [group[spoken]];
+  if ((anim === "word" || maxWords === 1) && spoken >= 0) shown = [group[spoken]];
+
+  // drag the caption to put it anywhere on the video
+  const dragProps = onDrag
+    ? {
+        onPointerDown: (e) => {
+          e.stopPropagation();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = { rect: e.currentTarget.closest("[data-frame]").getBoundingClientRect(), moved: false };
+        },
+        onPointerMove: (e) => {
+          const d = drag.current;
+          if (!d) return;
+          d.moved = true;
+          const pos = {
+            pos_x: Math.round(Math.max(0, Math.min(1, (e.clientX - d.rect.left) / d.rect.width)) * 1000) / 1000,
+            pos_y: Math.round(Math.max(0, Math.min(1, (e.clientY - d.rect.top) / d.rect.height)) * 1000) / 1000,
+          };
+          d.pos = pos;
+          onDrag(pos, true, group[0]);
+        },
+        onPointerUp: () => {
+          const d = drag.current;
+          drag.current = null;
+          if (d?.moved && d.pos) onDrag(d.pos, false, group[0]);
+          else onDrag(null, false, group[0]); // a click selects the caption
+        },
+      }
+    : {};
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 flex justify-center px-[6%] text-center" style={place}>
+    <div className="pointer-events-none absolute z-10 flex justify-center text-center" style={place}>
       <span
+        {...dragProps}
+        title={onDrag ? "Drag to move the caption · click to select it" : undefined}
+        className={onDrag ? `pointer-events-auto cursor-move rounded outline-dashed outline-1 outline-offset-4 ${editing ? "outline-sky-400" : "outline-transparent hover:outline-white/60"}` : ""}
         style={{
-          fontFamily: `"${style.font}", sans-serif`,
-          fontSize: style.size * scale,
-          fontStyle: style.italic ? "italic" : "normal",
-          letterSpacing: style.spacing ? style.spacing * scale : undefined,
+          fontFamily: `"${g.font}", sans-serif`,
+          fontSize: g.size * scale,
+          fontWeight: g.bold ? 800 : undefined,
+          fontStyle: g.italic ? "italic" : "normal",
+          letterSpacing: g.spacing ? g.spacing * scale : undefined,
           lineHeight: 1.15,
-          color: style.color,
-          textTransform: upper ? "uppercase" : "none",
-          background: style.box ? hexToCss(style.box_color) : "transparent",
-          padding: style.box ? `${4 * scale}px ${12 * scale}px` : 0,
+          color: g.color,
+          textTransform: g.uppercase ? "uppercase" : "none",
+          background: g.box ? hexToCss(g.box_color) : "transparent",
+          padding: g.box ? `${4 * scale}px ${12 * scale}px` : 0,
           borderRadius: 6 * scale,
-          WebkitTextStroke: style.box ? undefined : `${outline}px ${style.outline_color}`,
+          WebkitTextStroke: g.box ? undefined : `${outline}px ${g.outline_color}`,
           paintOrder: "stroke fill",
-          textShadow: style.glow ? `0 0 ${10 * scale}px ${style.highlight}, 0 0 ${20 * scale}px ${style.highlight}` : style.shadow ? `0 ${style.shadow * scale}px ${style.shadow * 2 * scale}px #000a` : "none",
-          opacity: anim === "fade" ? Math.min(1, (time - group[0].start) / 0.3) : 1,
+          textShadow: g.glow ? `0 0 ${10 * scale}px ${g.highlight}, 0 0 ${20 * scale}px ${g.highlight}` : g.shadow ? `0 ${g.shadow * scale}px ${g.shadow * 2 * scale}px #000a` : "none",
+          display: "inline-block",
+          ...motion(g, time - group[0].start, end - time, height * 0.035),
         }}
       >
         {shown.map((w) => {
           const i = group.indexOf(w);
           const now = i === spoken;
           let look = {};
-          if (style.word_box && now) {
-            look = { background: style.word_box_color, color: style.word_box_text, WebkitTextStroke: "0", textShadow: "none", borderRadius: 10 * scale, padding: `0 ${8 * scale}px` };
-          } else if (anim === "karaoke" ? time >= w.start : now && !["static", "fade", "slide", "typewriter"].includes(anim)) {
-            look = { color: style.glow ? "#ffffff" : style.highlight };
-          } else if (style.accent && /\d/.test(w.text)) {
-            look = { color: style.accent };
+          if (g.word_box && now && !["karaoke", "static", "fade", "slide", "typewriter"].includes(anim)) {
+            look = { background: g.word_box_color, color: g.word_box_text, WebkitTextStroke: "0", textShadow: "none", borderRadius: 10 * scale, padding: `0 ${8 * scale}px` };
+          } else if (anim === "karaoke" ? time >= w.start : now && !["static", "fade", "slide", "typewriter", "word"].includes(anim)) {
+            look = { color: g.glow ? "#ffffff" : g.highlight };
+          } else if (g.accent && /\d/.test(w.text)) {
+            look = { color: g.accent };
+          }
+          const wl = w.word_look;
+          if (wl) {
+            const factor = Math.max(wl.size ?? 1, wl.emphasis ? 1.25 : 1);
+            if (wl.color || wl.emphasis) look.color = now && !wl.color ? look.color : wl.color ?? g.accent ?? g.highlight;
+            if (factor !== 1) look.fontSize = g.size * scale * factor;
+            if (wl.bold || wl.emphasis) look.fontWeight = 900;
+            if (wl.italic) look.fontStyle = "italic";
+            if (wl.font) look.fontFamily = `"${wl.font}"`;
           }
           if (now && ["pop", "bounce", "wobble"].includes(anim)) {
             const k = Math.min(1, (time - w.start) / 0.15);
@@ -240,7 +320,7 @@ function ClipAudio({ slug, clip, time, playing, total, fileDuration, words, mixe
   return <audio ref={ref} src={`/api/projects/${slug}/files/${clip.path}`} preload="auto" crossOrigin="anonymous" />;
 }
 
-export default function PreviewPlayer({ project, doc, time, playing, aspect, styles, durations, platform, mixer }) {
+export default function PreviewPlayer({ project, doc, time, playing, aspect, styles, durations, platform, mixer, onCaptionDrag, selectedLine }) {
   const box = useRef(null);
   const [space, setSpace] = useState({ width: 640, height: 360 });
   const total = project.audio_duration ?? 0;
@@ -274,11 +354,13 @@ export default function PreviewPlayer({ project, doc, time, playing, aspect, sty
   const overlays = (doc.overlays ?? [])
     .filter((o) => time >= o.start && time < o.start + o.duration)
     .sort((a, b) => a.layer - b.layer || a.start - b.start);
-  const style = styles.find((s) => s.name === project.captions.style) ?? styles[0];
+  const captions = doc.captions ?? project.captions;
+  const style = styles.find((s) => s.name === captions.style) ?? styles[0];
+  const selectedWords = useMemo(() => new Set(doc.lines.find((l) => l.id === selectedLine)?.words ?? []), [doc.lines, selectedLine]);
 
   return (
     <div ref={box} className="relative flex h-full w-full items-center justify-center">
-      <div className="relative overflow-hidden bg-black shadow-2xl ring-1 ring-white/10" style={{ width: frame.width, height: frame.height, isolation: "isolate" }}>
+      <div data-frame className="relative select-none overflow-hidden bg-black shadow-2xl ring-1 ring-white/10" style={{ width: frame.width, height: frame.height, isolation: "isolate" }}>
         {layers.map((l) => {
           const scene = doc.scenes[l.index];
           return (
@@ -299,8 +381,8 @@ export default function PreviewPlayer({ project, doc, time, playing, aspect, sty
         {overlays.map((o) => (
           <MediaLayer key={o.id} slug={project.slug} media={o.media} visual={o.visual} overlay local={o.offset + (time - o.start)} playing={playing} frame={frame} />
         ))}
-        {project.captions.enabled && style && words.length > 0 && (
-          <CaptionOverlay words={words} style={style} settings={project.captions} aspect={aspect} time={time} width={frame.width} height={frame.height} />
+        {captions.enabled && style && words.length > 0 && (
+          <CaptionOverlay words={words} style={style} captions={captions} aspect={aspect} time={time} width={frame.width} height={frame.height} onDrag={onCaptionDrag} selectedWords={selectedWords} />
         )}
         <PlatformOverlay platform={platform} width={frame.width} height={frame.height} />
       </div>

@@ -19,10 +19,11 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field, ValidationError
 
+from studio.caption_styles import STYLES_BY_NAME
 from studio.captions import load_words, save_words
 from studio.effects import MOTIONS, TRANSITIONS
 from studio.media import MediaError, probe_duration
-from studio.models import AudioClip, Overlay, Project, Scene
+from studio.models import AudioClip, CaptionSettings, Overlay, Project, Scene
 from studio.projects import ProjectStore
 from studio.voice import Word
 
@@ -40,6 +41,7 @@ class TimelineEdit(BaseModel):
     overlays: list[Overlay] | None = Field(None, description="None = leave overlays alone")
     words: list[Word] | None = Field(None, description="None = leave the captions alone")
     voice_volume: float | None = Field(None, ge=0, le=2)
+    captions: CaptionSettings | None = Field(None, description="None = leave them alone")
 
 
 def _inside(folder: Path, relative: str) -> bool:
@@ -79,6 +81,9 @@ def apply_edit(store: ProjectStore, slug: str, edit: TimelineEdit) -> Project:
         if not _inside(folder, clip.path):
             raise TimelineError(f"The sound '{clip.name or clip.path}' isn't in this project")
 
+    if edit.captions and edit.captions.style not in STYLES_BY_NAME:
+        raise TimelineError(f"Unknown caption style '{edit.captions.style}'")
+
     try:
         updated = Project.model_validate(
             {
@@ -86,6 +91,7 @@ def apply_edit(store: ProjectStore, slug: str, edit: TimelineEdit) -> Project:
                 "scenes": [s.model_dump() for s in scenes],
                 "audio_clips": [c.model_dump() for c in edit.audio_clips],
                 "overlays": [o.model_dump() for o in overlays],
+                "captions": (edit.captions or project.captions).model_dump(),
                 "voice_volume": edit.voice_volume
                 if edit.voice_volume is not None
                 else project.voice_volume,
@@ -105,7 +111,8 @@ def apply_edit(store: ProjectStore, slug: str, edit: TimelineEdit) -> Project:
             end = max(start, word.end)
             if total:
                 start, end = min(start, total), min(end, total)
-            words.append(Word(text=text, start=round(start, 3), end=round(end, 3)))
+            timing = {"text": text, "start": round(start, 3), "end": round(end, 3)}
+            words.append(word.model_copy(update=timing))  # keeps the word's look
 
     store.save(updated)
     if words is not None:

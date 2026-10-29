@@ -10,7 +10,7 @@ import Inspector from "./Inspector.jsx";
 import LevelMeter from "./LevelMeter.jsx";
 import MediaBin from "./MediaBin.jsx";
 import {
-  addOverlay, completeOrder, deleteClip, deleteLine, deleteOverlay, deleteScene, freeLayer, fromProject,
+  addOverlay, completeOrder, resetCaptionLook, sceneSpans, setCaptionLook, setWordLook, deleteClip, deleteLine, deleteOverlay, deleteScene, freeLayer, fromProject,
   moveTrack, setLineText, splitClip, splitLine, splitOverlay, splitScene, toPayload, updateClip, updateOverlay, updateScene,
 } from "./model.js";
 import { PLATFORMS } from "./PlatformOverlay.jsx";
@@ -53,6 +53,8 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
   const [waves, setWaves] = useState({});
   const [options, setOptions] = useState({ transitions: [], motions: [] });
   const [styles, setStyles] = useState([]);
+  const [fonts, setFonts] = useState([]);
+  const [captionScope, setCaptionScope] = useState("all");
   const [selection, setSelection] = useState(null);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -90,6 +92,7 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
       .catch((err) => setError(err.message));
     api("/render-options").then(setOptions).catch(() => {});
     api("/caption-styles").then(setStyles).catch(() => {});
+    api("/caption-fonts").then(setFonts).catch(() => {});
     return () => mixer.current?.close();
   }, [slug]);
 
@@ -253,7 +256,72 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
     setSelection({ type: "scene", index });
   };
 
+  // where a caption is: its line in the editor (lines are found by their first word)
+  const lineOf = (word) => doc.lines.find((l) => l.words.some((w) => w.start === word.start && w.text === word.text));
+
+  // The style fields a template brings to one caption (the box can only change for all)
+  const TEMPLATE_KEYS = ["font", "size", "bold", "italic", "uppercase", "spacing", "color", "highlight", "accent", "outline_color", "outline", "shadow", "glow", "word_box", "word_box_color", "word_box_text", "animation"];
+
+  const captionActions = {
+    captionLook: (changes, live, lineId, mode) => {
+      let next;
+      if (mode === "reset") next = { ...doc, captions: { ...doc.captions, custom: {} } };
+      else next = setCaptionLook(doc, changes, captionScope, lineId);
+      if (!next) return;
+      if (live) setDraft(next);
+      else commit(next);
+    },
+    captionTemplate: (name, lineId) => {
+      const template = styles.find((s) => s.name === name);
+      if (!template) return;
+      if (captionScope === "all") {
+        // a new template replaces the look, but the caption stays where you put it
+        const { pos_x, pos_y } = doc.captions.custom ?? {};
+        const custom = pos_x != null ? { pos_x, pos_y } : {};
+        commit({ ...doc, captions: { ...doc.captions, style: name, custom } });
+      } else {
+        const look = Object.fromEntries(TEMPLATE_KEYS.map((k) => [k, template[k]]));
+        commit(setCaptionLook(doc, look, "this", lineId));
+      }
+    },
+    resetCaption: (lineId) => commit(resetCaptionLook(doc, lineId)),
+    wordLook: (lineId, index, changes) => commit(setWordLook(doc, lineId, index, changes)),
+  };
+
+  const dragCaption = (pos, live, firstWord) => {
+    const line = lineOf(firstWord);
+    if (!pos) {
+      if (line) setSelection({ type: "line", id: line.id });
+      return;
+    }
+    const thisOne = captionScope === "this" && line && selection?.type === "line" && selection.id === line.id;
+    const next = setCaptionLook(doc, pos, thisOne ? "this" : "all", line?.id);
+    if (!next) return;
+    if (live) setDraft(next);
+    else {
+      commit(next);
+      if (line) setSelection({ type: "line", id: line.id });
+    }
+  };
+
+  // every place where something starts or ends: the playhead stops there
+  const cuts = () => {
+    const points = new Set([0, total]);
+    for (const s of sceneSpans(doc.scenes, total)) points.add(Math.round(s.start * 1000) / 1000);
+    for (const o of doc.overlays) {
+      points.add(o.start);
+      points.add(Math.min(total, o.start + o.duration));
+    }
+    return [...points].sort((a, b) => a - b);
+  };
+  const jumpCut = (direction) => {
+    const list = cuts();
+    const next = direction > 0 ? list.find((p) => p > time + 0.01) : [...list].reverse().find((p) => p < time - 0.01);
+    if (next !== undefined) seek(next);
+  };
+
   const actions = {
+    ...captionActions,
     split,
     remove,
     visual: changeVisual,
@@ -329,6 +397,9 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
         e.preventDefault();
         const by = e.shiftKey ? 1 : 1 / FPS;
         seek(time + (e.key === "ArrowLeft" ? -by : by));
+      } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        e.preventDefault();
+        jumpCut(e.key === "ArrowDown" ? 1 : -1); // like CapCut: ↑ previous cut, ↓ next cut
       } else if (e.key === "Escape") setSelection(null);
       else if (e.key === "+" || e.key === "=") setZoom((z) => Math.min(400, z * 1.25));
       else if (e.key === "-") setZoom((z) => Math.max(4, z / 1.25));
@@ -429,7 +500,19 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
             </label>
           </div>
           <div className="min-h-0 flex-1 p-3">
-            <PreviewPlayer project={project} doc={doc} time={time} playing={playing} aspect={aspect} styles={styles} durations={durations} platform={platform} mixer={mixer.current} />
+            <PreviewPlayer
+              project={project}
+              doc={doc}
+              time={time}
+              playing={playing}
+              aspect={aspect}
+              styles={styles}
+              durations={durations}
+              platform={platform}
+              mixer={mixer.current}
+              onCaptionDrag={playing ? null : dragCaption}
+              selectedLine={selection?.type === "line" ? selection.id : null}
+            />
           </div>
           <div className="flex h-11 shrink-0 items-center gap-3 border-t border-slate-800 px-3">
             <span className="w-[13.5rem] font-mono text-sm tabular-nums">
@@ -464,7 +547,17 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
           <audio ref={voice} src={`/api/projects/${slug}/files/${project.audio}`} preload="auto" crossOrigin="anonymous" onLoadedMetadata={(e) => (e.currentTarget.currentTime = time)} />
         </section>
         <aside className="editor-scroll w-[340px] shrink-0 overflow-y-auto border-l border-slate-800 bg-slate-900/60 p-4">
-          <Inspector selection={selection} doc={doc} total={total} options={options} slug={slug} durations={durations} time={time} actions={actions} />
+          <Inspector
+            selection={selection}
+            doc={doc}
+            total={total}
+            options={options}
+            slug={slug}
+            durations={durations}
+            time={time}
+            actions={actions}
+            captionKit={{ styles, fonts, scope: captionScope, setScope: setCaptionScope }}
+          />
         </aside>
       </div>
 
@@ -527,7 +620,8 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
                 onCommit={commit}
                 snapping={snapping}
                 slug={slug}
-                captionsOn={project.captions.enabled}
+                captionsOn={doc.captions?.enabled ?? project.captions.enabled}
+                cuts={cuts()}
                 voiceVolume={doc.voiceVolume}
                 order={order}
                 onReorder={(track, to) => setOrder((o) => moveTrack(o, track, to))}

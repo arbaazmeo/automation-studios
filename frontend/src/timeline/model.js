@@ -253,6 +253,7 @@ export function fromProject(project, words) {
     overlays: (project.overlays ?? []).map((o) => structuredClone(o)),
     lines: groupWords(words),
     voiceVolume: project.voice_volume,
+    captions: structuredClone(project.captions),
   };
 }
 
@@ -263,6 +264,7 @@ export function toPayload(doc, includeWords) {
     overlays: doc.overlays,
     words: includeWords ? flattenWords(doc.lines) : null,
     voice_volume: doc.voiceVolume,
+    captions: doc.captions ?? null,
   };
 }
 
@@ -368,4 +370,42 @@ export function moveTrack(order, track, to) {
   const next = order.filter((t) => t !== track);
   next.splice(to, 0, track);
   return next;
+}
+
+// ------------------------------------------------------------------ caption looks
+
+// Drop "use the style's choice" values (null / undefined) from a set of changes
+export function cleanLook(look) {
+  const out = {};
+  for (const [k, v] of Object.entries(look ?? {})) if (v !== null && v !== undefined) out[k] = v;
+  return Object.keys(out).length ? out : null;
+}
+
+// Change the look of all captions (scope "all") or of one caption (scope "this")
+export function setCaptionLook(doc, changes, scope, lineId) {
+  if (scope === "all") {
+    const custom = cleanLook({ ...doc.captions.custom, ...changes }) ?? {};
+    return { ...doc, captions: { ...doc.captions, custom } };
+  }
+  const i = findLine(doc, lineId);
+  if (i < 0) return null;
+  const line = doc.lines[i];
+  const words = line.words.map((w) => ({ ...w, look: cleanLook({ ...w.look, ...changes }) }));
+  return replaceLine(doc, i, { ...line, words });
+}
+
+// Forget a caption's own look (it goes back to looking like the others)
+export function resetCaptionLook(doc, lineId) {
+  const i = findLine(doc, lineId);
+  if (i < 0) return null;
+  const line = doc.lines[i];
+  return replaceLine(doc, i, { ...line, words: line.words.map((w) => ({ ...w, look: null })) });
+}
+
+export function setWordLook(doc, lineId, index, changes) {
+  const i = findLine(doc, lineId);
+  if (i < 0 || !doc.lines[i].words[index]) return null;
+  const line = doc.lines[i];
+  const words = line.words.map((w, j) => (j === index ? { ...w, word_look: changes === null ? null : cleanLook({ ...w.word_look, ...changes }) } : w));
+  return replaceLine(doc, i, { ...line, words });
 }

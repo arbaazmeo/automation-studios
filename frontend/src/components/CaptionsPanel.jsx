@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { usePreferredAspect } from "../aspect.js";
+import CaptionLookEditor, { effectiveLook } from "./CaptionLookEditor.jsx";
 import { api, formatTime } from "../api.js";
 
 const SOURCES = {
@@ -88,7 +89,7 @@ function StyleGallery({ project, styles, settings, onPick }) {
       setPreviews((all) => ({ ...all, [key]: "loading" }));
       api(`/projects/${project.slug}/captions/preview`, {
         method: "POST",
-        body: { ...settings, style: showing, aspect },
+        body: { ...settings, style: showing, aspect, custom: showing === settings.style ? settings.custom : {} },
       })
         .then((res) => setPreviews((all) => ({ ...all, [key]: res.url })))
         .catch((err) => {
@@ -177,6 +178,7 @@ function StyleGallery({ project, styles, settings, onPick }) {
 
 export default function CaptionsPanel({ project, onChange }) {
   const [styles, setStyles] = useState([]);
+  const [fonts, setFonts] = useState([]);
   const [info, setInfo] = useState(null);
   const [lines, setLines] = useState([]);
   const [source, setSource] = useState("auto");
@@ -189,6 +191,7 @@ export default function CaptionsPanel({ project, onChange }) {
 
   useEffect(() => {
     api("/caption-styles").then(setStyles).catch(() => {});
+    api("/caption-fonts").then(setFonts).catch(() => {});
     api("/health").then((h) => setHasGroq(h.keys.groq)).catch(() => {});
   }, []);
 
@@ -290,7 +293,10 @@ export default function CaptionsPanel({ project, onChange }) {
             project={project}
             styles={styles}
             settings={settings}
-            onPick={(style) => saveSettings({ style, enabled: info.words > 0 ? true : settings.enabled })}
+            onPick={(style) => {
+              const { pos_x, pos_y } = settings.custom ?? {};
+              saveSettings({ style, custom: pos_x != null ? { pos_x, pos_y } : {}, enabled: info.words > 0 ? true : settings.enabled });
+            }}
           />
           <div className="mt-4 flex flex-wrap gap-3 text-sm text-slate-400">
             <label className="flex items-center gap-2">
@@ -335,6 +341,30 @@ export default function CaptionsPanel({ project, onChange }) {
             </label>
           </div>
 
+          {styles.length > 0 && (
+            <details className="mt-6 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
+              <summary className="cursor-pointer text-sm font-semibold text-slate-200">
+                🎨 Customize all captions <span className="font-normal text-slate-500">(font, colours, outline, animations, position)</span>
+              </summary>
+              <div className="mt-3 max-w-md">
+                <CaptionLookEditor
+                  value={effectiveLook(styles.find((x) => x.name === settings.style) ?? styles[0], settings.custom, null, settings)}
+                  fonts={fonts}
+                  onChange={(changes, live) => {
+                    if (live) return; // saved when you let go of a slider
+                    const custom = Object.fromEntries(Object.entries({ ...settings.custom, ...changes }).filter(([, v]) => v !== null && v !== undefined));
+                    saveSettings({ custom });
+                  }}
+                />
+                <button type="button" onClick={() => saveSettings({ custom: {} })} className="mt-2 text-xs text-sky-400 hover:underline">
+                  ↺ Back to the template's look
+                </button>
+                <p className="mt-2 text-xs text-slate-500">
+                  To restyle a single caption or a single word, or drag captions on the video, open the <b>Timeline</b> step and click a caption.
+                </p>
+              </div>
+            </details>
+          )}
         </>
       )}
 

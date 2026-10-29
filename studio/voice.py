@@ -16,6 +16,8 @@ from typing import Literal
 import edge_tts
 from pydantic import BaseModel
 
+from studio.models import CaptionLook, WordLook
+
 # edge-tts measures time in "ticks" of 100 nanoseconds
 TICKS_PER_SECOND = 10_000_000
 
@@ -36,6 +38,8 @@ class Word(BaseModel):
     text: str
     start: float  # seconds
     end: float
+    look: CaptionLook | None = None  # this word's caption looks different (caption editor)
+    word_look: WordLook | None = None  # just this word looks different
 
 
 # A hand-picked list. Any other edge-tts voice id also works.

@@ -238,12 +238,23 @@ templates, names or artwork.
   picking a new ratio in the editor adds it to the project
 - ✅ Fixed-width timecode (00:00:00:00), hand cursor on everything clickable, resize cursors
 
-### Phase 8 — Caption editor
-- Click a caption to edit text and timing; per-caption overrides of the style
-- Full style controls: font, size, colours, outline, shadow, box, spacing, position (drag on
-  the video), in / out / loop animations, emphasis on single words
-- ✅ Hover a caption template to see it play on your own video (done early, in Phase 5)
-- **Done when:** you can restyle one caption without touching the others
+### Phase 8 — Caption editor ✅
+- ✅ Click a caption on the timeline: tabs **Text · Style · Animation · Position**, with a
+  switch between **All captions** and **This caption only**
+- ✅ Style: template, font (all bundled fonts), size, bold / italic / CAPITALS, letter spacing,
+  text / spoken-word / key-word colours, outline colour and width, shadow, glow, background
+  box (all captions), word pill and its colours
+- ✅ Animation: word animation, plus **in** (fade, pop, slide up, zoom), **out** (fade, pop,
+  slide down, zoom) and **loop** (pulse, wobble) animations
+- ✅ Position: top / middle / bottom, or **drag the caption on the video** to put it anywhere
+- ✅ **Single words**: emphasize (key colour, bigger, bold), colour, size, bold, italic
+- ✅ Everything is in the render (layered: template → all captions → one caption → one word),
+  live in the preview, and undoable; editing a caption's text keeps its look
+- ✅ The Captions step has the same controls for all captions; picking a template resets the
+  look (keeping where you dragged the captions)
+- ✅ Hover a caption template to see it play on your own video (from Phase 5)
+- ✅ Timeline extra: the playhead **stops at every cut** while you drag it (like CapCut),
+  cut markers on the ruler, ↑ / ↓ jump to the previous / next cut
 
 ### Phase 9 — Effects & transitions pack
 - Effects on any clip or time range: black noise/static, fade in/out (black/white), glitch,

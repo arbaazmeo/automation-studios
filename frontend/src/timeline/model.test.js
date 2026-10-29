@@ -5,7 +5,7 @@ import {
   moveCut, moveLine, sceneAt, setLineText, snap, splitClip, splitLine, splitScene, swapScenes,
   toPayload, trimClipEnd, trimClipStart, trimLine,
   addOverlay, completeOrder, deleteOverlay, freeLayer, moveOverlay, moveTrack, splitOverlay,
-  trimOverlayEnd, trimOverlayStart,
+  trimOverlayEnd, trimOverlayStart, cleanLook, resetCaptionLook, setCaptionLook, setWordLook,
 } from "./model.js";
 
 const TOTAL = 10;
@@ -142,7 +142,7 @@ describe("snapping and saving", () => {
   it("round-trips a project", () => {
     const project = { scenes: [scene(0, "a")], audio_clips: [clip()], voice_volume: 0.9 };
     const d = fromProject(project, [word("Hi", 0, 0.5)]);
-    expect(toPayload(d, true)).toEqual({ scenes: project.scenes, audio_clips: project.audio_clips, overlays: [], words: [word("Hi", 0, 0.5)], voice_volume: 0.9 });
+    expect(toPayload(d, true)).toEqual({ scenes: project.scenes, audio_clips: project.audio_clips, overlays: [], words: [word("Hi", 0, 0.5)], voice_volume: 0.9, captions: null });
     expect(toPayload(d, false).words).toBeNull();
   });
 });
@@ -204,5 +204,30 @@ describe("track order", () => {
     const order = completeOrder(null);
     expect(moveTrack(order, "captions", 2)).toEqual(["overlays", "picture", "captions", "voice", "music", "sfx"]);
     expect(moveTrack(order, "captions", 99)).toBe(order);
+  });
+});
+
+describe("caption looks", () => {
+  const lineDoc = () => ({ ...doc(), captions: { style: "classic", custom: { color: "#FFFFFF" } }, lines: groupWords([word("One", 0, 0.4), word("two.", 0.4, 0.8), word("Three", 1.5, 2)]) });
+
+  it("changes all captions, and null goes back to the style", () => {
+    const d = setCaptionLook(lineDoc(), { size: 90, color: null }, "all");
+    expect(d.captions.custom).toEqual({ size: 90 });
+  });
+
+  it("changes one caption only", () => {
+    const d0 = lineDoc();
+    const d = setCaptionLook(d0, { color: "#FF0000" }, "this", d0.lines[0].id);
+    expect(d.lines[0].words.map((w) => w.look)).toEqual([{ color: "#FF0000" }, { color: "#FF0000" }]);
+    expect(d.lines[1].words[0].look).toBeUndefined();
+    expect(resetCaptionLook(d, d0.lines[0].id).lines[0].words[0].look).toBeNull();
+  });
+
+  it("styles a single word", () => {
+    const d0 = lineDoc();
+    const d = setWordLook(d0, d0.lines[0].id, 1, { emphasis: true });
+    expect(d.lines[0].words[1].word_look).toEqual({ emphasis: true });
+    expect(setWordLook(d, d0.lines[0].id, 1, null).lines[0].words[1].word_look).toBeNull();
+    expect(cleanLook({ a: null })).toBeNull();
   });
 });

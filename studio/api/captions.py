@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from studio.api.projects import Store, _load
 from studio.caption_preview import make_preview
+from studio.caption_styles import BUNDLED_FONTS
 from studio.captions import (
     CAPTION_STYLES,
     STYLES_BY_NAME,
@@ -53,6 +54,12 @@ def _info(store, project: Project) -> CaptionsInfo:
 @router.get("/api/caption-styles")
 def caption_styles() -> list[CaptionStyle]:
     return CAPTION_STYLES
+
+
+@router.get("/api/caption-fonts")
+def caption_fonts() -> list[str]:
+    """The fonts that come with the app (every computer draws them the same way)."""
+    return list(BUNDLED_FONTS)
 
 
 @router.get("/api/projects/{slug}/captions")

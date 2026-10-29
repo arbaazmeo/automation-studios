@@ -3,131 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 
 import { formatTime } from "../api.js";
+import CaptionLookEditor, { effectiveLook } from "../components/CaptionLookEditor.jsx";
+import { Section, SliderRow, Stepper, Switch, Tabs } from "../components/controls.jsx";
 import { Button } from "../components/ui.jsx";
 import { clipLength, isVideo, lineEnd, lineStart, lineText, sceneSpans } from "./model.js";
 import { BLEND_MODES, DEFAULT_VISUAL, OVERLAY_VISUAL, naturalSizes, withDefaults } from "./visual.js";
 
 const nice = (name) => name[0].toUpperCase() + name.slice(1).replaceAll("-", " ");
 const field = "w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm outline-none focus:border-sky-500";
-
-// ------------------------------------------------------------------ small controls
-
-function Tabs({ tabs, value, onChange, small = false }) {
-  return (
-    <div className={`flex gap-1 ${small ? "rounded-lg bg-slate-950/70 p-1" : "border-b border-slate-800"}`}>
-      {tabs.map(([id, label]) => (
-        <button
-          key={id}
-          type="button"
-          onClick={() => onChange(id)}
-          className={
-            small
-              ? `flex-1 whitespace-nowrap rounded-md px-1.5 py-1 text-[11px] font-medium transition ${value === id ? "bg-slate-700 text-white" : "text-slate-400 hover:text-slate-200"}`
-              : `-mb-px border-b-2 px-2.5 py-2 text-sm font-medium transition ${value === id ? "border-sky-400 text-sky-300" : "border-transparent text-slate-400 hover:text-slate-200"}`
-          }
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Switch({ checked, onChange, disabled, label }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={`relative h-5 w-9 shrink-0 rounded-full transition ${checked ? "bg-sky-500" : "bg-slate-700"} disabled:opacity-40`}
-    >
-      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${checked ? "left-[18px]" : "left-0.5"}`} />
-    </button>
-  );
-}
-
-// A number box with ▲▼ that saves on Enter / leaving the box
-function Stepper({ value, onCommit, step = 1, min = -Infinity, max = Infinity, suffix = "", width = "w-20" }) {
-  const [text, setText] = useState(String(value));
-  useEffect(() => setText(String(value)), [value]);
-  const commit = (n) => {
-    if (Number.isNaN(n)) return setText(String(value));
-    onCommit(Math.min(max, Math.max(min, n)));
-  };
-  return (
-    <div className={`flex items-center rounded-lg border border-slate-700 bg-slate-950 ${width}`}>
-      <input
-        value={text}
-        inputMode="decimal"
-        onChange={(e) => setText(e.target.value)}
-        onBlur={() => commit(Number(text))}
-        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-        className="min-w-0 flex-1 bg-transparent px-2 py-1 text-right text-sm tabular-nums outline-none"
-      />
-      {suffix && <span className="pr-1 text-xs text-slate-500">{suffix}</span>}
-      <div className="flex flex-col border-l border-slate-700">
-        <button type="button" onClick={() => commit(Number(value) + step)} className="px-1 text-[8px] leading-[10px] text-slate-400 hover:text-white">▲</button>
-        <button type="button" onClick={() => commit(Number(value) - step)} className="px-1 text-[8px] leading-[10px] text-slate-400 hover:text-white">▼</button>
-      </div>
-    </div>
-  );
-}
-
-// Slider + number box. Moving the slider previews live; letting go saves.
-function SliderRow({ label, value, min = 0, max = 100, step = 1, suffix = "", onLive, onCommit, disabled, scale = 1 }) {
-  const [v, setV] = useState(value);
-  useEffect(() => setV(value), [value]);
-  const shown = Math.round(v * scale * 100) / 100;
-  return (
-    <div className={disabled ? "opacity-40" : ""}>
-      <div className="mb-1 text-xs text-slate-400">{label}</div>
-      <div className="flex items-center gap-3">
-        <input
-          type="range"
-          min={min}
-          max={max}
-          step={step}
-          value={v}
-          disabled={disabled}
-          onChange={(e) => {
-            const n = Number(e.target.value);
-            setV(n);
-            onLive?.(n);
-          }}
-          onPointerUp={() => onCommit(v)}
-          onKeyUp={() => onCommit(v)}
-          className="min-w-0 flex-1 accent-sky-500"
-        />
-        <Stepper value={shown} suffix={suffix} min={min * scale} max={max * scale} step={step * scale} onCommit={(n) => onCommit(n / scale)} />
-      </div>
-    </div>
-  );
-}
-
-function Section({ title, on, onToggle, onReset, children, soon, hint, open: startOpen = true }) {
-  const [open, setOpen] = useState(startOpen);
-  return (
-    <div className="border-b border-slate-800 py-3 last:border-0">
-      <div className="flex items-center gap-2">
-        {onToggle && <input type="checkbox" checked={on} onChange={(e) => onToggle(e.target.checked)} className="h-4 w-4 accent-sky-500" aria-label={title} />}
-        <button type="button" onClick={() => setOpen((o) => !o)} className="flex flex-1 items-center gap-1.5 text-left text-sm font-medium text-slate-200" title={hint}>
-          {title}
-          {soon && <span className="rounded bg-fuchsia-500/20 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-fuchsia-300">Soon</span>}
-          {children && <span className="text-[10px] text-slate-500">{open ? "▲" : "▼"}</span>}
-        </button>
-        {onReset && (
-          <button type="button" onClick={onReset} title="Reset" className="text-slate-500 hover:text-white">
-            ↺
-          </button>
-        )}
-      </div>
-      {open && children && <div className="mt-3 space-y-3">{children}</div>}
-    </div>
-  );
-}
 
 const SOON = (what) => `${what} needs an AI model. It's on the roadmap and will appear here when it's ready.`;
 
@@ -484,6 +367,160 @@ function PictureInspector({ kind, item, index, doc, total, options, slug, time, 
   );
 }
 
+// ------------------------------------------------------------------ captions
+
+function WordChips({ line, active, onPick }) {
+  return (
+    <div className="flex flex-wrap gap-1">
+      {line.words.map((w, i) => (
+        <button
+          key={`${i}-${w.text}`}
+          type="button"
+          onClick={() => onPick(i === active ? null : i)}
+          className={`rounded-md border px-2 py-0.5 text-sm ${i === active ? "border-sky-400 bg-sky-500/20 text-white" : "border-slate-700 text-slate-300 hover:border-slate-500"}`}
+          style={{ color: w.word_look?.color, fontWeight: w.word_look?.bold || w.word_look?.emphasis ? 800 : undefined, fontStyle: w.word_look?.italic ? "italic" : undefined }}
+        >
+          {w.text}
+          {w.word_look && <span className="ml-1 text-[9px] text-sky-300">●</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function WordEditor({ word, onChange }) {
+  const wl = word.word_look ?? {};
+  return (
+    <div className="space-y-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+      <div className="flex items-center justify-between text-xs text-slate-400">
+        Only “{word.text}”
+        {word.word_look && (
+          <button type="button" onClick={() => onChange(null)} className="text-sky-400 hover:underline">
+            ↺ Reset word
+          </button>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={() => onChange({ emphasis: !wl.emphasis })}
+        className={`w-full rounded-lg border py-1.5 text-sm font-semibold ${wl.emphasis ? "border-amber-400 bg-amber-500/15 text-amber-200" : "border-slate-700 text-slate-300 hover:border-slate-500"}`}
+      >
+        ★ Emphasize (key colour, bigger, bold)
+      </button>
+      <div className="flex items-center gap-2 text-xs text-slate-400">
+        Colour
+        <input type="color" value={(wl.color ?? "#FFFFFF").slice(0, 7)} onChange={(e) => onChange({ color: e.target.value.toUpperCase() })} className="h-7 w-9 rounded border border-slate-700 bg-transparent" />
+        <button type="button" onClick={() => onChange({ bold: !wl.bold })} className={`rounded border px-2 py-0.5 font-bold ${wl.bold ? "border-sky-500 text-sky-200" : "border-slate-700"}`}>
+          B
+        </button>
+        <button type="button" onClick={() => onChange({ italic: !wl.italic })} className={`rounded border px-2 py-0.5 italic ${wl.italic ? "border-sky-500 text-sky-200" : "border-slate-700"}`}>
+          I
+        </button>
+      </div>
+      <SliderRow label="Size" value={wl.size ?? 1} min={0.4} max={2.5} step={0.05} scale={100} suffix="%" onCommit={(n) => onChange({ size: n })} />
+    </div>
+  );
+}
+
+function CaptionInspector({ line, doc, time, actions, captionKit }) {
+  const { styles, fonts, scope, setScope } = captionKit;
+  const [tab, setTab] = useState("text");
+  const [draft, setDraft] = useState(lineText(line));
+  const [wordIndex, setWordIndex] = useState(null);
+  useEffect(() => setDraft(lineText(line)), [lineText(line)]);
+  const captions = doc.captions;
+  const style = styles.find((s) => s.name === captions.style) ?? styles[0];
+  if (!style) return null;
+  const own = line.words[0].look;
+  const value = effectiveLook(style, captions.custom, scope === "this" ? own : null, captions);
+  const applyText = () => draft.trim() !== lineText(line) && actions.setLineText(line.id, draft);
+
+  return (
+    <div>
+      <div className="mb-3 flex items-center justify-between">
+        <div>
+          <h3 className="font-semibold">Caption</h3>
+          <span className="text-xs text-slate-500">
+            {formatTime(lineStart(line))} – {formatTime(lineEnd(line))}
+            {own && " · own look"}
+          </span>
+        </div>
+        <div className="flex gap-1">
+          <Button size="sm" onClick={actions.split} title={`Split at ${formatTime(time)}`}>
+            ✂
+          </Button>
+          <Button size="sm" variant="danger" onClick={actions.remove} title="Delete this caption">
+            🗑
+          </Button>
+        </div>
+      </div>
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          ["text", "Text"],
+          ["style", "Style"],
+          ["animation", "Animation"],
+          ["position", "Position"],
+        ]}
+      />
+      {tab === "text" ? (
+        <div className="space-y-3 pt-3">
+          <textarea
+            value={draft}
+            rows={3}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={applyText}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                e.currentTarget.blur();
+              }
+            }}
+            className={field}
+            style={{ cursor: "text" }}
+          />
+          <p className="text-[11px] text-slate-500">Press Enter to apply. Same number of words keeps each word's exact timing.</p>
+          <div className="text-xs font-medium text-slate-400">Style one word: click it</div>
+          <WordChips line={line} active={wordIndex} onPick={setWordIndex} />
+          {wordIndex !== null && line.words[wordIndex] && <WordEditor word={line.words[wordIndex]} onChange={(changes) => actions.wordLook(line.id, wordIndex, changes)} />}
+        </div>
+      ) : (
+        <div className="pt-3">
+          <div className="mb-2 grid grid-cols-2 gap-1 rounded-lg bg-slate-950/70 p-1 text-xs">
+            {[
+              ["all", "All captions"],
+              ["this", "This caption only"],
+            ].map(([id, label]) => (
+              <button key={id} type="button" onClick={() => setScope(id)} className={`rounded-md py-1 font-medium ${scope === id ? "bg-slate-700 text-white" : "text-slate-400 hover:text-white"}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {scope === "this" && own && (
+            <button type="button" onClick={() => actions.resetCaption(line.id)} className="mb-2 text-xs text-sky-400 hover:underline">
+              ↺ Make this caption look like the others again
+            </button>
+          )}
+          <CaptionLookEditor
+            key={`${tab}-${scope}`}
+            tabs={[tab]}
+            single={scope === "this"}
+            value={value}
+            fonts={fonts}
+            styles={tab === "style" ? styles : null}
+            template={scope === "all" ? captions.style : "__mixed"}
+            onTemplate={(name) => actions.captionTemplate(name, line.id)}
+            onReset={() => (scope === "all" ? actions.captionLook({}, false, "reset") : actions.resetCaption(line.id))}
+            onChange={(changes, live) => actions.captionLook(changes, live, line.id)}
+          />
+          {!captions.enabled && <p className="mt-2 text-xs text-amber-300">Captions are switched off for this video. Switch them on in the Captions step.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ other items
 
 function Shortcuts() {
@@ -525,10 +562,8 @@ function Volume({ value, onCommit, max = 1.5 }) {
   return <SliderRow label="Volume" value={value} min={0} max={max} step={0.01} scale={100} suffix="%" onCommit={onCommit} />;
 }
 
-export default function Inspector({ selection, doc, total, options, slug, durations, time, actions }) {
-  const [lineDraft, setLineDraft] = useState("");
+export default function Inspector({ selection, doc, total, options, slug, durations, time, actions, captionKit }) {
   const line = selection?.type === "line" ? doc.lines.find((l) => l.id === selection.id) : null;
-  useEffect(() => setLineDraft(line ? lineText(line) : ""), [line?.id, line && lineText(line)]);
 
   if (!selection) return <Shortcuts />;
 
@@ -598,41 +633,7 @@ export default function Inspector({ selection, doc, total, options, slug, durati
   }
 
   if (selection.type === "line" && line) {
-    const applyText = () => lineDraft.trim() !== lineText(line) && actions.setLineText(line.id, lineDraft);
-    return (
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="font-semibold">Caption</h3>
-          <span className="text-xs text-slate-500">
-            {formatTime(lineStart(line))} – {formatTime(lineEnd(line))}
-          </span>
-        </div>
-        <textarea
-          value={lineDraft}
-          rows={3}
-          onChange={(e) => setLineDraft(e.target.value)}
-          onBlur={applyText}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              e.currentTarget.blur();
-            }
-          }}
-          className={field}
-          style={{ cursor: "text" }}
-        />
-        <p className="text-xs text-slate-500">Press Enter to apply. Same number of words keeps each word's exact timing.</p>
-        <div className="flex gap-2">
-          <Button size="sm" className="flex-1" onClick={actions.split}>
-            ✂ Split at {formatTime(time)}
-          </Button>
-          <Button size="sm" variant="danger" onClick={actions.remove}>
-            Delete
-          </Button>
-        </div>
-        <p className="text-xs text-slate-500">Caption style and colours are set in the Captions step.</p>
-      </div>
-    );
+    return <CaptionInspector key={line.id} line={line} doc={doc} time={time} actions={actions} captionKit={captionKit} />;
   }
 
   if (selection.type === "voice") {

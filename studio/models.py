@@ -7,9 +7,9 @@ the next scene starts. Everything is saved to projects/<slug>/project.json.
 
 import uuid
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 AspectRatio = Literal["16:9", "9:16", "1:1"]
 Position = Literal["bottom", "middle", "top"]
@@ -110,6 +110,60 @@ class AudioClip(BaseModel):
     credit: str | None = Field(None, description="Attribution to put in the video description")
 
 
+HexColor = Annotated[str, StringConstraints(pattern=r"^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$")]
+WordAnimation = Literal[
+    "karaoke", "highlight", "pop", "word", "typewriter",
+    "fade", "slide", "bounce", "wobble", "static",
+]  # fmt: skip
+
+
+class CaptionLook(BaseModel):
+    """Changes to a caption style. Every value left empty (None) keeps the style's choice.
+
+    Used for all captions (CaptionSettings.custom) and for single captions (Word.look).
+    """
+
+    font: str | None = Field(None, max_length=60)
+    size: int | None = Field(None, ge=16, le=260, description="At 1080 pixels")
+    bold: bool | None = None
+    italic: bool | None = None
+    uppercase: bool | None = None
+    spacing: float | None = Field(None, ge=-5, le=30)
+    color: HexColor | None = None
+    highlight: HexColor | None = None
+    accent: HexColor | None = None
+    outline_color: HexColor | None = None
+    outline: float | None = Field(None, ge=0, le=20)
+    shadow: float | None = Field(None, ge=0, le=20)
+    glow: bool | None = None
+    box: bool | None = None
+    box_color: HexColor | None = None
+    word_box: bool | None = None
+    word_box_color: HexColor | None = None
+    word_box_text: HexColor | None = None
+    animation: WordAnimation | None = None
+    anim_in: Literal["none", "fade", "pop", "slide-up", "zoom"] | None = None
+    anim_out: Literal["none", "fade", "pop", "slide-down", "zoom"] | None = None
+    anim_loop: Literal["none", "pulse", "wobble"] | None = None
+    position: Position | None = None
+    pos_x: float | None = Field(None, ge=0, le=1, description="Centre, 0 = left edge, 1 = right")
+    pos_y: float | None = Field(None, ge=0, le=1, description="Centre, 0 = top, 1 = bottom")
+
+    def changes(self) -> dict:
+        return self.model_dump(exclude_none=True)
+
+
+class WordLook(BaseModel):
+    """One word that looks different from the rest of its caption."""
+
+    color: HexColor | None = None
+    size: float | None = Field(None, ge=0.4, le=2.5, description="× the caption's size")
+    bold: bool | None = None
+    italic: bool | None = None
+    font: str | None = Field(None, max_length=60)
+    emphasis: bool | None = Field(None, description="Accent colour, a bit bigger and bold")
+
+
 class CaptionSettings(BaseModel):
     """Whether and how captions are drawn on the video (see studio/captions.py)."""
 
@@ -118,6 +172,7 @@ class CaptionSettings(BaseModel):
     position: Position | None = None  # None = the style's own position
     max_words: int | None = Field(None, ge=1, le=12)  # words on screen at once
     uppercase: bool | None = None  # None = the style decides
+    custom: CaptionLook = Field(default_factory=CaptionLook, description="Changes to the style")
 
 
 class Project(BaseModel):

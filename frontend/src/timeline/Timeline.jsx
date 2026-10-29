@@ -59,7 +59,7 @@ export function Wave({ wave, from = 0, length, loop, fileDuration, width, height
 
 export default function Timeline({
   doc, total, time, zoom, setZoom, durations, waves, selection, onSelect, onSeek, onDraft, onCommit, snapping, slug,
-  captionsOn, voiceVolume, order, onReorder, locked, onLock, onDropMedia, height: areaHeight,
+  captionsOn, voiceVolume, order, onReorder, locked, onLock, onDropMedia, height: areaHeight, cuts = [],
 }) {
   const scroller = useRef(null);
   const names = useRef(null);
@@ -124,6 +124,16 @@ export default function Timeline({
 
   // ---------------------------------------------------------------- dragging clips
 
+  // The playhead "stops" at every cut (where a picture, clip or overlay starts or ends),
+  // like CapCut, so it's easy to see where one shot ends and the next begins
+  function scrubTo(clientX) {
+    const t = timeAt(clientX);
+    if (!snapping) return t;
+    const hit = snap(t, cuts, 10 / zoom);
+    setGuide(hit.point);
+    return hit.time;
+  }
+
   function snapTo(t, skip) {
     if (!snapping) return { time: t, point: null };
     return snap(t, snapPoints(drag.current.base, total, time, lengthOf, skip), 8 / zoom);
@@ -136,12 +146,12 @@ export default function Timeline({
       if (track && locked[track]) return info.select && onSelect(info.select);
       e.currentTarget.setPointerCapture(e.pointerId);
       drag.current = { ...info, x0: e.clientX, base: doc, moved: false, last: null };
-      if (info.kind === "scrub") onSeek(timeAt(e.clientX));
+      if (info.kind === "scrub") onSeek(scrubTo(e.clientX));
     },
     onPointerMove: (e) => {
       const d = drag.current;
       if (!d) return;
-      if (d.kind === "scrub") return onSeek(timeAt(e.clientX));
+      if (d.kind === "scrub") return onSeek(scrubTo(e.clientX));
       const dx = e.clientX - d.x0;
       if (!d.moved && Math.abs(dx) < 4 && !(d.kind === "ov-move" && Math.abs(e.movementY) > 2)) return;
       d.moved = true;
@@ -439,6 +449,14 @@ export default function Timeline({
                 <span className="absolute left-1 top-1 font-mono text-[10px] text-slate-500">{timecode(t).slice(3, 8)}</span>
               </div>
             ))}
+            {/* a small marker at every cut */}
+            {cuts.map((c) => (
+              <span
+                key={`cut${c}`}
+                className={`pointer-events-none absolute bottom-0 h-1.5 w-1.5 -translate-x-1/2 rotate-45 ${Math.abs(c - time) < 0.02 ? "bg-yellow-300" : "bg-slate-500"}`}
+                style={{ left: x(c) }}
+              />
+            ))}
           </div>
 
           <div ref={rowsBox} className="relative pt-2" style={{ height: rowsHeight + 8 }}>
@@ -466,10 +484,13 @@ export default function Timeline({
           </div>
 
           {/* snap guide and playhead */}
-          {guide !== null && <div className="pointer-events-none absolute top-7 z-20 w-px bg-yellow-300" style={{ left: x(guide), height: rowsHeight + 8 }} />}
+          {guide !== null && <div className="pointer-events-none absolute top-7 z-20 w-px bg-yellow-300 shadow-[0_0_6px_#fde047]" style={{ left: x(guide), height: rowsHeight + 8 }} />}
           <div className="absolute top-0 z-30" style={{ left: x(time) - 7, height: rowsHeight + 40 }}>
             <div {...dragProps({ kind: "scrub" })} className="relative mt-1 h-4 w-3.5 rounded-sm bg-white shadow" style={{ cursor: "col-resize", clipPath: "polygon(0 0,100% 0,100% 65%,50% 100%,0 65%)" }} title="Drag to move through the video" />
-            <div className="pointer-events-none absolute left-[6px] top-5 w-0.5 bg-white" style={{ height: rowsHeight + 16 }} />
+            <div
+              className={`pointer-events-none absolute left-[6px] top-5 w-0.5 ${cuts.some((c) => Math.abs(c - time) < 0.02) ? "bg-yellow-300" : "bg-white"}`}
+              style={{ height: rowsHeight + 16 }}
+            />
           </div>
         </div>
       </div>
