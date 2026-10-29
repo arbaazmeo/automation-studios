@@ -78,6 +78,7 @@ class EffectClip(BaseModel):
     start: float = Field(0.0, ge=0)
     duration: float = Field(2.0, gt=0)
     intensity: float = Field(60, ge=0, le=100)
+    lane: int = Field(0, ge=0, le=9, description="Row on the Effects track (only for arranging)")
 
 
 class Scene(BaseModel):
@@ -117,6 +118,7 @@ class AudioClip(BaseModel):
     fade_out: float = Field(2.0, ge=0, le=30)
     loop: bool = Field(True, description="Repeat the file until the clip ends")
     duck: bool = Field(True, description="Get quieter while the voice is speaking")
+    lane: int = Field(0, ge=0, le=9, description="Row on its timeline track (only for arranging)")
     credit: str | None = Field(None, description="Attribution to put in the video description")
 
 
@@ -185,6 +187,9 @@ class CaptionSettings(BaseModel):
     custom: CaptionLook = Field(default_factory=CaptionLook, description="Changes to the style")
 
 
+TrackName = Literal["captions", "effects", "overlays", "picture", "voice", "music", "sfx"]
+
+
 class Project(BaseModel):
     slug: str = Field(description="Folder name, e.g. why-ancient-humans-saw-colors")
     title: str
@@ -200,6 +205,10 @@ class Project(BaseModel):
     audio: str | None = Field(None, description="Voiceover path, relative to the project folder")
     audio_duration: float | None = Field(None, ge=0, description="Voiceover length in seconds")
     voice_volume: float = Field(1.0, ge=0, le=2)
+    voice_start: float = Field(0.0, ge=0, le=3600, description="The voiceover starts this late")
+    hidden_tracks: list[TrackName] = Field(
+        default_factory=list, description="Hidden / muted tracks: left out of the video too"
+    )
     audio_clips: list[AudioClip] = Field(default_factory=list, description="Music and sound FX")
     scenes: list[Scene] = Field(default_factory=list)
     overlays: list[Overlay] = Field(default_factory=list, description="Pictures on top")
@@ -213,6 +222,13 @@ class Project(BaseModel):
             if before.start == after.start:
                 raise ValueError(f"Two scenes start at the same time ({after.start}s)")
         return scenes
+
+    @property
+    def video_duration(self) -> float | None:
+        """How long the video is: until the voiceover ends (it may start a bit later)."""
+        if not self.audio_duration:
+            return None
+        return round(self.voice_start + self.audio_duration, 3)
 
     def scene_durations(self, total_duration: float) -> list[float]:
         """How long each scene stays on screen, given the voiceover's total length.

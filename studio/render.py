@@ -140,11 +140,11 @@ def plan_render(
     need_caption_file: bool = True,
 ) -> RenderPlan:
     """Work out every scene's frames and the list of pieces to render."""
-    if not project.audio or not project.audio_duration:
+    if not project.audio or not project.video_duration:
         raise RenderError("Add a voiceover first: the video's length comes from it")
     if not project.scenes:
         raise RenderError("The project has no scenes")
-    if project.scenes[-1].start >= project.audio_duration:
+    if project.scenes[-1].start >= project.video_duration:
         raise RenderError("The last scene starts after the voiceover has ended")
 
     missing = [s.media for s in project.scenes if s.media and not (folder / s.media).is_file()]
@@ -162,7 +162,8 @@ def plan_render(
 
     width, height = size or SIZES[quality][aspect]
     fps = fps or FPS[quality]
-    total = round(project.audio_duration * fps)
+    total = round(project.video_duration * fps)
+    hidden = set(project.hidden_tracks)
 
     # Frame where each scene starts. The first picture always starts at frame 0.
     starts = [0] + [round(s.start * fps) for s in project.scenes[1:]]
@@ -188,7 +189,7 @@ def plan_render(
         spans.append(
             SceneSpan(
                 index=i,
-                media=(folder / scene.media) if scene.media else None,
+                media=(folder / scene.media) if scene.media and "picture" not in hidden else None,
                 first=starts[i] - fades[i],
                 end=ends[i],
                 motion=motion,
@@ -206,14 +207,16 @@ def plan_render(
             pieces.append(Piece(start=body_end, end=ends[i], scenes=(i, i + 1), transition=name))
 
     overlays = []
-    for o in sorted(project.overlays, key=lambda o: (o.layer, o.start)):
+    for o in sorted(
+        [] if "overlays" in hidden else project.overlays, key=lambda o: (o.layer, o.start)
+    ):
         first = round(o.start * fps)
         end = min(total, round((o.start + o.duration) * fps))
         if end > first:
             overlays.append(OverlaySpan(folder / o.media, first, end, o.offset, o.layer, o.visual))
 
     effects = []
-    for e in sorted(project.effects, key=lambda e: e.start):
+    for e in sorted([] if "effects" in hidden else project.effects, key=lambda e: e.start):
         end_s = min(e.start + e.duration, total / fps)
         first, end = round(e.start * fps), round(end_s * fps)
         if end > first:
@@ -464,7 +467,7 @@ def render_project(
     report()
     paths = [work / f"piece_{n:04d}.mp4" for n in range(len(plan.pieces))]
 
-    if project.captions.enabled:
+    if project.captions.enabled and "captions" not in project.hidden_tracks:
         ass = caption_file(project, folder, aspect, plan.width, plan.height, caption_words)
         (work / "captions.ass").write_text(ass, encoding="utf-8")
         if caption_words is None:

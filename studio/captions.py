@@ -628,6 +628,13 @@ def generate_words(
         words = words_from_groq(store.folder(slug) / project.audio, groq_key, language)
     else:
         words = words_from_script(project)
+    if source != "script" and project.voice_start:
+        # the voiceover was moved later on the timeline: its words move with it
+        words = [
+            w.model_copy(update={"start": round(w.start + project.voice_start, 3),
+                                 "end": round(w.end + project.voice_start, 3)})
+            for w in words
+        ]  # fmt: skip
     save_words(store, slug, words)
     return words, source
 

@@ -23,7 +23,15 @@ from studio.caption_styles import STYLES_BY_NAME
 from studio.captions import load_words, save_words
 from studio.effects import MOTIONS, TRANSITIONS
 from studio.media import MediaError, probe_duration
-from studio.models import AudioClip, CaptionSettings, EffectClip, Overlay, Project, Scene
+from studio.models import (
+    AudioClip,
+    CaptionSettings,
+    EffectClip,
+    Overlay,
+    Project,
+    Scene,
+    TrackName,
+)
 from studio.projects import ProjectStore
 from studio.video_effects import EFFECTS_BY_ID
 from studio.voice import Word
@@ -44,6 +52,8 @@ class TimelineEdit(BaseModel):
     words: list[Word] | None = Field(None, description="None = leave the captions alone")
     voice_volume: float | None = Field(None, ge=0, le=2)
     captions: CaptionSettings | None = Field(None, description="None = leave them alone")
+    voice_start: float | None = Field(None, ge=0, le=3600)
+    hidden_tracks: list[TrackName] | None = None
 
 
 def _inside(folder: Path, relative: str) -> bool:
@@ -55,7 +65,8 @@ def apply_edit(store: ProjectStore, slug: str, edit: TimelineEdit) -> Project:
     """Check the edited timeline and save it. Raises TimelineError with a clear message."""
     project = store.load(slug)
     folder = store.folder(slug)
-    total = project.audio_duration
+    voice_start = project.voice_start if edit.voice_start is None else edit.voice_start
+    total = voice_start + project.audio_duration if project.audio_duration else None
 
     scenes = sorted(edit.scenes, key=lambda s: s.start)
     scenes[0] = scenes[0].model_copy(update={"start": 0.0})  # the first picture starts at 0
@@ -102,6 +113,10 @@ def apply_edit(store: ProjectStore, slug: str, edit: TimelineEdit) -> Project:
                 "overlays": [o.model_dump() for o in overlays],
                 "effects": [e.model_dump() for e in effects],
                 "captions": (edit.captions or project.captions).model_dump(),
+                "voice_start": voice_start,
+                "hidden_tracks": project.hidden_tracks
+                if edit.hidden_tracks is None
+                else sorted(set(edit.hidden_tracks)),
                 "voice_volume": edit.voice_volume
                 if edit.voice_volume is not None
                 else project.voice_volume,

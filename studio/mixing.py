@@ -41,11 +41,17 @@ def build_mix(
     are added after it. Returns ([...input args], "filter graph", "[label]").
     """
     inputs: list[str] = ["-i", str(folder / project.audio)]
-    chains = [f"[{first_input}:a]{AUDIO_FORMAT},volume={project.voice_volume:.3f}[voice]"]
+    hidden = set(project.hidden_tracks)
+    voice_volume = 0.0 if "voice" in hidden else project.voice_volume
+    delay = round(project.voice_start * 1000)
+    late = f",adelay={delay}|{delay}" if delay else ""
+    chains = [f"[{first_input}:a]{AUDIO_FORMAT},volume={voice_volume:.3f}{late}[voice]"]
     ducked, plain = [], []
 
     n = first_input
     for clip in project.audio_clips:
+        if clip.kind in hidden:  # muted track
+            continue
         length = clip_length(clip, folder, total)
         if length < 0.05:
             continue

@@ -156,6 +156,7 @@ async def generate_voiceover(
     project.scenes = scenes
     project.audio = "audio/voice.mp3"
     project.audio_duration = round(probe_duration(voice_file), 3)
+    project.voice_start = 0.0  # a new voiceover starts at the beginning
     _forget_captions(store, project)
     project = Project.model_validate(project.model_dump())
     store.save(project)
@@ -183,6 +184,7 @@ def import_voiceover(store: ProjectStore, slug: str, source: str | Path) -> Proj
     shutil.copy2(source, target)
     project.audio = target.relative_to(store.folder(slug)).as_posix()
     project.audio_duration = round(duration, 3)
+    project.voice_start = 0.0  # a new voiceover starts at the beginning
     _forget_captions(store, project)
     store.save(project)
     return project

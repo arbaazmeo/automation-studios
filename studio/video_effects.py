@@ -48,6 +48,27 @@ _TABLE = [
     ("blur", "Blur", "Color", "Soft blur"),
     ("vignette", "Vignette", "Color", "Dark edges"),
     ("mirror", "Mirror", "Color", "Flipped left to right"),
+    ("blink", "Blink", "Basic", "Eyelids closing and opening"),
+    ("cinematic-bars", "Cinema bars", "Basic", "Black bars slide in, film look"),
+    ("film-grain", "Film grain", "Retro", "Fine moving grain"),
+    ("night-vision", "Night vision", "Retro", "Green, grainy night camera"),
+    ("thermal", "Thermal", "Retro", "Heat camera colours"),
+    ("posterize", "Posterize", "Retro", "Few flat colours, poster style"),
+    ("rgb-shake", "RGB shake", "Glitch", "Colours jumping left and right"),
+    ("earthquake", "Earthquake", "Motion", "Violent shaking"),
+    ("heartbeat", "Heartbeat", "Motion", "Double zoom pulse like a heartbeat"),
+    ("zoom-out", "Zoom out", "Motion", "Pulls back from the picture"),
+    ("lens-flare", "Lens flare", "Light", "A bright flare sliding across"),
+    ("sparkle", "Sparkle", "Light", "Twinkling sparkles"),
+    ("glow-pulse", "Glow pulse", "Light", "Brightness gently pulsing"),
+    ("neon-edges", "Neon edges", "Color", "Glowing coloured outlines"),
+    ("sketch", "Sketch", "Color", "Pencil drawing"),
+    ("kaleidoscope", "Kaleidoscope", "Color", "Four-way mirror"),
+    ("split-screen", "Split screen", "Color", "Four copies in a grid"),
+    ("flip-vertical", "Upside down", "Color", "Flipped top to bottom"),
+    ("warm", "Warm", "Color", "Golden, warmer colours"),
+    ("cool", "Cool", "Color", "Blue, colder colours"),
+    ("duotone", "Duotone", "Color", "Two-colour pink and blue look"),
 ]  # fmt: skip
 VIDEO_EFFECTS = [EffectInfo(id=i, name=n, category=c, description=d) for i, n, c, d in _TABLE]
 EFFECTS_BY_ID = {e.id: e for e in VIDEO_EFFECTS}
@@ -216,6 +237,120 @@ def effect_graph(
         return plain(f"vignette=angle={_n(0.3 + 0.95 * k)}{en}")
     if kind == "mirror":
         return plain(f"hflip=enable='{on}'")
+
+    def swap(filters: str) -> str:
+        """Effects that redraw the whole frame: made on a copy, shown only in their time."""
+        return (
+            f"[{src}]split[{out}a][{out}b];[{out}b]format=yuv420p,{filters},scale={w}:{h},setsar=1,"
+            f"format=yuv420p[{out}t];[{out}a][{out}t]overlay=enable='{on}'[{out}]"
+        )
+
+    u = f"(t-{_n(start)})"
+    if kind == "blink":
+        lid = f"if(lt(mod({u},2),0.5),sin(PI*mod({u},2)/0.5),0)*{_n(0.5 + 0.5 * k)}"
+        return plain(
+            f"drawbox=x=0:y=0:w=iw:h='ih/2*{lid}':c=black:t=fill{en},"
+            f"drawbox=x=0:y='ih-ih/2*{lid}':w=iw:h='ih/2*{lid}':c=black:t=fill{en}"
+        )
+    if kind == "cinematic-bars":
+        bar = f"ih*{_n(0.06 + 0.08 * k)}*min(1,{u}/0.4)"
+        return plain(
+            f"drawbox=x=0:y=0:w=iw:h='{bar}':c=black:t=fill{en},"
+            f"drawbox=x=0:y='ih-{bar}':w=iw:h='{bar}':c=black:t=fill{en}"
+        )
+    if kind == "film-grain":
+        return plain(f"noise=alls={round(6 + 16 * k)}:allf=t{en}")
+    if kind == "night-vision":
+        return plain(
+            f"hue=s=0{en},colorchannelmixer=.1:.3:.05:0:.3:.9:.2:0:.05:.2:.05{en},"
+            f"noise=alls={round(12 + 20 * k)}:allf=t{en},vignette=angle=0.8{en}"
+        )
+    if kind == "thermal":
+        return plain(f"pseudocolor=p=turbo:opacity={_n(0.4 + 0.6 * k)}{en}")
+    if kind == "posterize":
+        step = round(96 - 64 * k)
+        q = f"floor(val/{step})*{step}+{step // 2}"
+        return plain(f"lutrgb=r='{q}':g='{q}':b='{q}'{en}")
+    if kind == "rgb-shake":
+        px = max(3, round(w * 0.015 * (0.3 + k)))
+        left = f"{on}*lt(mod(t*10,2),1)"
+        right = f"{on}*gte(mod(t*10,2),1)"
+        return plain(
+            f"rgbashift=rh=-{px}:bh={px}:enable='{left}',rgbashift=rh={px}:bh=-{px}:enable='{right}'"
+        )
+    if kind == "earthquake":
+        a = w * 0.06 * (0.4 + k)
+        return (
+            f"[{src}]split[{out}a][{out}b];"
+            f"[{out}b]scale=trunc(iw*1.25/2)*2:trunc(ih*1.25/2)*2[{out}z];"
+            f"[{out}a][{out}z]overlay=x='-(w-W)/2+{_n(a)}*sin(t*71)*sin(t*13)'"
+            f":y='-(h-H)/2+{_n(a)}*cos(t*67)*sin(t*11)'{en}[{out}]"
+        )
+    if kind == "heartbeat":
+        beat = f"mod(it-{_n(start)},1)"
+        pulse = (
+            f"if(lt({beat},0.12),sin(PI*{beat}/0.12),"
+            f"if(between({beat},0.2,0.32),0.7*sin(PI*({beat}-0.2)/0.12),0))"
+        )
+        return zoom(f"1+{_n(0.05 + 0.12 * k)}*{pulse}")
+    if kind == "zoom-out":
+        return zoom(f"1+{_n(0.15 + 0.45 * k)}*(1-min(1,(it-{_n(start)})/{_n(length)}))")
+    if kind == "lens-flare":
+        cx = f"W*(0.15+0.7*{p})"
+        spot = f"exp(-(pow(X-{cx},2)+pow(Y-H*0.3,2))/(2*pow(W*0.06,2)))"
+        streak = f"0.6*exp(-pow(Y-H*0.3,2)/(2*pow(H*0.02,2)))*exp(-pow(X-{cx},2)/(2*pow(W*0.4,2)))"
+        glow = f"min(1,{spot}+{streak})"
+        return light(f"255*{glow}", f"235*{glow}", f"190*{glow}")
+    if kind == "sparkle":
+        chance = _n(1 - 0.006 * (0.5 + k))
+        return (
+            f"nullsrc=s=320x180:r={fps}:{layer_time},{shift},format=gray,"
+            f"geq=lum='255*gt(random(1),{chance})',gblur=sigma=0.6,format=gbrp,"
+            f"scale={w}:{h}[{out}l];[{src}]format=gbrp[{out}b];"
+            f"[{out}b][{out}l]blend=all_mode=screen{en},format=yuv420p[{out}]"
+        )
+    if kind == "glow-pulse":
+        amount = f"{_n(0.05 + 0.15 * k)}*(0.5+0.5*sin(t*6))*{on}"
+        return plain(f"eq=brightness='{amount}':saturation=1.1:eval=frame")
+    if kind == "neon-edges":
+        dim = "val*0.35"  # the picture darkened, so the coloured edges glow
+        return (
+            f"[{src}]split=3[{out}a][{out}b][{out}c];"
+            f"[{out}b]format=yuv420p,edgedetect=mode=colormix:high=0.2:low=0.05,format=gbrp[{out}e];"
+            f"[{out}c]format=gbrp,lutrgb=r='{dim}':g='{dim}':b='{dim}'[{out}d];"
+            f"[{out}d][{out}e]blend=all_mode=screen,format=yuv420p[{out}n];"
+            f"[{out}a][{out}n]overlay=enable='{on}'[{out}]"
+        )
+    if kind == "sketch":
+        return swap("edgedetect=low=0.05:high=0.2,negate")
+    if kind == "kaleidoscope":
+        return (
+            f"[{src}]split[{out}a][{out}b];"
+            f"[{out}b]crop=trunc(iw/4)*2:trunc(ih/4)*2:0:0,split[{out}q][{out}r];"
+            f"[{out}r]hflip[{out}rf];[{out}q][{out}rf]hstack,split[{out}u][{out}v];"
+            f"[{out}v]vflip[{out}vf];[{out}u][{out}vf]vstack,scale={w}:{h},setsar=1[{out}t];"
+            f"[{out}a][{out}t]overlay=enable='{on}'[{out}]"
+        )
+    if kind == "split-screen":
+        return (
+            f"[{src}]split[{out}a][{out}b];"
+            f"[{out}b]scale=trunc(iw/4)*2:trunc(ih/4)*2,split=4[{out}1][{out}2][{out}3][{out}4];"
+            f"[{out}1][{out}2]hstack[{out}r1];[{out}3][{out}4]hstack[{out}r2];"
+            f"[{out}r1][{out}r2]vstack,scale={w}:{h},setsar=1[{out}t];"
+            f"[{out}a][{out}t]overlay=enable='{on}'[{out}]"
+        )
+    if kind == "flip-vertical":
+        return plain(f"vflip=enable='{on}'")
+    if kind == "warm":
+        return plain(f"colortemperature=temperature={round(6500 - 3000 * k)}{en}")
+    if kind == "cool":
+        return plain(f"colortemperature=temperature={round(6500 + 5000 * k)}{en}")
+    if kind == "duotone":
+        mix = _n(k)
+        return plain(
+            f"hue=s=0{en},lutrgb=r='val*(1-{mix})+{mix}*(20+val*235/255)'"
+            f":g='val*(1-{mix})+{mix}*(30+val*90/255)':b='val*(1-{mix})+{mix}*(90+val*110/255)'{en}"
+        )
     return plain("null")  # unknown effects are skipped, never fatal
 
 

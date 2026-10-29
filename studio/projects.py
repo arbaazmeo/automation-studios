@@ -185,10 +185,10 @@ class ProjectStore:
         for n in range(1, len(starts)):
             if starts[n] <= starts[n - 1]:
                 raise ValueError(f"Scene {n + 1} must start after scene {n}")
-        if project.audio_duration and starts and starts[-1] >= project.audio_duration:
+        if project.video_duration and starts and starts[-1] >= project.video_duration:
             raise ValueError(
                 f"The last scene starts at {starts[-1]:.1f}s but the voiceover is only "
-                f"{project.audio_duration:.1f}s long"
+                f"{project.video_duration:.1f}s long"
             )
         project.scenes = [
             scene.model_copy(update={"start": round(start, 3)})
