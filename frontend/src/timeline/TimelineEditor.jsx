@@ -11,7 +11,8 @@ import LevelMeter from "./LevelMeter.jsx";
 import MediaBin from "./MediaBin.jsx";
 import {
   addOverlay, completeOrder, resetCaptionLook, sceneSpans, setCaptionLook, setWordLook,
-  addEffect, deleteEffect, sceneAt, setTransition, splitEffect, updateEffect, moveVoice, toggleHidden, deleteClip, deleteLine, deleteOverlay, deleteScene, freeLayer, fromProject,
+  addEffect, deleteEffect, sceneAt, setTransition, splitEffect, updateEffect, moveVoice, toggleHidden,
+  addText, deleteText, setTextLook, splitText, updateText, deleteClip, deleteLine, deleteOverlay, deleteScene, freeLayer, fromProject,
   moveTrack, setLineText, splitClip, splitLine, splitOverlay, splitScene, toPayload, updateClip, updateOverlay, updateScene,
 } from "./model.js";
 import { PLATFORMS } from "./PlatformOverlay.jsx";
@@ -42,6 +43,7 @@ function mergeVisual(visual, changes) {
   const next = { ...visual, ...changes };
   if (changes.chroma) next.chroma = { ...visual.chroma, ...changes.chroma };
   if (changes.adjust) next.adjust = { ...visual.adjust, ...changes.adjust };
+  if (changes.mask) next.mask = { ...visual.mask, ...changes.mask };
   return next;
 }
 
@@ -56,6 +58,7 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
   const [styles, setStyles] = useState([]);
   const [fonts, setFonts] = useState([]);
   const [effectCatalog, setEffectCatalog] = useState([]);
+  const [textStyles, setTextStyles] = useState([]);
   const [captionScope, setCaptionScope] = useState("all");
   const [selection, setSelection] = useState(null);
   const [time, setTime] = useState(0);
@@ -100,6 +103,7 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
     api("/caption-styles").then(setStyles).catch(() => {});
     api("/caption-fonts").then(setFonts).catch(() => {});
     api("/effects").then(setEffectCatalog).catch(() => {});
+    api("/text-styles").then(setTextStyles).catch(() => {});
     return () => mixer.current?.close();
   }, [slug]);
 
@@ -228,6 +232,7 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
     } else if (type === "line") result = splitLine(doc, selection.id, time);
     else if (type === "overlay") result = splitOverlay(doc, selection.id, time);
     else if (type === "effect") result = splitEffect(doc, selection.id, time);
+    else if (type === "text") result = splitText(doc, selection.id, time);
     else {
       result = splitScene(doc, time, total);
       if (result) setSelection({ type: "scene", index: result.index });
@@ -243,6 +248,7 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
       line: () => deleteLine(doc, selection.id),
       overlay: () => deleteOverlay(doc, selection.id),
       effect: () => deleteEffect(doc, selection.id),
+      text: () => deleteText(doc, selection.id),
     }[selection.type]?.();
     if (next) {
       commit(next);
@@ -352,8 +358,37 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
   // the scene whose transition the Transitions tab changes: the selected one, else the one at the playhead
   const transitionTarget = selection?.type === "scene" ? selection.index : doc ? sceneAt(doc.scenes, time) : 0;
 
+  const addTextAt = (template) => {
+    const result = addText(doc, template, time, total);
+    commit(result.doc);
+    setSelection({ type: "text", id: result.id });
+  };
+  const addStickerAt = async (id) => {
+    try {
+      const { path } = await api(`/projects/${slug}/stickers/${id}`, { method: "POST" });
+      const result = addOverlay(doc, path, time, total, null, { ...OVERLAY_VISUAL, scale_x: 0.35, scale_y: 0.35 });
+      commit(updateOverlay(result.doc, result.id, { anim_in: "pop", duration: Math.min(2, total - time) || 2 }));
+      setSelection({ type: "overlay", id: result.id });
+    } catch (err) {
+      setSave({ state: "error", error: err.message });
+    }
+  };
+  // a logo in the top-right corner, for the whole video, a little see-through
+  const addLogo = (path) => {
+    const result = addOverlay(doc, path, 0, total, null, { ...OVERLAY_VISUAL, scale_x: 0.16, scale_y: 0.16, x: 0.4, y: -0.38, opacity: 0.85 });
+    const top = Math.max(0, ...doc.overlays.map((o) => o.layer)) + 1;
+    commit(updateOverlay(result.doc, result.id, { duration: total, layer: Math.min(19, top) }));
+    setSelection({ type: "overlay", id: result.id });
+  };
+
   const actions = {
     ...captionActions,
+    updateText: (id, changes) => commit(updateText(doc, id, changes)),
+    textLook: (id, changes, live) => {
+      const next = setTextLook(doc, id, changes);
+      if (live) setDraft(next);
+      else commit(next);
+    },
     updateEffect: (id, changes, live) => {
       const next = updateEffect(doc, id, changes);
       if (live) setDraft(next);
@@ -520,6 +555,9 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
                 aspect,
                 time,
                 onAddEffect: (kind) => addEffectAt(kind, time),
+                onAddText: addTextAt,
+                onAddSticker: addStickerAt,
+                onAddLogo: addLogo,
                 transitions: options.transitions,
                 transitionTarget: transitionTarget > 0 ? transitionTarget : null,
                 currentTransition: transitionTarget > 0 ? doc.scenes[transitionTarget]?.transition : null,
@@ -559,6 +597,21 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
               platform={platform}
               mixer={mixer.current}
               onCaptionDrag={playing ? null : dragCaption}
+              textStyles={textStyles}
+              selectedText={selection?.type === "text" ? selection.id : null}
+              onTextDrag={
+                playing
+                  ? null
+                  : (id, pos, live) => {
+                      if (!pos) return setSelection({ type: "text", id });
+                      const next = setTextLook(doc, id, pos);
+                      if (live) setDraft(next);
+                      else {
+                        commit(next);
+                        setSelection({ type: "text", id });
+                      }
+                    }
+              }
               selectedLine={selection?.type === "line" ? selection.id : null}
             />
           </div>
@@ -604,7 +657,7 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
             durations={durations}
             time={time}
             actions={actions}
-            captionKit={{ styles, fonts, scope: captionScope, setScope: setCaptionScope }}
+            captionKit={{ styles, fonts, textStyles, scope: captionScope, setScope: setCaptionScope }}
             effectCatalog={effectCatalog}
           />
         </aside>
@@ -636,7 +689,7 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
             <span className={snapping ? "text-sky-400" : "text-slate-500"}>🧲</span> <span className="hidden text-xs xl:inline">{snapping ? "Snap on" : "Snap off"}</span>
           </ToolButton>
           <span className="ml-3 hidden text-[11px] text-slate-500 lg:inline">
-            {doc.scenes.length} scenes · {doc.overlays.length} overlays · {doc.effects.length} effects · {doc.lines.length} captions · {doc.clips.length} sounds
+            {doc.scenes.length} scenes · {doc.overlays.length} overlays · {doc.effects.length} effects · {doc.texts.length} texts · {doc.lines.length} captions · {doc.clips.length} sounds
           </span>
           <div className="ml-auto flex items-center gap-1">
             <ToolButton label="Zoom out" shortcut="-" onClick={() => setZoom((z) => Math.max(4, z / 1.25))}>

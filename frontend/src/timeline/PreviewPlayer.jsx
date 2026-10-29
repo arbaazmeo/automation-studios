@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { setVolume } from "./audioGraph.js";
 import ChromaCanvas from "./ChromaCanvas.jsx";
 import { effectLook } from "./effectPreview.jsx";
+import { maskStyle, overlayMotion } from "./maskShape.js";
 import { clipLength, flattenWords, sceneSpans } from "./model.js";
 import PlatformOverlay from "./PlatformOverlay.jsx";
 import { effectiveLook } from "../components/CaptionLookEditor.jsx";
@@ -42,7 +43,7 @@ function motionTransform(motion, p, index) {
 
 // One picture or clip, drawn with its framing, size, place, colour and chroma key.
 // `media` is the file, `local` the time inside it, `extra` the camera motion (scenes).
-export function MediaLayer({ slug, media, visual, overlay = false, local = 0, playing = false, frame, fade = 1, extra = "none", label }) {
+export function MediaLayer({ slug, media, visual, overlay = false, local = 0, playing = false, frame, fade = 1, extra = "none", label, speed = 1, motion = null }) {
   const v = withDefaults(visual, overlay ? OVERLAY_VISUAL : DEFAULT_VISUAL);
   const [natural, setNatural] = useState(null);
   const [source, setSource] = useState(null);
@@ -54,6 +55,7 @@ export function MediaLayer({ slug, media, visual, overlay = false, local = 0, pl
   useEffect(() => {
     const el = videoRef.current;
     if (!el || !isVid) return;
+    if (el.playbackRate !== speed) el.playbackRate = speed;
     if (playing) {
       if (el.paused) el.play().catch(() => {});
       if (Math.abs(el.currentTime - local) > 0.3) el.currentTime = local;
@@ -100,13 +102,14 @@ export function MediaLayer({ slug, media, visual, overlay = false, local = 0, pl
   const vignette = vignetteStyle(v);
 
   return (
-    <div className="pointer-events-none absolute inset-0" style={{ opacity: v.opacity * fade, mixBlendMode: cssBlend(v) }}>
+    <div className="pointer-events-none absolute inset-0" style={{ opacity: v.opacity * fade * (motion?.opacity ?? 1), mixBlendMode: cssBlend(v), transform: motion?.transform }}>
       <div
         className="absolute left-1/2 top-1/2 overflow-hidden"
         style={{
           width: box.width,
           height: box.height,
           transform: `translate(-50%, -50%) translate(${v.x * frame.width}px, ${v.y * frame.height}px) rotate(${v.rotate}deg) scale(${v.scale_x}, ${v.scale_y})`,
+          ...maskStyle(v.mask, box.width, box.height),
         }}
       >
         {fit === "blur" && (
@@ -290,6 +293,71 @@ function CaptionOverlay({ words, style, captions, aspect, time, height, width, o
   );
 }
 
+// ------------------------------------------------------------------ text
+
+function TextLayer({ clip, template, time, width, height, aspect, onDrag, selected }) {
+  const drag = useRef(null);
+  const pick = (o) => Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== null && v !== undefined));
+  const g = { pos_x: 0.5, pos_y: 0.45, anim_in: "none", anim_out: "none", anim_loop: "none", ...template, ...pick(clip.look) };
+  const scale = (Math.min(width, height) / 1080) * { "16:9": 1.2, "9:16": 1.35, "1:1": 1.2 }[aspect];
+  const outline = Math.max(0.5, g.outline * scale);
+  const dragProps = onDrag
+    ? {
+        onPointerDown: (e) => {
+          e.stopPropagation();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = { rect: e.currentTarget.closest("[data-frame]").getBoundingClientRect(), moved: false };
+        },
+        onPointerMove: (e) => {
+          const d = drag.current;
+          if (!d) return;
+          d.moved = true;
+          d.pos = {
+            pos_x: Math.round(Math.max(0, Math.min(1, (e.clientX - d.rect.left) / d.rect.width)) * 1000) / 1000,
+            pos_y: Math.round(Math.max(0, Math.min(1, (e.clientY - d.rect.top) / d.rect.height)) * 1000) / 1000,
+          };
+          onDrag(clip.id, d.pos, true);
+        },
+        onPointerUp: () => {
+          const d = drag.current;
+          drag.current = null;
+          onDrag(clip.id, d?.moved ? d.pos : null, false);
+        },
+      }
+    : {};
+  return (
+    <div className="pointer-events-none absolute z-20" style={{ left: g.pos_x * width, top: g.pos_y * height, transform: "translate(-50%, -50%)", maxWidth: width * 0.92 }}>
+      <span
+        {...dragProps}
+        title={onDrag ? "Drag to move the text · click to select it" : undefined}
+        className={onDrag ? `pointer-events-auto cursor-move rounded outline-dashed outline-1 outline-offset-4 ${selected ? "outline-sky-400" : "outline-transparent hover:outline-white/60"}` : ""}
+        style={{
+          display: "inline-block",
+          whiteSpace: "pre-line",
+          textAlign: "center",
+          fontFamily: `"${g.font}", sans-serif`,
+          fontSize: g.size * scale,
+          fontWeight: g.bold ? 800 : undefined,
+          fontStyle: g.italic ? "italic" : "normal",
+          letterSpacing: g.spacing ? g.spacing * scale : undefined,
+          lineHeight: 1.15,
+          color: g.color,
+          textTransform: g.uppercase ? "uppercase" : "none",
+          background: g.box ? hexToCss(g.box_color) : "transparent",
+          padding: g.box ? `${6 * scale}px ${16 * scale}px` : 0,
+          borderRadius: 6 * scale,
+          WebkitTextStroke: g.box ? undefined : `${outline}px ${g.outline_color}`,
+          paintOrder: "stroke fill",
+          textShadow: g.glow ? `0 0 ${10 * scale}px ${g.highlight}, 0 0 ${20 * scale}px ${g.highlight}` : g.shadow ? `0 ${g.shadow * scale}px ${g.shadow * 2 * scale}px #000a` : "none",
+          ...motion(g, time - clip.start, clip.start + clip.duration - time, height * 0.04),
+        }}
+      >
+        {clip.text}
+      </span>
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ sounds
 
 // One hidden <audio> per music / sound clip, kept in step with the playhead
@@ -321,7 +389,7 @@ function ClipAudio({ slug, clip, time, playing, total, fileDuration, words, mixe
   return <audio ref={ref} src={`/api/projects/${slug}/files/${clip.path}`} preload="auto" crossOrigin="anonymous" />;
 }
 
-export default function PreviewPlayer({ project, doc, time, playing, aspect, styles, durations, platform, mixer, onCaptionDrag, selectedLine }) {
+export default function PreviewPlayer({ project, doc, time, playing, aspect, styles, durations, platform, mixer, onCaptionDrag, selectedLine, textStyles = [], onTextDrag, selectedText }) {
   const box = useRef(null);
   const [space, setSpace] = useState({ width: 640, height: 360 });
   const total = project.audio_duration ?? 0;
@@ -354,9 +422,9 @@ export default function PreviewPlayer({ project, doc, time, playing, aspect, sty
     }
   }
   const overlays = (hidden.includes("overlays") ? [] : doc.overlays ?? [])
-    .filter((o) => time >= o.start && time < o.start + o.duration)
+    .filter((o) => time >= o.start - 0.002 && time < o.start + o.duration)
     .sort((a, b) => a.layer - b.layer || a.start - b.start);
-  const activeEffects = hidden.includes("effects") ? [] : (doc.effects ?? []).filter((e) => time >= e.start && time < e.start + e.duration);
+  const activeEffects = hidden.includes("effects") ? [] : (doc.effects ?? []).filter((e) => time >= e.start - 0.002 && time < e.start + e.duration);
   const fxLook = effectLook(activeEffects, time, frame.width);
   const captions = doc.captions ?? project.captions;
   const style = styles.find((s) => s.name === captions.style) ?? styles[0];
@@ -375,7 +443,8 @@ export default function PreviewPlayer({ project, doc, time, playing, aspect, sty
               slug={project.slug}
               media={scene.media}
               visual={scene.visual}
-              local={l.local}
+              local={l.local * (scene.speed ?? 1)}
+              speed={scene.speed ?? 1}
               playing={playing}
               frame={frame}
               fade={l.fade}
@@ -385,13 +454,41 @@ export default function PreviewPlayer({ project, doc, time, playing, aspect, sty
           );
         })}
         {overlays.map((o) => (
-          <MediaLayer key={o.id} slug={project.slug} media={o.media} visual={o.visual} overlay local={o.offset + (time - o.start)} playing={playing} frame={frame} />
+          <MediaLayer
+            key={o.id}
+            slug={project.slug}
+            media={o.media}
+            visual={o.visual}
+            overlay
+            local={o.offset + (time - o.start) * (o.speed ?? 1)}
+            speed={o.speed ?? 1}
+            motion={overlayMotion(o, time, frame)}
+            playing={playing}
+            frame={frame}
+          />
         ))}
           {fxLook.layers}
         </div>
         {captions.enabled && !hidden.includes("captions") && style && words.length > 0 && (
           <CaptionOverlay words={words} style={style} captions={captions} aspect={aspect} time={time} width={frame.width} height={frame.height} onDrag={onCaptionDrag} selectedWords={selectedWords} />
         )}
+        {!hidden.includes("text") &&
+          (doc.texts ?? [])
+            .filter((t) => time >= t.start - 0.002 && time < t.start + t.duration)
+            .sort((a, b) => a.lane - b.lane)
+            .map((t) => (
+              <TextLayer
+                key={t.id}
+                clip={t}
+                template={textStyles.find((s) => s.name === t.template) ?? textStyles[0] ?? {}}
+                time={time}
+                width={frame.width}
+                height={frame.height}
+                aspect={aspect}
+                onDrag={onTextDrag}
+                selected={selectedText === t.id}
+              />
+            ))}
         <PlatformOverlay platform={platform} width={frame.width} height={frame.height} />
       </div>
       {doc.clips.filter((clip) => !hidden.includes(clip.kind)).map((clip) => (

@@ -61,7 +61,7 @@ function Choice({ label, value, options, onChange }) {
   );
 }
 
-export default function CaptionLookEditor({ value, onChange, onReset, fonts, styles, onTemplate, template, tabs = ["style", "animation", "position"], single = false }) {
+export default function CaptionLookEditor({ value, onChange, onReset, fonts, styles, onTemplate, template, tabs = ["style", "animation", "position"], single = false, textMode = false }) {
   const [tab, setTab] = useState(tabs[0]);
   const set = (changes) => onChange(changes, false);
   const live = (changes) => onChange(changes, true);
@@ -124,8 +124,9 @@ export default function CaptionLookEditor({ value, onChange, onReset, fonts, sty
           </Section>
           <Section title="Colours">
             <ColorRow label="Text" value={value.color} onChange={(c) => set({ color: c })} />
-            <ColorRow label="Spoken word" value={value.highlight} onChange={(c) => set({ highlight: c })} />
-            <ColorRow label="Key word (numbers, long words)" value={value.accent ?? value.highlight} onChange={(c) => set({ accent: c })} />
+            {!textMode && <ColorRow label="Spoken word" value={value.highlight} onChange={(c) => set({ highlight: c })} />}
+            {!textMode && <ColorRow label="Key word (numbers, long words)" value={value.accent ?? value.highlight} onChange={(c) => set({ accent: c })} />}
+            {textMode && value.glow && <ColorRow label="Glow" value={value.highlight} onChange={(c) => set({ highlight: c })} />}
           </Section>
           <Section title="Outline & shadow">
             <ColorRow label="Outline" value={value.outline_color} onChange={(c) => set({ outline_color: c })} />
@@ -136,8 +137,8 @@ export default function CaptionLookEditor({ value, onChange, onReset, fonts, sty
           <Section title="Background">
             {!single && <Toggle label="Box behind the caption" checked={value.box} onChange={(on) => set({ box: on })} />}
             {value.box && <ColorRow label="Box colour" value={value.box_color} onChange={(c) => set({ box_color: c.slice(0, 7) + (value.box_color?.slice(7) || "") })} />}
-            <Toggle label="Pill behind the spoken word" checked={value.word_box} onChange={(on) => set({ word_box: on })} />
-            {value.word_box && (
+            {!textMode && <Toggle label="Pill behind the spoken word" checked={value.word_box} onChange={(on) => set({ word_box: on })} />}
+            {!textMode && value.word_box && (
               <>
                 <ColorRow label="Pill colour" value={value.word_box_color} onChange={(c) => set({ word_box_color: c })} />
                 <ColorRow label="Text on the pill" value={value.word_box_text} onChange={(c) => set({ word_box_text: c })} />
@@ -149,7 +150,7 @@ export default function CaptionLookEditor({ value, onChange, onReset, fonts, sty
 
       {tab === "animation" && (
         <div className="space-y-3 py-3">
-          <Choice label="Words" value={value.animation} options={WORD_ANIMATIONS} onChange={(v) => set({ animation: v })} />
+          {!textMode && <Choice label="Words" value={value.animation} options={WORD_ANIMATIONS} onChange={(v) => set({ animation: v })} />}
           <Choice label="In (how it appears)" value={value.anim_in} options={IN_ANIMATIONS} onChange={(v) => set({ anim_in: v })} />
           <Choice label="Out (how it leaves)" value={value.anim_out} options={OUT_ANIMATIONS} onChange={(v) => set({ anim_out: v })} />
           <Choice label="Loop (while on screen)" value={value.anim_loop} options={LOOP_ANIMATIONS} onChange={(v) => set({ anim_loop: v })} />
@@ -163,8 +164,8 @@ export default function CaptionLookEditor({ value, onChange, onReset, fonts, sty
               <button
                 key={p}
                 type="button"
-                onClick={() => set({ position: p, pos_x: null, pos_y: null })}
-                className={`rounded-lg border py-1.5 text-sm capitalize ${!free && value.position === p ? "border-sky-500 bg-sky-500/15 text-sky-200" : "border-slate-700 text-slate-400 hover:border-slate-500"}`}
+                onClick={() => (textMode ? set({ pos_x: 0.5, pos_y: { top: 0.14, middle: 0.5, bottom: 0.84 }[p] }) : set({ position: p, pos_x: null, pos_y: null }))}
+                className={`rounded-lg border py-1.5 text-sm capitalize ${!textMode && !free && value.position === p ? "border-sky-500 bg-sky-500/15 text-sky-200" : "border-slate-700 text-slate-400 hover:border-slate-500"}`}
               >
                 {p}
               </button>
@@ -181,7 +182,7 @@ export default function CaptionLookEditor({ value, onChange, onReset, fonts, sty
               <Stepper value={Math.round((value.pos_y ?? 0.8) * 100)} min={0} max={100} suffix="%" width="w-full" onCommit={(n) => set({ pos_y: n / 100, pos_x: value.pos_x ?? 0.5 })} />
             </label>
           </div>
-          {free && (
+          {free && !textMode && (
             <button type="button" onClick={() => set({ pos_x: null, pos_y: null })} className="text-xs text-sky-400 hover:underline">
               ↺ Back to {value.position}
             </button>

@@ -12,6 +12,173 @@ import { BLEND_MODES, DEFAULT_VISUAL, OVERLAY_VISUAL, naturalSizes, withDefaults
 const nice = (name) => name[0].toUpperCase() + name.slice(1).replaceAll("-", " ");
 const field = "w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm outline-none focus:border-sky-500";
 
+const MASKS = [
+  ["none", "None", "○"],
+  ["circle", "Circle", "●"],
+  ["rectangle", "Rectangle", "▬"],
+  ["heart", "Heart", "♥"],
+  ["star", "Star", "★"],
+  ["split", "Split", "◧"],
+];
+
+function MaskTab({ v, set, live }) {
+  const m = v.mask ?? { shape: "none", size: 0.8, feather: 10, round: 0, invert: false };
+  const setM = (changes) => set({ mask: changes });
+  const liveM = (changes) => live({ mask: changes });
+  return (
+    <div className="space-y-3 py-3">
+      <div className="grid grid-cols-3 gap-2">
+        {MASKS.map(([id, label, glyph]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setM({ shape: id })}
+            className={`flex flex-col items-center rounded-lg border py-2 text-xs ${m.shape === id ? "border-sky-500 bg-sky-500/15 text-sky-200" : "border-slate-700 text-slate-400 hover:border-slate-500"}`}
+          >
+            <span className="text-lg leading-none">{glyph}</span>
+            {label}
+          </button>
+        ))}
+      </div>
+      {m.shape !== "none" && (
+        <>
+          <SliderRow label={m.shape === "split" ? "Where it splits" : "Size"} value={m.size} min={0.05} max={1.5} step={0.01} scale={100} suffix="%" onLive={(n) => liveM({ size: n })} onCommit={(n) => setM({ size: n })} />
+          <SliderRow label="Feather (soft edge)" value={m.feather} onLive={(n) => liveM({ feather: n })} onCommit={(n) => setM({ feather: n })} />
+          {m.shape === "rectangle" && <SliderRow label="Rounded corners" value={m.round} onLive={(n) => liveM({ round: n })} onCommit={(n) => setM({ round: n })} />}
+          <div className="flex items-center justify-between text-sm text-slate-300">
+            Invert (hide the shape instead)
+            <Switch label="Invert" checked={m.invert} onChange={(on) => setM({ invert: on })} />
+          </div>
+        </>
+      )}
+      <p className="text-[11px] text-slate-500">The mask moves and scales with the picture. Combine it with Remove BG for cut-outs.</p>
+    </div>
+  );
+}
+
+const OVERLAY_ANIMS = [
+  ["none", "None"],
+  ["fade", "Fade"],
+  ["slide-left", "Slide from the right"],
+  ["slide-right", "Slide from the left"],
+  ["slide-up", "Slide up"],
+  ["slide-down", "Slide down"],
+  ["zoom", "Zoom"],
+  ["pop", "Pop"],
+];
+
+function OverlayAnimations({ item, onChange }) {
+  const select = "mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm";
+  return (
+    <div className="space-y-3">
+      {[
+        ["anim_in", "anim_in_duration", "In (how it appears)"],
+        ["anim_out", "anim_out_duration", "Out (how it leaves)"],
+      ].map(([key, length, label]) => (
+        <div key={key} className="grid grid-cols-[1fr_auto] items-end gap-2 text-xs text-slate-400">
+          <label>
+            {label}
+            <select value={item[key] ?? "none"} onChange={(e) => onChange({ [key]: e.target.value })} className={select}>
+              {OVERLAY_ANIMS.map(([id, name]) => (
+                <option key={id} value={id}>
+                  {key === "anim_out" ? name.replace("from the right", "to the left").replace("from the left", "to the right") : name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Stepper value={item[length] ?? 0.5} step={0.1} min={0.1} max={5} suffix="s" onCommit={(n) => onChange({ [length]: n })} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SpeedRow({ value, onChange }) {
+  return (
+    <div className="space-y-2">
+      <SliderRow label="Speed" value={value} min={0.25} max={4} step={0.05} suffix="×" onCommit={onChange} />
+      <div className="flex gap-1">
+        {[0.5, 1, 1.5, 2].map((s) => (
+          <button key={s} type="button" onClick={() => onChange(s)} className={`flex-1 rounded-md border py-1 text-xs ${value === s ? "border-sky-500 text-sky-200" : "border-slate-700 text-slate-400 hover:border-slate-500"}`}>
+            {s}×
+          </button>
+        ))}
+      </div>
+      <p className="text-[11px] text-slate-500">Below 1× is slow motion. Video clips only.</p>
+    </div>
+  );
+}
+
+function TextInspector({ clip, time, actions, captionKit }) {
+  const { fonts, textStyles } = captionKit;
+  const [tab, setTab] = useState("text");
+  const [draft, setDraft] = useState(clip.text);
+  useEffect(() => setDraft(clip.text), [clip.text]);
+  const template = textStyles.find((s) => s.name === clip.template) ?? textStyles[0];
+  if (!template) return null;
+  const pick = (o) => Object.fromEntries(Object.entries(o ?? {}).filter(([, val]) => val !== null && val !== undefined));
+  const value = { pos_x: 0.5, pos_y: 0.45, anim_in: "none", anim_out: "none", anim_loop: "none", ...template, ...pick(clip.look) };
+  return (
+    <div>
+      <div className="mb-3 flex items-center justify-between">
+        <div>
+          <h3 className="font-semibold">Text</h3>
+          <span className="text-xs text-slate-500">
+            {formatTime(clip.start)} – {formatTime(clip.start + clip.duration)}
+          </span>
+        </div>
+        <div className="flex gap-1">
+          <Button size="sm" onClick={actions.split} title={`Split at ${formatTime(time)}`}>
+            ✂
+          </Button>
+          <Button size="sm" variant="danger" onClick={actions.remove} title="Delete">
+            🗑
+          </Button>
+        </div>
+      </div>
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          ["text", "Text"],
+          ["style", "Style"],
+          ["animation", "Animation"],
+          ["position", "Position"],
+        ]}
+      />
+      {tab === "text" ? (
+        <div className="space-y-2 pt-3">
+          <textarea
+            value={draft}
+            rows={4}
+            maxLength={500}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={() => draft.trim() && draft !== clip.text && actions.updateText(clip.id, { text: draft })}
+            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm outline-none focus:border-sky-500"
+            style={{ cursor: "text" }}
+          />
+          <p className="text-[11px] text-slate-500">Saved when you click outside the box. New lines stay as new lines.</p>
+        </div>
+      ) : (
+        <div className="pt-3">
+          <CaptionLookEditor
+            key={tab}
+            tabs={[tab]}
+            textMode
+            value={value}
+            fonts={fonts}
+            styles={tab === "style" ? textStyles : null}
+            template={clip.template}
+            onTemplate={(name) => actions.updateText(clip.id, { template: name, look: { pos_x: clip.look?.pos_x, pos_y: clip.look?.pos_y } })}
+            onReset={() => actions.updateText(clip.id, { look: {} })}
+            onChange={(changes, live) => actions.textLook(clip.id, changes, live)}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 const SOON = (what) => `${what} needs an AI model. It's on the roadmap and will appear here when it's ready.`;
 
 // ------------------------------------------------------------------ picture tabs
@@ -290,9 +457,7 @@ function PictureInspector({ kind, item, index, doc, total, options, slug, time, 
             />
             {sub === "basic" && <BasicTab v={v} set={set} live={live} video={video} boxFraction={boxFraction} />}
             {sub === "bg" && <RemoveBgTab v={v} set={set} live={live} />}
-            {sub === "mask" && (
-              <ComingSoon title="Masks" items={["Split", "Filmstrip", "Circle", "Rectangle", "Heart", "Star", "Text", "Brush", "Pen"]} note="Show only part of a picture through a shape. Coming with Phase 10 (text & overlays)." />
-            )}
+            {sub === "mask" && <MaskTab v={v} set={set} live={live} />}
             {sub === "retouch" && (
               <ComingSoon title="Retouch" items={["Face", "Body", "Hair", "Skin", "Face presets", "Body presets"]} note="Face and body retouching needs AI face detection. It's on the roadmap." />
             )}
@@ -320,7 +485,8 @@ function PictureInspector({ kind, item, index, doc, total, options, slug, time, 
                   ⬇ Send back
                 </Button>
               </div>
-              <ComingSoon title="In / out animations" items={["Fade", "Slide", "Zoom", "Pop", "Spin", "Bounce"]} note="Animations for overlays come with Phase 9 (effects & transitions)." />
+              <OverlayAnimations item={item} onChange={(changes) => actions.updateOverlay(item.id, changes)} />
+              {video && <SpeedRow value={item.speed ?? 1} onChange={(speed) => actions.updateOverlay(item.id, { speed })} />}
             </div>
           ) : (
             <div className="space-y-4">
@@ -346,6 +512,7 @@ function PictureInspector({ kind, item, index, doc, total, options, slug, time, 
                   ))}
                 </select>
               </label>
+              {video && <SpeedRow value={item.speed ?? 1} onChange={(speed) => actions.updateScene(index, { speed })} />}
               {item.text && <p className="rounded-lg bg-slate-950/60 p-2 text-xs text-slate-400">“{item.text}”</p>}
             </div>
           ))}
@@ -623,6 +790,11 @@ export default function Inspector({ selection, doc, total, options, slug, durati
   if (selection.type === "overlay") {
     const item = doc.overlays.find((o) => o.id === selection.id);
     if (item) return <PictureInspector key={item.id} kind="overlay" item={item} doc={doc} total={total} options={options} slug={slug} time={time} actions={actions} durations={durations} />;
+  }
+
+  if (selection.type === "text") {
+    const clip = doc.texts.find((t) => t.id === selection.id);
+    if (clip) return <TextInspector key={clip.id} clip={clip} time={time} actions={actions} captionKit={captionKit} />;
   }
 
   if (selection.type === "effect") {

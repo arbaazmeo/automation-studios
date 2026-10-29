@@ -272,12 +272,26 @@ templates, names or artwork.
 - ✅ Effects are rendered on the whole video's clock, so they line up exactly with
   captions and cross scene cuts; tests render every effect and check the pixels
 
-### Phase 10 — Text & overlays
-- Titles, lower-thirds, sticker/emoji images, logo watermark, each with animations
-- **Masks** (split, filmstrip, circle, rectangle, heart, star, text, brush, pen) and in/out
-  animations for overlays
-- Speed for video clips (slow motion, with optional optical-flow smoothing)
-- **Done when:** a video has an animated title and a watermark
+### Phase 9b — Timeline freedom ✅ (added after Phase 9)
+- ✅ 👁 hide / 🔊 mute buttons next to the lock on every track (left out of the export too;
+  the Export step warns)
+- ✅ Grab the playhead anywhere along its line
+- ✅ The voiceover is a movable clip (its captions move with it)
+- ✅ Lanes for text, effects, overlays, music and sound FX; drag clips between lanes and
+  between Music and Sound FX; a thin "+ new lane" appears while dragging
+- ✅ Resizable track heights; 21 more effects (48 in total)
+
+### Phase 10 — Text & overlays ✅
+- ✅ **Text track**: 12 templates (titles, neon, cinematic, comic, subtitle, quote,
+  hand-written, lower-third, label, headline box, gaming); type multi-line text, full style
+  controls, in / out / loop animations, drag it on the video; drawn exactly by libass
+- ✅ **Stickers**: 67 emoji stickers (Twemoji, CC-BY 4.0, credit added automatically)
+- ✅ **Logo watermark** in one click (corner, whole video, a little see-through)
+- ✅ **Masks**: circle, rectangle (rounded), heart, star, split; size, feather, invert;
+  with the chroma key; live in the player and exact in the render
+- ✅ **Overlay animations**: fade, slide (4 ways), zoom, pop, with their lengths
+- ✅ **Speed** for video clips and video scenes (0.25× – 4×)
+- Later: keyframes (animate any setting over time), more sticker packs, GIF stickers
 
 ### Phase 11 — AI Script Writer
 - Provider layer (Claude primary, Gemini secondary)

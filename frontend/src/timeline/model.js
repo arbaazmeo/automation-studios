@@ -241,6 +241,7 @@ export function snapPoints(doc, total, playhead, lengthOf, skip = {}) {
   const points = [0, total, playhead];
   for (const o of doc.overlays ?? []) if (o.id !== skip.overlay) points.push(o.start, o.start + o.duration);
   for (const e of doc.effects ?? []) if (e.id !== skip.effect) points.push(e.start, e.start + e.duration);
+  for (const t of doc.texts ?? []) if (t.id !== skip.text) points.push(t.start, t.start + t.duration);
   doc.scenes.forEach((s, i) => i > 0 && i !== skip.scene && points.push(s.start));
   for (const line of doc.lines) if (line.id !== skip.line) points.push(lineStart(line), lineEnd(line));
   for (const clip of doc.clips) if (clip.id !== skip.clip) points.push(clip.start, clip.start + lengthOf(clip));
@@ -253,6 +254,7 @@ export function fromProject(project, words) {
     clips: project.audio_clips.map((c) => ({ ...c })),
     overlays: (project.overlays ?? []).map((o) => structuredClone(o)),
     effects: (project.effects ?? []).map((e) => ({ ...e })),
+    texts: (project.texts ?? []).map((t) => structuredClone(t)),
     lines: groupWords(words),
     voiceVolume: project.voice_volume,
     captions: structuredClone(project.captions),
@@ -267,6 +269,7 @@ export function toPayload(doc, includeWords) {
     audio_clips: doc.clips,
     overlays: doc.overlays,
     effects: doc.effects ?? [],
+    texts: doc.texts ?? [],
     words: includeWords ? flattenWords(doc.lines) : null,
     voice_volume: doc.voiceVolume,
     captions: doc.captions ?? null,
@@ -320,9 +323,9 @@ export function trimOverlayStart(doc, id, start, fileDuration) {
   if (i < 0) return null;
   const o = doc.overlays[i];
   const end = overlayEnd(o);
-  const lo = isVideo(o.media) ? Math.max(0, o.start - o.offset) : 0;
+  const lo = isVideo(o.media) ? Math.max(0, o.start - o.offset / (o.speed ?? 1)) : 0;
   const s = clamp(start, lo, end - MIN_CLIP);
-  const offset = isVideo(o.media) ? round(o.offset + (s - o.start)) : 0;
+  const offset = isVideo(o.media) ? round(o.offset + (s - o.start) * (o.speed ?? 1)) : 0;
   return replaceOverlay(doc, id, { ...o, start: round(s), duration: round(end - s), offset });
 }
 
@@ -331,7 +334,7 @@ export function trimOverlayEnd(doc, id, end, fileDuration, total) {
   if (i < 0) return null;
   const o = doc.overlays[i];
   let most = total - o.start;
-  if (isVideo(o.media) && fileDuration) most = Math.min(most, fileDuration - o.offset);
+  if (isVideo(o.media) && fileDuration) most = Math.min(most, (fileDuration - o.offset) / (o.speed ?? 1));
   return replaceOverlay(doc, id, { ...o, duration: round(clamp(end - o.start, MIN_CLIP, Math.max(MIN_CLIP, most))) });
 }
 
@@ -346,7 +349,7 @@ export function splitOverlay(doc, id, t) {
     id: newId(),
     start: round(t),
     duration: round(overlayEnd(o) - t),
-    offset: isVideo(o.media) ? round(o.offset + (t - o.start)) : 0,
+    offset: isVideo(o.media) ? round(o.offset + (t - o.start) * (o.speed ?? 1)) : 0,
   };
   const overlays = [...doc.overlays.slice(0, i), first, second, ...doc.overlays.slice(i + 1)];
   return { doc: { ...doc, overlays }, id: second.id };
@@ -363,7 +366,7 @@ export function updateOverlay(doc, id, changes) {
 
 // ------------------------------------------------------------------ track order
 
-export const BASE_TRACKS = ["captions", "effects", "overlays", "picture", "voice", "music", "sfx"];
+export const BASE_TRACKS = ["captions", "text", "effects", "overlays", "picture", "voice", "music", "sfx"];
 
 // A saved order (from an older version, or with names missing) → a complete one
 export function completeOrder(saved) {
@@ -493,3 +496,63 @@ export function toggleHidden(doc, track) {
 }
 
 export const AUDIO_TRACKS = ["voice", "music", "sfx"];
+
+// ------------------------------------------------------------------ text clips
+
+const findText = (doc, id) => doc.texts.findIndex((t) => t.id === id);
+const replaceText = (doc, id, text) => ({ ...doc, texts: doc.texts.map((t) => (t.id === id ? text : t)) });
+
+export function addText(doc, template, start, total, text = "Your text here") {
+  const s = round(Math.max(0, Math.min(start, total - MIN_CLIP)));
+  const clip = { id: newId(), text, start: s, duration: round(Math.max(MIN_CLIP, Math.min(3, total - s))), lane: 0, template, look: {} };
+  const busy = (lane) => doc.texts.some((t) => t.lane === lane && t.start < clip.start + clip.duration && t.start + t.duration > clip.start);
+  while (busy(clip.lane) && clip.lane < 9) clip.lane += 1;
+  return { doc: { ...doc, texts: [...doc.texts, clip] }, id: clip.id };
+}
+
+export function moveText(doc, id, start, total) {
+  const i = findText(doc, id);
+  return i < 0 ? null : replaceText(doc, id, { ...doc.texts[i], start: round(clamp(start, 0, Math.max(0, total - MIN_CLIP))) });
+}
+
+export function trimTextStart(doc, id, start) {
+  const i = findText(doc, id);
+  if (i < 0) return null;
+  const t = doc.texts[i];
+  const end = t.start + t.duration;
+  const s = clamp(start, 0, end - MIN_CLIP);
+  return replaceText(doc, id, { ...t, start: round(s), duration: round(end - s) });
+}
+
+export function trimTextEnd(doc, id, end, total) {
+  const i = findText(doc, id);
+  if (i < 0) return null;
+  const t = doc.texts[i];
+  return replaceText(doc, id, { ...t, duration: round(clamp(end - t.start, MIN_CLIP, Math.max(MIN_CLIP, total - t.start))) });
+}
+
+export function splitText(doc, id, at) {
+  const i = findText(doc, id);
+  if (i < 0) return null;
+  const t = doc.texts[i];
+  if (at - t.start < MIN_CLIP || t.start + t.duration - at < MIN_CLIP) return null;
+  const second = { ...structuredClone(t), id: newId(), start: round(at), duration: round(t.start + t.duration - at) };
+  const texts = [...doc.texts.slice(0, i), { ...t, duration: round(at - t.start) }, second, ...doc.texts.slice(i + 1)];
+  return { doc: { ...doc, texts }, id: second.id };
+}
+
+export function deleteText(doc, id) {
+  return findText(doc, id) < 0 ? null : { ...doc, texts: doc.texts.filter((t) => t.id !== id) };
+}
+
+export function updateText(doc, id, changes) {
+  const i = findText(doc, id);
+  return i < 0 ? null : replaceText(doc, id, { ...doc.texts[i], ...changes });
+}
+
+// Change a text's look: null removes a change (back to the template)
+export function setTextLook(doc, id, changes) {
+  const i = findText(doc, id);
+  if (i < 0) return null;
+  return replaceText(doc, id, { ...doc.texts[i], look: cleanLook({ ...doc.texts[i].look, ...changes }) ?? {} });
+}

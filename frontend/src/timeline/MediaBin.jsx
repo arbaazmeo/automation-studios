@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, formatTime, upload } from "../api.js";
 import SoundBrowser from "../components/SoundBrowser.jsx";
 import { EffectsGallery, TransitionsGallery } from "./FxGallery.jsx";
+import { StickerGallery, TextGallery } from "./TextStickers.jsx";
 
 export const MEDIA_TYPE = "application/x-studio-media";
 
@@ -45,6 +46,7 @@ export default function MediaBin({ slug, onAddOverlay, onUseForScene, canUse, on
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const input = useRef(null);
+  const logoInput = useRef(null);
 
   const load = () => api(`/projects/${slug}/media`).then(setMedia).catch((err) => setError(err.message));
   useEffect(() => {
@@ -67,6 +69,8 @@ export default function MediaBin({ slug, onAddOverlay, onUseForScene, canUse, on
   const TABS = [
     ["media", "▣", "Media"],
     ["audio", "♫", "Audio"],
+    ["text", "Aa", "Text"],
+    ["stickers", "☺", "Stickers"],
     ["effects", "✨", "Effects"],
     ["transitions", "⇄", "Transitions"],
   ];
@@ -97,6 +101,30 @@ export default function MediaBin({ slug, onAddOverlay, onUseForScene, canUse, on
               </button>
               <input ref={input} type="file" multiple accept="image/*,video/*" hidden onChange={(e) => (importFiles([...e.target.files]), (e.target.value = ""))} />
             </div>
+            <button type="button" onClick={() => logoInput.current.click()} className="mt-2 w-full rounded-lg border border-dashed border-slate-600 py-1.5 text-xs text-slate-300 hover:border-sky-500" title="Your logo in a corner for the whole video">
+              ◩ Add logo watermark…
+            </button>
+            <input
+              ref={logoInput}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={async (e) => {
+                const file = e.target.files[0];
+                e.target.value = "";
+                if (!file) return;
+                setBusy("Adding your logo…");
+                try {
+                  const { path } = await upload(`/projects/${slug}/media-file`, [file], { fieldName: "file" });
+                  fx.onAddLogo(path);
+                  await load();
+                } catch (err) {
+                  setError(err.message);
+                } finally {
+                  setBusy("");
+                }
+              }}
+            />
             {busy && <p className="mt-2 text-xs text-sky-300">{busy}</p>}
             {error && <p className="mt-2 text-xs text-red-400">{error}</p>}
             {media && !media.length && <p className="mt-6 rounded-lg border border-dashed border-slate-700 p-4 text-center text-xs text-slate-500">Drop pictures or clips here, or press Import.</p>}
@@ -108,6 +136,8 @@ export default function MediaBin({ slug, onAddOverlay, onUseForScene, canUse, on
             <p className="mt-3 text-[11px] text-slate-600">Tip: drag a picture onto the Picture track to replace that scene, or onto Overlay to put it on top.</p>
           </div>
         )}
+        {tab === "text" && <TextGallery onAdd={fx.onAddText} />}
+        {tab === "stickers" && <StickerGallery onAdd={fx.onAddSticker} />}
         {tab === "effects" && <EffectsGallery slug={slug} aspect={fx.aspect} time={fx.time} onAdd={fx.onAddEffect} />}
         {tab === "transitions" && (
           <TransitionsGallery

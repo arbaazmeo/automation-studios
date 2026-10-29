@@ -7,7 +7,7 @@ import {
   addOverlay, completeOrder, deleteOverlay, freeLayer, moveOverlay, moveTrack, splitOverlay,
   trimOverlayEnd, trimOverlayStart, cleanLook, resetCaptionLook, setCaptionLook, setWordLook,
   addEffect, deleteEffect, moveEffect, setTransition, splitEffect, trimEffectEnd, trimEffectStart,
-  moveVoice, toggleHidden,
+  moveVoice, toggleHidden, addText, moveText, setTextLook, splitText, trimTextEnd, trimTextStart,
 } from "./model.js";
 
 const TOTAL = 10;
@@ -144,7 +144,7 @@ describe("snapping and saving", () => {
   it("round-trips a project", () => {
     const project = { scenes: [scene(0, "a")], audio_clips: [clip()], voice_volume: 0.9 };
     const d = fromProject(project, [word("Hi", 0, 0.5)]);
-    expect(toPayload(d, true)).toEqual({ scenes: project.scenes, audio_clips: project.audio_clips, overlays: [], effects: [], words: [word("Hi", 0, 0.5)], voice_volume: 0.9, captions: null, voice_start: 0, hidden_tracks: [] });
+    expect(toPayload(d, true)).toEqual({ scenes: project.scenes, audio_clips: project.audio_clips, overlays: [], effects: [], texts: [], words: [word("Hi", 0, 0.5)], voice_volume: 0.9, captions: null, voice_start: 0, hidden_tracks: [] });
     expect(toPayload(d, false).words).toBeNull();
   });
 });
@@ -198,13 +198,13 @@ describe("overlays", () => {
 
 describe("track order", () => {
   it("fills in missing tracks and drops unknown ones", () => {
-    expect(completeOrder(["picture", "captions", "bogus"])).toEqual(["picture", "captions", "effects", "overlays", "voice", "music", "sfx"]);
-    expect(completeOrder(null)).toEqual(["captions", "effects", "overlays", "picture", "voice", "music", "sfx"]);
+    expect(completeOrder(["picture", "captions", "bogus"])).toEqual(["picture", "captions", "text", "effects", "overlays", "voice", "music", "sfx"]);
+    expect(completeOrder(null)).toEqual(["captions", "text", "effects", "overlays", "picture", "voice", "music", "sfx"]);
   });
 
   it("moves a track", () => {
     const order = completeOrder(null);
-    expect(moveTrack(order, "captions", 2)).toEqual(["effects", "overlays", "captions", "picture", "voice", "music", "sfx"]);
+    expect(moveTrack(order, "captions", 2)).toEqual(["text", "effects", "captions", "overlays", "picture", "voice", "music", "sfx"]);
     expect(moveTrack(order, "captions", 99)).toBe(order);
   });
 });
@@ -269,5 +269,30 @@ describe("voice and hidden tracks", () => {
     const d = toggleHidden({ ...doc(), hidden: [] }, "music");
     expect(d.hidden).toEqual(["music"]);
     expect(toggleHidden(d, "music").hidden).toEqual([]);
+  });
+});
+
+describe("text clips", () => {
+  it("adds on a free lane, moves, trims, splits and restyles", () => {
+    const base = { ...doc(), texts: [] };
+    let { doc: d, id } = addText(base, "title", 2, TOTAL);
+    expect(d.texts[0]).toMatchObject({ start: 2, duration: 3, lane: 0, template: "title", text: "Your text here" });
+    expect(addText(d, "label", 3, TOTAL).doc.texts[1].lane).toBe(1); // overlaps → next lane
+    expect(moveText(d, id, 50, TOTAL).texts[0].start).toBe(9.9);
+    d = trimTextStart(d, id, 3);
+    expect(d.texts[0]).toMatchObject({ start: 3, duration: 2 });
+    expect(trimTextEnd(d, id, 99, TOTAL).texts[0].duration).toBe(7);
+    const { doc: s } = splitText(d, id, 4);
+    expect(s.texts.map((t) => [t.start, t.duration])).toEqual([[3, 1], [4, 1]]);
+    expect(setTextLook(d, id, { color: "#FF0000" }).texts[0].look).toEqual({ color: "#FF0000" });
+    expect(setTextLook(setTextLook(d, id, { color: "#FF0000" }), id, { color: null }).texts[0].look).toEqual({});
+  });
+
+  it("trims sped-up clips by what's left in the file", () => {
+    const base = { ...doc(), overlays: [] };
+    const { doc: d, id } = addOverlay(base, "images/v.mp4", 0, TOTAL, 4, {});
+    const fast = { ...d, overlays: d.overlays.map((o) => ({ ...o, speed: 2 })) };
+    expect(trimOverlayEnd(fast, id, 9, 4, TOTAL).overlays[0].duration).toBe(2); // 4 s file at 2×
+    expect(splitOverlay(fast, id, 1).doc.overlays[1].offset).toBe(2);
   });
 });

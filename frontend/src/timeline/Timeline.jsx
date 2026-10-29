@@ -11,15 +11,19 @@ import {
   clipLength, isVideo, lineEnd, lineStart, lineText, moveClip, moveCut, moveLine, moveOverlay, overlayEnd,
   sceneAt, sceneSpans, snap, snapPoints, swapScenes, trimClipEnd, trimClipStart, trimLine, trimOverlayEnd,
   trimOverlayStart, updateOverlay, moveEffect, trimEffectStart, trimEffectEnd, moveVoice, updateClip, updateEffect,
+  moveText, trimTextEnd, trimTextStart, updateText,
 } from "./model.js";
 
-export const HEAD = 172; // width of the track names column (px)
+export const HEAD = 172;
+// every row needs its own name: tracks with several lanes have one row per lane
+const rowId = (row) => (row.kind === "overlay" ? `overlay${row.layer}` : `${row.key}${row.lane ?? ""}`); // width of the track names column (px)
 const PAD = 16; // space before 0:00 (px)
 const EDGE = 7; // grab zone for trimming (px)
 const GAP = 4;
 const TRACK = {
   captions: { label: "Captions", icon: "T", height: 34 },
   effects: { label: "Effects", icon: "✨", height: 30 },
+  text: { label: "Text", icon: "Aa", height: 32 },
   overlay: { label: "Overlay", icon: "◫", height: 46 },
   picture: { label: "Picture", icon: "▣", height: 60 },
   voice: { label: "Voiceover", icon: "◉", height: 52 },
@@ -97,10 +101,10 @@ export default function Timeline({
         const label = used ? `Overlay ${layer + 1}` : "Overlay";
         rows.push({ key, kind: "overlay", layer, ...TRACK.overlay, height: height(key, "overlay"), label, ...(layer > used ? NEW : {}) });
       }
-    } else if (key === "effects" || key === "music" || key === "sfx") {
-      const items = key === "effects" ? layout.effects : layout.clips.filter((c) => c.kind === key);
+    } else if (key === "effects" || key === "music" || key === "sfx" || key === "text") {
+      const items = key === "effects" ? layout.effects : key === "text" ? layout.texts : layout.clips.filter((c) => c.kind === key);
       const used = most(items, "lane");
-      const count = used + extra(key === "effects" ? "effects" : "audio");
+      const count = used + extra(key === "effects" ? "effects" : key === "text" ? "text" : "audio");
       for (let lane = 0; lane <= count; lane++) {
         const label = used ? `${TRACK[key].label} ${lane + 1}` : TRACK[key].label;
         rows.push({ key, kind: key, lane, ...TRACK[key], height: height(key, key), label, ...(lane > used ? NEW : {}) });
@@ -179,7 +183,7 @@ export default function Timeline({
       if (!d) return;
       if (d.kind === "scrub") return onSeek(scrubTo(e.clientX));
       const dx = e.clientX - d.x0;
-      const vertical = ["ov-move", "ef-move", "clip-move"].includes(d.kind) && Math.abs(e.clientY - d.y0) > 4;
+      const vertical = ["ov-move", "ef-move", "clip-move", "tx-move"].includes(d.kind) && Math.abs(e.clientY - d.y0) > 4;
       if (!d.moved && Math.abs(dx) < 4 && !vertical) return;
       d.moved = true;
       const dt = dx / zoom;
@@ -188,7 +192,7 @@ export default function Timeline({
       let point = null;
       if (!d.grouped) {
         d.grouped = true;
-        const group = { "ov-move": "overlays", "ef-move": "effects", "clip-move": "audio" }[d.kind];
+        const group = { "ov-move": "overlays", "ef-move": "effects", "clip-move": "audio", "tx-move": "text" }[d.kind];
         if (group) {
           setDragGroup(group);
           setFrozen(base);
@@ -274,6 +278,27 @@ export default function Timeline({
           point = a.point;
           next = trimEffectEnd(base, d.id, a.time, total);
         }
+      } else if (d.kind.startsWith("tx")) {
+        const tx = base.texts.find((v) => v.id === d.id);
+        const skip = { text: d.id };
+        if (d.kind === "tx-move") {
+          let s = tx.start + dt;
+          const a = snapTo(s, skip);
+          const b = snapTo(s + tx.duration, skip);
+          if (a.point !== null) [s, point] = [a.time, a.point];
+          else if (b.point !== null) [s, point] = [b.time - tx.duration, b.point];
+          next = moveText(base, d.id, s, total);
+          const row = rowAt(e.clientY);
+          if (next && row?.kind === "text" && row.lane !== (tx.lane ?? 0)) next = updateText(next, d.id, { lane: row.lane });
+        } else if (d.kind === "tx-start") {
+          const a = snapTo(tx.start + dt, skip);
+          point = a.point;
+          next = trimTextStart(base, d.id, a.time);
+        } else {
+          const a = snapTo(tx.start + tx.duration + dt, skip);
+          point = a.point;
+          next = trimTextEnd(base, d.id, a.time, total);
+        }
       } else if (d.kind.startsWith("line")) {
         const line = base.lines.find((l) => l.id === d.id);
         const skip = { line: d.id };
@@ -326,12 +351,31 @@ export default function Timeline({
       if (!e.dataTransfer.types.includes(wanted) || locked[row.key]) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = "copy";
-      setDropRow(row.kind === "overlay" ? `overlay${row.layer}` : row.key);
+      setDropRow(rowId(row));
     },
     onDragLeave: () => setDropRow(null),
     onDrop: (e) => {
       setDropRow(null);
-      if (row.kind === "effects") {
+      if (row.kind === "text") {
+      return doc.texts.filter((tx) => (tx.lane ?? 0) === row.lane).map((tx) => {
+        const w = Math.max(6, tx.duration * zoom);
+        const select = { type: "text", id: tx.id };
+        return (
+          <div
+            key={tx.id}
+            {...dragProps({ kind: "tx-move", id: tx.id, select }, row.key)}
+            className={`absolute top-0 h-full cursor-grab overflow-hidden rounded-md border border-amber-300/60 bg-gradient-to-r from-amber-600/80 to-orange-600/80 active:cursor-grabbing ${isSelected("text", tx.id) ? "ring-2 ring-white" : ""}`}
+            style={{ left: x(tx.start), width: w }}
+            title={`${tx.text} · ${timecode(tx.start)} – ${timecode(tx.start + tx.duration)}`}
+          >
+            <span className="pointer-events-none block truncate px-2 pt-1.5 text-[11px] font-semibold text-white">Aa {tx.text.replace(/\n/g, " ")}</span>
+            <div {...dragProps({ kind: "tx-start", id: tx.id, select }, row.key)} className="absolute inset-y-0 left-0 cursor-ew-resize hover:bg-white/30" style={{ width: EDGE }} />
+            <div {...dragProps({ kind: "tx-end", id: tx.id, select }, row.key)} className="absolute inset-y-0 right-0 cursor-ew-resize hover:bg-white/30" style={{ width: EDGE }} />
+          </div>
+        );
+      });
+    }
+    if (row.kind === "effects") {
         const fx = e.dataTransfer.getData(EFFECT_TYPE);
         if (fx) {
           e.preventDefault();
@@ -432,6 +476,25 @@ export default function Timeline({
           );
         });
     }
+    if (row.kind === "text") {
+      return doc.texts.filter((tx) => (tx.lane ?? 0) === row.lane).map((tx) => {
+        const w = Math.max(6, tx.duration * zoom);
+        const select = { type: "text", id: tx.id };
+        return (
+          <div
+            key={tx.id}
+            {...dragProps({ kind: "tx-move", id: tx.id, select }, row.key)}
+            className={`absolute top-0 h-full cursor-grab overflow-hidden rounded-md border border-amber-300/60 bg-gradient-to-r from-amber-600/80 to-orange-600/80 active:cursor-grabbing ${isSelected("text", tx.id) ? "ring-2 ring-white" : ""}`}
+            style={{ left: x(tx.start), width: w }}
+            title={`${tx.text} · ${timecode(tx.start)} – ${timecode(tx.start + tx.duration)}`}
+          >
+            <span className="pointer-events-none block truncate px-2 pt-1.5 text-[11px] font-semibold text-white">Aa {tx.text.replace(/\n/g, " ")}</span>
+            <div {...dragProps({ kind: "tx-start", id: tx.id, select }, row.key)} className="absolute inset-y-0 left-0 cursor-ew-resize hover:bg-white/30" style={{ width: EDGE }} />
+            <div {...dragProps({ kind: "tx-end", id: tx.id, select }, row.key)} className="absolute inset-y-0 right-0 cursor-ew-resize hover:bg-white/30" style={{ width: EDGE }} />
+          </div>
+        );
+      });
+    }
     if (row.kind === "effects") {
       return doc.effects.filter((fx) => (fx.lane ?? 0) === row.lane).map((fx) => {
         const w = Math.max(6, fx.duration * zoom);
@@ -494,7 +557,7 @@ export default function Timeline({
         <div className="sticky top-0 z-10 h-7 border-b border-slate-800 bg-slate-900" />
         <div className="pt-2" style={{ height: rowsHeight + 40 }}>
           {rows.map((row, i) => {
-            const id = row.kind === "overlay" ? `overlay${row.layer}` : row.key;
+            const id = rowId(row);
             const first = rows.findIndex((r) => r.key === row.key) === i;
             const audio = AUDIO_TRACKS.includes(row.key);
             const off = hidden.includes(row.key);
@@ -586,7 +649,7 @@ export default function Timeline({
 
           <div ref={rowsBox} className="relative pt-2" style={{ height: rowsHeight + 8 }}>
             {rows.map((row) => {
-              const id = row.kind === "overlay" ? `overlay${row.layer}` : row.key;
+              const id = rowId(row);
               return (
                 <div
                   key={id}
@@ -600,6 +663,9 @@ export default function Timeline({
                   }}
                 >
                   {rowContent(row)}
+                  {row.kind === "text" && !doc.texts.length && (
+                    <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[11px] text-slate-600">Add titles from the Text tab on the left</span>
+                  )}
                   {row.kind === "effects" && !doc.effects.length && (
                     <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[11px] text-slate-600">Drag effects here (Effects tab on the left)</span>
                   )}
