@@ -326,6 +326,7 @@ export default function PreviewPlayer({ project, doc, time, playing, aspect, sty
   const [space, setSpace] = useState({ width: 640, height: 360 });
   const total = project.audio_duration ?? 0;
   const words = useMemo(() => flattenWords(doc.lines), [doc.lines]);
+  const hidden = doc.hidden ?? [];
 
   useEffect(() => {
     const el = box.current;
@@ -352,10 +353,10 @@ export default function PreviewPlayer({ project, doc, time, playing, aspect, sty
       layers.push({ index: i + 1, p: 0, fade: (time - (next.start - FADE)) / FADE, local: 0 });
     }
   }
-  const overlays = (doc.overlays ?? [])
+  const overlays = (hidden.includes("overlays") ? [] : doc.overlays ?? [])
     .filter((o) => time >= o.start && time < o.start + o.duration)
     .sort((a, b) => a.layer - b.layer || a.start - b.start);
-  const activeEffects = (doc.effects ?? []).filter((e) => time >= e.start && time < e.start + e.duration);
+  const activeEffects = hidden.includes("effects") ? [] : (doc.effects ?? []).filter((e) => time >= e.start && time < e.start + e.duration);
   const fxLook = effectLook(activeEffects, time, frame.width);
   const captions = doc.captions ?? project.captions;
   const style = styles.find((s) => s.name === captions.style) ?? styles[0];
@@ -366,7 +367,7 @@ export default function PreviewPlayer({ project, doc, time, playing, aspect, sty
       <div data-frame className="relative select-none overflow-hidden bg-black shadow-2xl ring-1 ring-white/10" style={{ width: frame.width, height: frame.height, isolation: "isolate" }}>
         {/* pictures + overlays, with the video effects on top (captions stay clean, as in the render) */}
         <div className="absolute inset-0 overflow-hidden" style={{ filter: fxLook.filter, transform: fxLook.transform, isolation: "isolate" }}>
-        {layers.map((l) => {
+        {!hidden.includes("picture") && layers.map((l) => {
           const scene = doc.scenes[l.index];
           return (
             <MediaLayer
@@ -388,12 +389,12 @@ export default function PreviewPlayer({ project, doc, time, playing, aspect, sty
         ))}
           {fxLook.layers}
         </div>
-        {captions.enabled && style && words.length > 0 && (
+        {captions.enabled && !hidden.includes("captions") && style && words.length > 0 && (
           <CaptionOverlay words={words} style={style} captions={captions} aspect={aspect} time={time} width={frame.width} height={frame.height} onDrag={onCaptionDrag} selectedWords={selectedWords} />
         )}
         <PlatformOverlay platform={platform} width={frame.width} height={frame.height} />
       </div>
-      {doc.clips.map((clip) => (
+      {doc.clips.filter((clip) => !hidden.includes(clip.kind)).map((clip) => (
         <ClipAudio key={clip.id} slug={project.slug} clip={clip} time={time} playing={playing} total={total} fileDuration={durations[clip.path]} words={words} mixer={mixer} />
       ))}
     </div>

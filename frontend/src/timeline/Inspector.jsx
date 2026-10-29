@@ -696,7 +696,13 @@ export default function Inspector({ selection, doc, total, options, slug, durati
       <div className="space-y-4">
         <h3 className="font-semibold">Voiceover</h3>
         <Volume value={doc.voiceVolume} max={2} onCommit={(v) => actions.setVoiceVolume(v)} />
-        <p className="text-xs text-slate-500">The voiceover sets the video's length, so it can't be moved. Change it in the Script & voice step.</p>
+        <label className="block text-xs text-slate-400">
+          Starts at (s)
+          <Stepper value={doc.voiceStart ?? 0} step={0.1} min={0} max={3600} width="w-full" onCommit={(v) => actions.setVoiceStart(v)} />
+        </label>
+        <p className="text-xs text-slate-500">
+          Drag the voiceover on the timeline to move it; its captions move with it. The video lasts until the voiceover ends. Change the voice itself in the Script & voice step.
+        </p>
       </div>
     );
   }

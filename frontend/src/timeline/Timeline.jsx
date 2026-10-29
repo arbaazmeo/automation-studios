@@ -5,11 +5,12 @@ import { useEffect, useRef, useState } from "react";
 
 import { timecode } from "../api.js";
 import { EFFECT_TYPE } from "./FxGallery.jsx";
+import { AUDIO_TRACKS } from "./model.js";
 import { MEDIA_TYPE } from "./MediaBin.jsx";
 import {
   clipLength, isVideo, lineEnd, lineStart, lineText, moveClip, moveCut, moveLine, moveOverlay, overlayEnd,
   sceneAt, sceneSpans, snap, snapPoints, swapScenes, trimClipEnd, trimClipStart, trimLine, trimOverlayEnd,
-  trimOverlayStart, updateOverlay, moveEffect, trimEffectStart, trimEffectEnd,
+  trimOverlayStart, updateOverlay, moveEffect, trimEffectStart, trimEffectEnd, moveVoice, updateClip, updateEffect,
 } from "./model.js";
 
 export const HEAD = 172; // width of the track names column (px)
@@ -62,7 +63,8 @@ export function Wave({ wave, from = 0, length, loop, fileDuration, width, height
 export default function Timeline({
   doc, total, time, zoom, setZoom, durations, waves, selection, onSelect, onSeek, onDraft, onCommit, snapping, slug,
   captionsOn, voiceVolume, order, onReorder, locked, onLock, onDropMedia, height: areaHeight, cuts = [],
-  effectNames = {}, onDropEffect,
+  effectNames = {}, onDropEffect, voiceStart = 0, voiceLength = total, hidden = [], onToggleHidden,
+  heights = {}, onResizeTrack,
 }) {
   const scroller = useRef(null);
   const names = useRef(null);
@@ -72,17 +74,38 @@ export default function Timeline({
   const [ghost, setGhost] = useState(null);
   const [dragTrack, setDragTrack] = useState(null);
   const [dropRow, setDropRow] = useState(null);
+  const [dragGroup, setDragGroup] = useState(null); // while dragging: show one more empty lane
+  const [frozen, setFrozen] = useState(null); // the rows stay put while you drag
   const width = total * zoom + PAD * 2 + 160;
   const lengthOf = (clip) => clipLength(clip, durations[clip.path], total);
   const x = (t) => PAD + t * zoom;
 
-  // rows, top to bottom: the overlay group shows one row per layer (highest first)
-  const topLayer = Math.max(0, ...doc.overlays.map((o) => o.layer));
+  // rows, top to bottom. Overlays, effects and sounds can stack on several lanes
+  // (overlays: highest layer on top); while you drag one, an empty lane appears too.
+  const layout = frozen ?? doc;
+  const most = (items, field) => Math.max(0, ...items.map((i) => i[field] ?? 0));
+  const extra = (group) => (dragGroup === group ? 1 : 0);
+  const height = (key, kind) => heights[key] ?? TRACK[kind].height;
   const rows = [];
   for (const key of order) {
+    // the extra lane shown while dragging is a thin strip, so nothing jumps under the mouse
+    const NEW = { height: 16, label: "+ new lane", fresh: true };
     if (key === "overlays") {
-      for (let layer = topLayer; layer >= 0; layer--) rows.push({ key, kind: "overlay", layer, ...TRACK.overlay, label: topLayer ? `Overlay ${layer + 1}` : "Overlay" });
-    } else rows.push({ key, kind: key, ...TRACK[key] });
+      const used = most(layout.overlays, "layer");
+      const top = used + extra("overlays");
+      for (let layer = top; layer >= 0; layer--) {
+        const label = used ? `Overlay ${layer + 1}` : "Overlay";
+        rows.push({ key, kind: "overlay", layer, ...TRACK.overlay, height: height(key, "overlay"), label, ...(layer > used ? NEW : {}) });
+      }
+    } else if (key === "effects" || key === "music" || key === "sfx") {
+      const items = key === "effects" ? layout.effects : layout.clips.filter((c) => c.kind === key);
+      const used = most(items, "lane");
+      const count = used + extra(key === "effects" ? "effects" : "audio");
+      for (let lane = 0; lane <= count; lane++) {
+        const label = used ? `${TRACK[key].label} ${lane + 1}` : TRACK[key].label;
+        rows.push({ key, kind: key, lane, ...TRACK[key], height: height(key, key), label, ...(lane > used ? NEW : {}) });
+      }
+    } else rows.push({ key, kind: key, ...TRACK[key], height: height(key, key) });
   }
   let y = 0;
   for (const row of rows) {
@@ -148,7 +171,7 @@ export default function Timeline({
       e.stopPropagation();
       if (track && locked[track]) return info.select && onSelect(info.select);
       e.currentTarget.setPointerCapture(e.pointerId);
-      drag.current = { ...info, x0: e.clientX, base: doc, moved: false, last: null };
+      drag.current = { ...info, x0: e.clientX, y0: e.clientY, base: doc, moved: false, last: null };
       if (info.kind === "scrub") onSeek(scrubTo(e.clientX));
     },
     onPointerMove: (e) => {
@@ -156,13 +179,27 @@ export default function Timeline({
       if (!d) return;
       if (d.kind === "scrub") return onSeek(scrubTo(e.clientX));
       const dx = e.clientX - d.x0;
-      if (!d.moved && Math.abs(dx) < 4 && !(d.kind === "ov-move" && Math.abs(e.movementY) > 2)) return;
+      const vertical = ["ov-move", "ef-move", "clip-move"].includes(d.kind) && Math.abs(e.clientY - d.y0) > 4;
+      if (!d.moved && Math.abs(dx) < 4 && !vertical) return;
       d.moved = true;
       const dt = dx / zoom;
       const base = d.base;
       let next = null;
       let point = null;
-      if (d.kind === "cut") {
+      if (!d.grouped) {
+        d.grouped = true;
+        const group = { "ov-move": "overlays", "ef-move": "effects", "clip-move": "audio" }[d.kind];
+        if (group) {
+          setDragGroup(group);
+          setFrozen(base);
+        }
+      }
+      if (d.kind === "voice-move") {
+        let s = (base.voiceStart ?? 0) + dt;
+        const a = snapTo(s, {});
+        if (a.point !== null) [s, point] = [a.time, a.point];
+        next = moveVoice(base, s);
+      } else if (d.kind === "cut") {
         ({ time: d.t, point } = snapTo(base.scenes[d.index].start + dt, { scene: d.index }));
         next = moveCut(base, d.index, d.t, total);
       } else if (d.kind === "scene") {
@@ -180,6 +217,11 @@ export default function Timeline({
           if (a.point !== null) [s, point] = [a.time, a.point];
           else if (b.point !== null) [s, point] = [b.time - len, b.point];
           next = moveClip(base, d.id, s, total);
+          // drop it on another lane, or on the other sound track (music ↔ sound effects)
+          const row = rowAt(e.clientY);
+          if (next && (row?.kind === "music" || row?.kind === "sfx") && (row.kind !== clip.kind || row.lane !== (clip.lane ?? 0))) {
+            next = updateClip(next, d.id, { kind: row.kind, lane: row.lane });
+          }
         } else if (d.kind === "clip-start") {
           const a = snapTo(clip.start + dt, skip);
           point = a.point;
@@ -221,6 +263,8 @@ export default function Timeline({
           if (a.point !== null) [s, point] = [a.time, a.point];
           else if (b.point !== null) [s, point] = [b.time - fx.duration, b.point];
           next = moveEffect(base, d.id, s, total);
+          const row = rowAt(e.clientY);
+          if (next && row?.kind === "effects" && row.lane !== (fx.lane ?? 0)) next = updateEffect(next, d.id, { lane: row.lane });
         } else if (d.kind === "ef-start") {
           const a = snapTo(fx.start + dt, skip);
           point = a.point;
@@ -255,6 +299,8 @@ export default function Timeline({
       drag.current = null;
       setGuide(null);
       setGhost(null);
+      setDragGroup(null);
+      setFrozen(null);
       if (!d || d.kind === "scrub") return;
       if (!d.moved) return d.select && onSelect(d.select);
       if (d.kind === "scene") {
@@ -387,7 +433,7 @@ export default function Timeline({
         });
     }
     if (row.kind === "effects") {
-      return doc.effects.map((fx) => {
+      return doc.effects.filter((fx) => (fx.lane ?? 0) === row.lane).map((fx) => {
         const w = Math.max(6, fx.duration * zoom);
         const select = { type: "effect", id: fx.id };
         return (
@@ -428,19 +474,17 @@ export default function Timeline({
     if (row.kind === "voice") {
       return (
         <div
-          onPointerDown={(e) => {
-            e.stopPropagation();
-            onSelect({ type: "voice" });
-          }}
-          className={`absolute top-0 h-full cursor-pointer overflow-hidden rounded-md border border-emerald-400/50 bg-emerald-950/80 ${isSelected("voice", undefined) ? "ring-2 ring-white" : ""}`}
-          style={{ left: x(0), width: total * zoom }}
+          {...dragProps({ kind: "voice-move", select: { type: "voice" } }, row.key)}
+          className={`absolute top-0 h-full cursor-grab overflow-hidden rounded-md border border-emerald-400/50 bg-emerald-950/80 active:cursor-grabbing ${isSelected("voice", undefined) ? "ring-2 ring-white" : ""}`}
+          style={{ left: x(voiceStart), width: voiceLength * zoom }}
+          title="Voiceover · drag to move it (its captions move with it)"
         >
-          <Wave wave={waves.voice} length={total} width={total * zoom} height={row.height - 2} color="#34d399" />
+          <Wave wave={waves.voice} length={voiceLength} width={voiceLength * zoom} height={row.height - 2} color="#34d399" />
           <span className="pointer-events-none relative rounded-br bg-black/50 px-1.5 text-[10px] text-white">Voiceover</span>
         </div>
       );
     }
-    return doc.clips.filter((c) => c.kind === row.kind).map((c) => clipBlock(c, row));
+    return doc.clips.filter((c) => c.kind === row.kind && (c.lane ?? 0) === row.lane).map((c) => clipBlock(c, row));
   };
 
   return (
@@ -452,6 +496,8 @@ export default function Timeline({
           {rows.map((row, i) => {
             const id = row.kind === "overlay" ? `overlay${row.layer}` : row.key;
             const first = rows.findIndex((r) => r.key === row.key) === i;
+            const audio = AUDIO_TRACKS.includes(row.key);
+            const off = hidden.includes(row.key);
             return (
               <div
                 key={id}
@@ -467,7 +513,7 @@ export default function Timeline({
                   if (dragTrack && dragTrack !== row.key) onReorder(dragTrack, order.indexOf(row.key));
                 }}
                 className={`group flex items-center gap-1.5 px-2 text-xs text-slate-400 ${dragTrack === row.key ? "opacity-50" : ""} ${first ? "cursor-grab active:cursor-grabbing" : ""}`}
-                style={{ height: row.height, marginBottom: GAP }}
+                style={{ height: row.height, marginBottom: GAP, position: "relative" }}
                 title={first ? "Drag to move this track up or down" : undefined}
               >
                 <span className={`-ml-1 w-2 text-[10px] text-slate-700 ${first ? "group-hover:text-slate-300" : "invisible"}`}>⋮</span>
@@ -476,10 +522,38 @@ export default function Timeline({
                 {row.kind === "captions" && !captionsOn && <span className="rounded bg-slate-800 px-1 text-[9px] uppercase">off</span>}
                 {row.kind === "voice" && <span className="text-[10px] text-slate-500">{Math.round(voiceVolume * 100)}%</span>}
                 {first && (
-                  <button type="button" onClick={() => onLock(row.key)} title={locked[row.key] ? "Unlock track" : "Lock track (no accidental edits)"} className={`rounded px-1 ${locked[row.key] ? "text-amber-400" : "text-slate-600 hover:text-slate-300"}`}>
+                  <button
+                    type="button"
+                    onClick={() => onToggleHidden(row.key)}
+                    title={audio ? (off ? "Unmute track" : "Mute track (also in the export)") : off ? "Show track" : "Hide track (also in the export)"}
+                    className={`rounded px-0.5 text-sm ${off ? "text-red-400" : "text-slate-500 hover:text-slate-200"}`}
+                  >
+                    {audio ? (off ? "🔇" : "🔊") : off ? "🙈" : "👁"}
+                  </button>
+                )}
+                {first && (
+                  <button type="button" onClick={() => onLock(row.key)} title={locked[row.key] ? "Unlock track" : "Lock track (no accidental edits)"} className={`rounded px-0.5 ${locked[row.key] ? "text-amber-400" : "text-slate-600 hover:text-slate-300"}`}>
                     {locked[row.key] ? "🔒" : "🔓"}
                   </button>
                 )}
+                {/* drag the bottom edge to make the track taller or shorter */}
+                <div
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const y0 = e.clientY;
+                    const h0 = row.height;
+                    const move = (ev) => onResizeTrack(row.key, Math.max(22, Math.min(160, h0 + ev.clientY - y0)));
+                    const up = () => {
+                      window.removeEventListener("pointermove", move);
+                      window.removeEventListener("pointerup", up);
+                    };
+                    window.addEventListener("pointermove", move);
+                    window.addEventListener("pointerup", up);
+                  }}
+                  className="absolute inset-x-0 -bottom-1 h-2 cursor-row-resize hover:bg-sky-500/40"
+                  title="Drag to resize the track"
+                />
               </div>
             );
           })}
@@ -517,7 +591,7 @@ export default function Timeline({
                 <div
                   key={id}
                   {...mediaDrop(row)}
-                  className={`absolute inset-x-0 rounded ${dropRow === id ? "bg-sky-500/20 ring-1 ring-sky-400" : "bg-slate-900/50"} ${locked[row.key] ? "opacity-60" : ""}`}
+                  className={`absolute inset-x-0 rounded ${dropRow === id ? "bg-sky-500/20 ring-1 ring-sky-400" : "bg-slate-900/50"} ${locked[row.key] ? "opacity-60" : ""} ${hidden.includes(row.key) ? "opacity-35 grayscale" : ""} ${row.fresh ? "border border-dashed border-sky-400/60 bg-sky-500/10" : ""}`}
                   style={{ top: row.top + 8, height: row.height }}
                   onPointerDown={(e) => {
                     if (e.target !== e.currentTarget) return;
@@ -545,6 +619,8 @@ export default function Timeline({
               className={`pointer-events-none absolute left-[6px] top-5 w-0.5 ${cuts.some((c) => Math.abs(c - time) < 0.02) ? "bg-yellow-300" : "bg-white"}`}
               style={{ height: rowsHeight + 16 }}
             />
+            {/* a wider, invisible strip: grab the playhead anywhere along the line */}
+            <div {...dragProps({ kind: "scrub" })} className="absolute left-0 top-5 w-3.5" style={{ height: rowsHeight + 16, cursor: "col-resize" }} title="Drag to move through the video" />
           </div>
         </div>
       </div>

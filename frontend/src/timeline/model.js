@@ -256,6 +256,8 @@ export function fromProject(project, words) {
     lines: groupWords(words),
     voiceVolume: project.voice_volume,
     captions: structuredClone(project.captions),
+    voiceStart: project.voice_start ?? 0,
+    hidden: [...(project.hidden_tracks ?? [])],
   };
 }
 
@@ -268,6 +270,8 @@ export function toPayload(doc, includeWords) {
     words: includeWords ? flattenWords(doc.lines) : null,
     voice_volume: doc.voiceVolume,
     captions: doc.captions ?? null,
+    voice_start: doc.voiceStart ?? 0,
+    hidden_tracks: doc.hidden ?? [],
   };
 }
 
@@ -470,3 +474,22 @@ export function updateEffect(doc, id, changes) {
 export function setTransition(doc, name, index = null) {
   return { ...doc, scenes: doc.scenes.map((s, i) => (i > 0 && (index === null || i === index) ? { ...s, transition: name } : s)) };
 }
+
+// ------------------------------------------------------------------ voice, hidden tracks, lanes
+
+// Move the voiceover; its captions move with it (they are its words)
+export function moveVoice(doc, start) {
+  const next = round(Math.max(0, start));
+  const delta = next - (doc.voiceStart ?? 0);
+  if (!delta) return doc;
+  const shift = (w) => ({ ...w, start: round(Math.max(0, w.start + delta)), end: round(Math.max(0, w.end + delta)) });
+  return { ...doc, voiceStart: next, lines: doc.lines.map((l) => ({ ...l, words: l.words.map(shift) })) };
+}
+
+// Hide (or mute) a track; hidden tracks are left out of the exported video too
+export function toggleHidden(doc, track) {
+  const hidden = doc.hidden ?? [];
+  return { ...doc, hidden: hidden.includes(track) ? hidden.filter((t) => t !== track) : [...hidden, track] };
+}
+
+export const AUDIO_TRACKS = ["voice", "music", "sfx"];

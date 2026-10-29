@@ -141,6 +141,81 @@ export function effectLook(effects, time, width) {
       case "mirror":
         transforms.push("scaleX(-1)");
         break;
+      case "blink": {
+        const m = u % 2;
+        const lid = m < 0.5 ? Math.sin((Math.PI * m) / 0.5) * (0.5 + 0.5 * k) : 0;
+        layers.push(layer({ background: `linear-gradient(black ${lid * 50}%, transparent ${lid * 50}%, transparent ${100 - lid * 50}%, black ${100 - lid * 50}%)` }, id));
+        break;
+      }
+      case "cinematic-bars": {
+        const bar = (6 + 8 * k) * Math.min(1, u / 0.4);
+        layers.push(layer({ background: `linear-gradient(black ${bar}%, transparent ${bar}%, transparent ${100 - bar}%, black ${100 - bar}%)` }, id));
+        break;
+      }
+      case "film-grain":
+        noise = Math.max(noise, 0.15 + 0.25 * k);
+        break;
+      case "night-vision":
+        filters.push("grayscale(1) sepia(1) hue-rotate(60deg) saturate(3) brightness(1.1)");
+        layers.push(layer({ background: "radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.6) 100%)" }, id));
+        noise = Math.max(noise, 0.3 + 0.3 * k);
+        break;
+      case "thermal":
+        filters.push(`invert(1) hue-rotate(180deg) saturate(${2 + 2 * k}) contrast(1.4)`);
+        break;
+      case "posterize":
+        filters.push(`contrast(${1.3 + 0.5 * k}) saturate(1.4)`);
+        break;
+      case "rgb-shake":
+        transforms.push(`translateX(${(Math.floor(time * 10) % 2 ? 1 : -1) * width * 0.008 * (0.3 + k)}px)`);
+        filters.push("saturate(1.5)");
+        break;
+      case "earthquake": {
+        const a = width * 0.06 * (0.4 + k);
+        transforms.push(`translate(${a * Math.sin(time * 71) * Math.sin(time * 13)}px, ${a * Math.cos(time * 67) * Math.sin(time * 11)}px) scale(1.25)`);
+        break;
+      }
+      case "heartbeat": {
+        const b = u % 1;
+        const pulse = b < 0.12 ? Math.sin((Math.PI * b) / 0.12) : b >= 0.2 && b <= 0.32 ? 0.7 * Math.sin((Math.PI * (b - 0.2)) / 0.12) : 0;
+        transforms.push(`scale(${1 + (0.05 + 0.12 * k) * pulse})`);
+        break;
+      }
+      case "zoom-out":
+        transforms.push(`scale(${1 + (0.15 + 0.45 * k) * (1 - p)})`);
+        break;
+      case "lens-flare":
+        layers.push(layer({ background: `radial-gradient(circle at ${15 + 70 * p}% 30%, rgba(255,250,220,1), transparent 12%), linear-gradient(transparent 28%, rgba(255,240,200,0.6) 30%, transparent 32%)`, mixBlendMode: "screen", opacity: 0.3 + 0.7 * k }, id));
+        break;
+      case "sparkle":
+        noise = Math.max(noise, 0.12);
+        filters.push("brightness(1.08)");
+        break;
+      case "glow-pulse":
+        filters.push(`brightness(${1 + (0.05 + 0.15 * k) * (0.5 + 0.5 * Math.sin(time * 6))}) saturate(1.1)`);
+        break;
+      case "neon-edges":
+        filters.push("contrast(2) saturate(2.5) brightness(0.7)");
+        break;
+      case "sketch":
+        filters.push("grayscale(1) contrast(3) brightness(1.4) invert(0.1)");
+        break;
+      case "kaleidoscope":
+      case "split-screen":
+        filters.push("saturate(1.2)"); // the real look is in the hover preview and the export
+        break;
+      case "flip-vertical":
+        transforms.push("scaleY(-1)");
+        break;
+      case "warm":
+        layers.push(layer({ background: "#ff9a3c", opacity: 0.25 * k, mixBlendMode: "soft-light" }, id));
+        break;
+      case "cool":
+        layers.push(layer({ background: "#3c8dff", opacity: 0.3 * k, mixBlendMode: "soft-light" }, id));
+        break;
+      case "duotone":
+        filters.push(`grayscale(${k}) sepia(${0.6 * k}) hue-rotate(${280 * k}deg) saturate(${1 + 1.5 * k})`);
+        break;
       default:
         break;
     }

@@ -76,6 +76,11 @@ export default function RenderPanel({ project, onChange }) {
 
   return (
     <section className="mt-8 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+      {project.hidden_tracks?.length > 0 && (
+        <p className="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+          ⚠ Hidden or muted on the timeline, so left out of this video: <b>{project.hidden_tracks.join(", ")}</b>. Turn them back on in the Timeline step (👁 / 🔊).
+        </p>
+      )}
       <h2 className="font-semibold">Style & render</h2>
       <p className="mt-1 text-sm text-slate-400">
         Pick a template or mix your own look, make a quick preview, then the final video. Each scene can also have its

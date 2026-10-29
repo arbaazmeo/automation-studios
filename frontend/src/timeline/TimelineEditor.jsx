@@ -11,7 +11,7 @@ import LevelMeter from "./LevelMeter.jsx";
 import MediaBin from "./MediaBin.jsx";
 import {
   addOverlay, completeOrder, resetCaptionLook, sceneSpans, setCaptionLook, setWordLook,
-  addEffect, deleteEffect, sceneAt, setTransition, splitEffect, updateEffect, deleteClip, deleteLine, deleteOverlay, deleteScene, freeLayer, fromProject,
+  addEffect, deleteEffect, sceneAt, setTransition, splitEffect, updateEffect, moveVoice, toggleHidden, deleteClip, deleteLine, deleteOverlay, deleteScene, freeLayer, fromProject,
   moveTrack, setLineText, splitClip, splitLine, splitOverlay, splitScene, toPayload, updateClip, updateOverlay, updateScene,
 } from "./model.js";
 import { PLATFORMS } from "./PlatformOverlay.jsx";
@@ -66,6 +66,7 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
   const [platform, setPlatform] = useState("none");
   const [order, setOrder] = useState(() => completeOrder(remember(`tracks:${slug}`, null)));
   const [locked, setLocked] = useState(() => remember(`locks:${slug}`, {}));
+  const [heights, setHeights] = useState(() => remember("trackHeights", {}));
   const [timelineHeight, setTimelineHeight] = useState(() => remember("timelineHeight", 300));
   const [showMedia, setShowMedia] = useState(() => remember("showMedia", true));
   const [save, setSave] = useState({ state: "saved", error: "" });
@@ -78,8 +79,11 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
   const mixer = useRef(null);
   if (!mixer.current) mixer.current = createMixer();
 
-  const total = project.audio_duration ?? 0;
   const doc = draft ?? history?.present;
+  const voiceLength = project.audio_duration ?? 0;
+  const voiceStart = doc?.voiceStart ?? 0;
+  const total = voiceLength + voiceStart; // the video lasts until the voiceover ends
+  const hidden = doc?.hidden ?? [];
 
   // ---------------------------------------------------------------- loading
 
@@ -118,6 +122,7 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
 
   useEffect(() => store(`tracks:${slug}`, order), [order]);
   useEffect(() => store(`locks:${slug}`, locked), [locked]);
+  useEffect(() => store("trackHeights", heights), [heights]);
   useEffect(() => store("showMedia", showMedia), [showMedia]);
 
   // ---------------------------------------------------------------- editing + saving
@@ -165,37 +170,51 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
 
   const seek = useCallback(
     (t) => {
-      const clamped = Math.max(0, Math.min(total, t));
-      setTime(clamped);
-      if (voice.current) voice.current.currentTime = clamped;
+      setTime(Math.max(0, Math.min(total, t)));
     },
     [total],
   );
 
+  // The editor's own clock: time moves on while playing (the voice may start later)
+  const timeRef = useRef(0);
+  timeRef.current = time;
   useEffect(() => {
-    const el = voice.current;
-    if (!el) return undefined;
-    if (!playing) {
-      el.pause();
-      return undefined;
-    }
+    if (!playing) return undefined;
     mixer.current.resume();
-    setVolume(mixer.current, el, doc?.voiceVolume ?? 1);
-    if (time >= total - 0.05) seek(0);
-    el.play().catch(() => setPlaying(false));
+    const from = timeRef.current >= total - 0.05 ? 0 : timeRef.current;
+    const began = performance.now();
     let frame;
     const tick = () => {
-      setTime(el.currentTime);
-      if (el.ended) setPlaying(false);
-      else frame = requestAnimationFrame(tick);
+      const t = from + (performance.now() - began) / 1000;
+      if (t >= total) {
+        setTime(total);
+        setPlaying(false);
+        return;
+      }
+      setTime(t);
+      frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [playing]);
 
+  // The voiceover follows the clock, like the music clips do
   useEffect(() => {
-    if (voice.current && doc) setVolume(playing ? mixer.current : null, voice.current, doc.voiceVolume);
-  }, [doc?.voiceVolume]);
+    const el = voice.current;
+    if (!el) return;
+    const local = time - voiceStart;
+    const inside = local >= 0 && local < voiceLength;
+    setVolume(playing ? mixer.current : null, el, hidden.includes("voice") ? 0 : doc?.voiceVolume ?? 1);
+    if (!playing || !inside) {
+      if (!el.paused) el.pause();
+      if (!playing && inside && Math.abs(el.currentTime - local) > 0.05) el.currentTime = local;
+      return;
+    }
+    if (el.paused) {
+      el.currentTime = local;
+      el.play().catch(() => {});
+    } else if (Math.abs(el.currentTime - local) > 0.25) el.currentTime = local;
+  });
 
   // ---------------------------------------------------------------- actions
 
@@ -348,6 +367,7 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
     updateClip: (id, changes) => commit(updateClip(doc, id, changes)),
     setLineText: (id, text) => commit(setLineText(doc, id, text)),
     setVoiceVolume: (v) => commit({ ...doc, voiceVolume: v }),
+    setVoiceStart: (v) => commit(moveVoice(doc, v)),
     frameRatio: () => ({ "16:9": 16 / 9, "9:16": 9 / 16, "1:1": 1 })[aspect],
     replacePicture: async (target, file) => {
       try {
@@ -572,7 +592,7 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
               ⛶
             </ToolButton>
           </div>
-          <audio ref={voice} src={`/api/projects/${slug}/files/${project.audio}`} preload="auto" crossOrigin="anonymous" onLoadedMetadata={(e) => (e.currentTarget.currentTime = time)} />
+          <audio ref={voice} src={`/api/projects/${slug}/files/${project.audio}`} preload="auto" crossOrigin="anonymous" onLoadedMetadata={(e) => (e.currentTarget.currentTime = Math.max(0, time - voiceStart))} />
         </section>
         <aside className="editor-scroll w-[340px] shrink-0 overflow-y-auto border-l border-slate-800 bg-slate-900/60 p-4">
           <Inspector
@@ -654,6 +674,12 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
                 effectNames={Object.fromEntries(effectCatalog.map((e) => [e.id, e.name]))}
                 onDropEffect={addEffectAt}
                 voiceVolume={doc.voiceVolume}
+                voiceStart={voiceStart}
+                voiceLength={voiceLength}
+                hidden={hidden}
+                onToggleHidden={(track) => commit(toggleHidden(doc, track))}
+                heights={heights}
+                onResizeTrack={(track, h) => setHeights((all) => ({ ...all, [track]: h }))}
                 order={order}
                 onReorder={(track, to) => setOrder((o) => moveTrack(o, track, to))}
                 locked={locked}

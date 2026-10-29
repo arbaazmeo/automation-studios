@@ -7,6 +7,7 @@ import {
   addOverlay, completeOrder, deleteOverlay, freeLayer, moveOverlay, moveTrack, splitOverlay,
   trimOverlayEnd, trimOverlayStart, cleanLook, resetCaptionLook, setCaptionLook, setWordLook,
   addEffect, deleteEffect, moveEffect, setTransition, splitEffect, trimEffectEnd, trimEffectStart,
+  moveVoice, toggleHidden,
 } from "./model.js";
 
 const TOTAL = 10;
@@ -143,7 +144,7 @@ describe("snapping and saving", () => {
   it("round-trips a project", () => {
     const project = { scenes: [scene(0, "a")], audio_clips: [clip()], voice_volume: 0.9 };
     const d = fromProject(project, [word("Hi", 0, 0.5)]);
-    expect(toPayload(d, true)).toEqual({ scenes: project.scenes, audio_clips: project.audio_clips, overlays: [], effects: [], words: [word("Hi", 0, 0.5)], voice_volume: 0.9, captions: null });
+    expect(toPayload(d, true)).toEqual({ scenes: project.scenes, audio_clips: project.audio_clips, overlays: [], effects: [], words: [word("Hi", 0, 0.5)], voice_volume: 0.9, captions: null, voice_start: 0, hidden_tracks: [] });
     expect(toPayload(d, false).words).toBeNull();
   });
 });
@@ -252,5 +253,21 @@ describe("video effects", () => {
   it("puts a transition on every cut or on one scene", () => {
     expect(setTransition(doc(), "spin").scenes.map((s) => s.transition)).toEqual(["fade", "spin", "spin"]);
     expect(setTransition(doc(), "spin", 2).scenes.map((s) => s.transition)).toEqual(["fade", "fade", "spin"]);
+  });
+});
+
+describe("voice and hidden tracks", () => {
+  it("moves the voiceover and its captions together", () => {
+    const d = { ...doc(), voiceStart: 0, lines: groupWords([word("Hi", 0.5, 1), word("there.", 1, 1.5)]) };
+    const moved = moveVoice(d, 2);
+    expect(moved.voiceStart).toBe(2);
+    expect(moved.lines[0].words.map((w) => [w.start, w.end])).toEqual([[2.5, 3], [3, 3.5]]);
+    expect(moveVoice(moved, -5).voiceStart).toBe(0);
+  });
+
+  it("hides and shows tracks", () => {
+    const d = toggleHidden({ ...doc(), hidden: [] }, "music");
+    expect(d.hidden).toEqual(["music"]);
+    expect(toggleHidden(d, "music").hidden).toEqual([]);
   });
 });
