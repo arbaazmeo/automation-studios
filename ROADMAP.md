@@ -256,12 +256,21 @@ templates, names or artwork.
 - ✅ Timeline extra: the playhead **stops at every cut** while you drag it (like CapCut),
   cut markers on the ruler, ↑ / ↓ jump to the previous / next cut
 
-### Phase 9 — Effects & transitions pack
-- Effects on any clip or time range: black noise/static, fade in/out (black/white), glitch,
-  RGB split, shake, flash, zoom blur, light leak, film burn, VHS…
-- Extra transitions: spin, pull in/out, blur zoom, flash, glitch
-- Hover preview for every effect and transition
-- **Done when:** you can drop an effect on part of a scene and preview it in a second
+### Phase 9 — Effects & transitions pack ✅
+- ✅ **Effects track**: 27 effects on any stretch of the video, across scene cuts:
+  - Basic: fade in/out from black or white, flash, strobe
+  - Retro: TV static, black noise, VHS, old film
+  - Glitch: glitch, RGB split, pixelate
+  - Motion: shake, zoom pulse, zoom in, zoom blur
+  - Light: light leak, film burn, dream glow
+  - Colour: black & white, sepia, invert, colour cycle, blur, vignette, mirror
+- ✅ Each effect: move, trim, split, delete, change effect, intensity (0–100)
+- ✅ 6 new transitions made by the app: flash, glitch, spin, pull in, pull out, zoom blur
+  (65 transitions in total); Transitions tab applies to one scene or to every scene
+- ✅ **Hover previews** for every effect and transition, rendered on your own pictures
+  (2 seconds, cached); live quick versions in the editor's player
+- ✅ Effects are rendered on the whole video's clock, so they line up exactly with
+  captions and cross scene cuts; tests render every effect and check the pixels
 
 ### Phase 10 — Text & overlays
 - Titles, lower-thirds, sticker/emoji images, logo watermark, each with animations

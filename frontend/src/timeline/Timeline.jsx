@@ -4,11 +4,12 @@
 import { useEffect, useRef, useState } from "react";
 
 import { timecode } from "../api.js";
+import { EFFECT_TYPE } from "./FxGallery.jsx";
 import { MEDIA_TYPE } from "./MediaBin.jsx";
 import {
   clipLength, isVideo, lineEnd, lineStart, lineText, moveClip, moveCut, moveLine, moveOverlay, overlayEnd,
   sceneAt, sceneSpans, snap, snapPoints, swapScenes, trimClipEnd, trimClipStart, trimLine, trimOverlayEnd,
-  trimOverlayStart, updateOverlay,
+  trimOverlayStart, updateOverlay, moveEffect, trimEffectStart, trimEffectEnd,
 } from "./model.js";
 
 export const HEAD = 172; // width of the track names column (px)
@@ -17,6 +18,7 @@ const EDGE = 7; // grab zone for trimming (px)
 const GAP = 4;
 const TRACK = {
   captions: { label: "Captions", icon: "T", height: 34 },
+  effects: { label: "Effects", icon: "✨", height: 30 },
   overlay: { label: "Overlay", icon: "◫", height: 46 },
   picture: { label: "Picture", icon: "▣", height: 60 },
   voice: { label: "Voiceover", icon: "◉", height: 52 },
@@ -60,6 +62,7 @@ export function Wave({ wave, from = 0, length, loop, fileDuration, width, height
 export default function Timeline({
   doc, total, time, zoom, setZoom, durations, waves, selection, onSelect, onSeek, onDraft, onCommit, snapping, slug,
   captionsOn, voiceVolume, order, onReorder, locked, onLock, onDropMedia, height: areaHeight, cuts = [],
+  effectNames = {}, onDropEffect,
 }) {
   const scroller = useRef(null);
   const names = useRef(null);
@@ -207,6 +210,26 @@ export default function Timeline({
           point = a.point;
           next = trimOverlayEnd(base, d.id, a.time, durations[o.media], total);
         }
+      } else if (d.kind.startsWith("ef")) {
+        const fx = base.effects.find((v) => v.id === d.id);
+        const skip = { effect: d.id };
+        const end = fx.start + fx.duration;
+        if (d.kind === "ef-move") {
+          let s = fx.start + dt;
+          const a = snapTo(s, skip);
+          const b = snapTo(s + fx.duration, skip);
+          if (a.point !== null) [s, point] = [a.time, a.point];
+          else if (b.point !== null) [s, point] = [b.time - fx.duration, b.point];
+          next = moveEffect(base, d.id, s, total);
+        } else if (d.kind === "ef-start") {
+          const a = snapTo(fx.start + dt, skip);
+          point = a.point;
+          next = trimEffectStart(base, d.id, a.time);
+        } else {
+          const a = snapTo(end + dt, skip);
+          point = a.point;
+          next = trimEffectEnd(base, d.id, a.time, total);
+        }
       } else if (d.kind.startsWith("line")) {
         const line = base.lines.find((l) => l.id === d.id);
         const skip = { line: d.id };
@@ -253,7 +276,8 @@ export default function Timeline({
 
   const mediaDrop = (row) => ({
     onDragOver: (e) => {
-      if (!e.dataTransfer.types.includes(MEDIA_TYPE) || locked[row.key]) return;
+      const wanted = row.kind === "effects" ? EFFECT_TYPE : MEDIA_TYPE;
+      if (!e.dataTransfer.types.includes(wanted) || locked[row.key]) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = "copy";
       setDropRow(row.kind === "overlay" ? `overlay${row.layer}` : row.key);
@@ -261,6 +285,14 @@ export default function Timeline({
     onDragLeave: () => setDropRow(null),
     onDrop: (e) => {
       setDropRow(null);
+      if (row.kind === "effects") {
+        const fx = e.dataTransfer.getData(EFFECT_TYPE);
+        if (fx) {
+          e.preventDefault();
+          onDropEffect(JSON.parse(fx).kind, timeAt(e.clientX));
+        }
+        return;
+      }
       const raw = e.dataTransfer.getData(MEDIA_TYPE);
       if (!raw) return;
       e.preventDefault();
@@ -353,6 +385,25 @@ export default function Timeline({
             </div>
           );
         });
+    }
+    if (row.kind === "effects") {
+      return doc.effects.map((fx) => {
+        const w = Math.max(6, fx.duration * zoom);
+        const select = { type: "effect", id: fx.id };
+        return (
+          <div
+            key={fx.id}
+            {...dragProps({ kind: "ef-move", id: fx.id, select }, row.key)}
+            className={`absolute top-0 h-full cursor-grab overflow-hidden rounded-md border border-pink-400/60 bg-gradient-to-r from-pink-700/80 to-violet-700/80 active:cursor-grabbing ${isSelected("effect", fx.id) ? "ring-2 ring-white" : ""}`}
+            style={{ left: x(fx.start), width: w }}
+            title={`${effectNames[fx.kind] ?? fx.kind} · ${timecode(fx.start)} – ${timecode(fx.start + fx.duration)}`}
+          >
+            <span className="pointer-events-none block truncate px-2 pt-1.5 text-[11px] font-medium text-white">✨ {effectNames[fx.kind] ?? fx.kind}</span>
+            <div {...dragProps({ kind: "ef-start", id: fx.id, select }, row.key)} className="absolute inset-y-0 left-0 cursor-ew-resize hover:bg-white/30" style={{ width: EDGE }} />
+            <div {...dragProps({ kind: "ef-end", id: fx.id, select }, row.key)} className="absolute inset-y-0 right-0 cursor-ew-resize hover:bg-white/30" style={{ width: EDGE }} />
+          </div>
+        );
+      });
     }
     if (row.kind === "captions") {
       return doc.lines.map((line) => {
@@ -475,6 +526,9 @@ export default function Timeline({
                   }}
                 >
                   {rowContent(row)}
+                  {row.kind === "effects" && !doc.effects.length && (
+                    <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[11px] text-slate-600">Drag effects here (Effects tab on the left)</span>
+                  )}
                   {row.kind === "overlay" && !doc.overlays.some((o) => o.layer === row.layer) && (
                     <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[11px] text-slate-600">Drag pictures or clips here to put them on top</span>
                   )}

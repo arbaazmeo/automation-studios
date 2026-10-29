@@ -240,6 +240,7 @@ export function snap(time, points, within) {
 export function snapPoints(doc, total, playhead, lengthOf, skip = {}) {
   const points = [0, total, playhead];
   for (const o of doc.overlays ?? []) if (o.id !== skip.overlay) points.push(o.start, o.start + o.duration);
+  for (const e of doc.effects ?? []) if (e.id !== skip.effect) points.push(e.start, e.start + e.duration);
   doc.scenes.forEach((s, i) => i > 0 && i !== skip.scene && points.push(s.start));
   for (const line of doc.lines) if (line.id !== skip.line) points.push(lineStart(line), lineEnd(line));
   for (const clip of doc.clips) if (clip.id !== skip.clip) points.push(clip.start, clip.start + lengthOf(clip));
@@ -251,6 +252,7 @@ export function fromProject(project, words) {
     scenes: project.scenes.map((s) => ({ ...s })),
     clips: project.audio_clips.map((c) => ({ ...c })),
     overlays: (project.overlays ?? []).map((o) => structuredClone(o)),
+    effects: (project.effects ?? []).map((e) => ({ ...e })),
     lines: groupWords(words),
     voiceVolume: project.voice_volume,
     captions: structuredClone(project.captions),
@@ -262,6 +264,7 @@ export function toPayload(doc, includeWords) {
     scenes: doc.scenes,
     audio_clips: doc.clips,
     overlays: doc.overlays,
+    effects: doc.effects ?? [],
     words: includeWords ? flattenWords(doc.lines) : null,
     voice_volume: doc.voiceVolume,
     captions: doc.captions ?? null,
@@ -356,7 +359,7 @@ export function updateOverlay(doc, id, changes) {
 
 // ------------------------------------------------------------------ track order
 
-export const BASE_TRACKS = ["captions", "overlays", "picture", "voice", "music", "sfx"];
+export const BASE_TRACKS = ["captions", "effects", "overlays", "picture", "voice", "music", "sfx"];
 
 // A saved order (from an older version, or with names missing) → a complete one
 export function completeOrder(saved) {
@@ -408,4 +411,62 @@ export function setWordLook(doc, lineId, index, changes) {
   const line = doc.lines[i];
   const words = line.words.map((w, j) => (j === index ? { ...w, word_look: changes === null ? null : cleanLook({ ...w.word_look, ...changes }) } : w));
   return replaceLine(doc, i, { ...line, words });
+}
+
+// ------------------------------------------------------------------ video effects
+
+const findEffect = (doc, id) => doc.effects.findIndex((e) => e.id === id);
+const replaceEffect = (doc, id, effect) => ({ ...doc, effects: doc.effects.map((e) => (e.id === id ? effect : e)) });
+
+export function addEffect(doc, kind, start, total, duration = 2, intensity = 60) {
+  const s = round(Math.max(0, Math.min(start, total - MIN_CLIP)));
+  const effect = { id: newId(), kind, start: s, duration: round(Math.max(MIN_CLIP, Math.min(duration, total - s))), intensity };
+  return { doc: { ...doc, effects: [...doc.effects, effect] }, id: effect.id };
+}
+
+export function moveEffect(doc, id, start, total) {
+  const i = findEffect(doc, id);
+  if (i < 0) return null;
+  const e = doc.effects[i];
+  return replaceEffect(doc, id, { ...e, start: round(clamp(start, 0, Math.max(0, total - MIN_CLIP))) });
+}
+
+export function trimEffectStart(doc, id, start) {
+  const i = findEffect(doc, id);
+  if (i < 0) return null;
+  const e = doc.effects[i];
+  const end = e.start + e.duration;
+  const s = clamp(start, 0, end - MIN_CLIP);
+  return replaceEffect(doc, id, { ...e, start: round(s), duration: round(end - s) });
+}
+
+export function trimEffectEnd(doc, id, end, total) {
+  const i = findEffect(doc, id);
+  if (i < 0) return null;
+  const e = doc.effects[i];
+  return replaceEffect(doc, id, { ...e, duration: round(clamp(end - e.start, MIN_CLIP, Math.max(MIN_CLIP, total - e.start))) });
+}
+
+export function splitEffect(doc, id, t) {
+  const i = findEffect(doc, id);
+  if (i < 0) return null;
+  const e = doc.effects[i];
+  if (t - e.start < MIN_CLIP || e.start + e.duration - t < MIN_CLIP) return null;
+  const second = { ...e, id: newId(), start: round(t), duration: round(e.start + e.duration - t) };
+  const effects = [...doc.effects.slice(0, i), { ...e, duration: round(t - e.start) }, second, ...doc.effects.slice(i + 1)];
+  return { doc: { ...doc, effects }, id: second.id };
+}
+
+export function deleteEffect(doc, id) {
+  return findEffect(doc, id) < 0 ? null : { ...doc, effects: doc.effects.filter((e) => e.id !== id) };
+}
+
+export function updateEffect(doc, id, changes) {
+  const i = findEffect(doc, id);
+  return i < 0 ? null : replaceEffect(doc, id, { ...doc.effects[i], ...changes });
+}
+
+// Put one transition on every cut (index > 0), or on one scene
+export function setTransition(doc, name, index = null) {
+  return { ...doc, scenes: doc.scenes.map((s, i) => (i > 0 && (index === null || i === index) ? { ...s, transition: name } : s)) };
 }

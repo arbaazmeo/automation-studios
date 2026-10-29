@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { setVolume } from "./audioGraph.js";
 import ChromaCanvas from "./ChromaCanvas.jsx";
+import { effectLook } from "./effectPreview.jsx";
 import { clipLength, flattenWords, sceneSpans } from "./model.js";
 import PlatformOverlay from "./PlatformOverlay.jsx";
 import { effectiveLook } from "../components/CaptionLookEditor.jsx";
@@ -354,6 +355,8 @@ export default function PreviewPlayer({ project, doc, time, playing, aspect, sty
   const overlays = (doc.overlays ?? [])
     .filter((o) => time >= o.start && time < o.start + o.duration)
     .sort((a, b) => a.layer - b.layer || a.start - b.start);
+  const activeEffects = (doc.effects ?? []).filter((e) => time >= e.start && time < e.start + e.duration);
+  const fxLook = effectLook(activeEffects, time, frame.width);
   const captions = doc.captions ?? project.captions;
   const style = styles.find((s) => s.name === captions.style) ?? styles[0];
   const selectedWords = useMemo(() => new Set(doc.lines.find((l) => l.id === selectedLine)?.words ?? []), [doc.lines, selectedLine]);
@@ -361,6 +364,8 @@ export default function PreviewPlayer({ project, doc, time, playing, aspect, sty
   return (
     <div ref={box} className="relative flex h-full w-full items-center justify-center">
       <div data-frame className="relative select-none overflow-hidden bg-black shadow-2xl ring-1 ring-white/10" style={{ width: frame.width, height: frame.height, isolation: "isolate" }}>
+        {/* pictures + overlays, with the video effects on top (captions stay clean, as in the render) */}
+        <div className="absolute inset-0 overflow-hidden" style={{ filter: fxLook.filter, transform: fxLook.transform, isolation: "isolate" }}>
         {layers.map((l) => {
           const scene = doc.scenes[l.index];
           return (
@@ -381,6 +386,8 @@ export default function PreviewPlayer({ project, doc, time, playing, aspect, sty
         {overlays.map((o) => (
           <MediaLayer key={o.id} slug={project.slug} media={o.media} visual={o.visual} overlay local={o.offset + (time - o.start)} playing={playing} frame={frame} />
         ))}
+          {fxLook.layers}
+        </div>
         {captions.enabled && style && words.length > 0 && (
           <CaptionOverlay words={words} style={style} captions={captions} aspect={aspect} time={time} width={frame.width} height={frame.height} onDrag={onCaptionDrag} selectedWords={selectedWords} />
         )}

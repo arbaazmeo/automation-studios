@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { api, formatTime, upload } from "../api.js";
 import SoundBrowser from "../components/SoundBrowser.jsx";
+import { EffectsGallery, TransitionsGallery } from "./FxGallery.jsx";
 
 export const MEDIA_TYPE = "application/x-studio-media";
 
@@ -37,7 +38,7 @@ function Tile({ slug, item, onAddOverlay, onUseForScene, canUse }) {
   );
 }
 
-export default function MediaBin({ slug, onAddOverlay, onUseForScene, canUse, onAddSound }) {
+export default function MediaBin({ slug, onAddOverlay, onUseForScene, canUse, onAddSound, fx }) {
   const [tab, setTab] = useState("media");
   const [media, setMedia] = useState(null);
   const [kind, setKind] = useState("music");
@@ -66,12 +67,14 @@ export default function MediaBin({ slug, onAddOverlay, onUseForScene, canUse, on
   const TABS = [
     ["media", "▣", "Media"],
     ["audio", "♫", "Audio"],
+    ["effects", "✨", "Effects"],
+    ["transitions", "⇄", "Transitions"],
   ];
   return (
     <div className="flex h-full min-h-0">
       <nav className="flex w-14 shrink-0 flex-col items-center gap-1 border-r border-slate-800 bg-slate-900/80 py-2">
         {TABS.map(([id, glyph, label]) => (
-          <button key={id} type="button" onClick={() => setTab(id)} className={`flex w-12 flex-col items-center rounded-lg py-1.5 text-[10px] transition ${tab === id ? "bg-sky-500/15 text-sky-300" : "text-slate-400 hover:bg-slate-800 hover:text-white"}`}>
+          <button key={id} type="button" onClick={() => setTab(id)} className={`flex w-12 flex-col items-center rounded-lg py-1.5 text-[9px] transition ${tab === id ? "bg-sky-500/15 text-sky-300" : "text-slate-400 hover:bg-slate-800 hover:text-white"}`}>
             <span className="text-base leading-none">{glyph}</span>
             {label}
           </button>
@@ -104,6 +107,19 @@ export default function MediaBin({ slug, onAddOverlay, onUseForScene, canUse, on
             </div>
             <p className="mt-3 text-[11px] text-slate-600">Tip: drag a picture onto the Picture track to replace that scene, or onto Overlay to put it on top.</p>
           </div>
+        )}
+        {tab === "effects" && <EffectsGallery slug={slug} aspect={fx.aspect} time={fx.time} onAdd={fx.onAddEffect} />}
+        {tab === "transitions" && (
+          <TransitionsGallery
+            slug={slug}
+            aspect={fx.aspect}
+            time={fx.time}
+            transitions={fx.transitions}
+            current={fx.currentTransition}
+            target={fx.transitionTarget}
+            onApply={fx.onApplyTransition}
+            onApplyAll={fx.onApplyAllTransitions}
+          />
         )}
         {tab === "audio" && (
           <div className="[&_.grid]:grid-cols-1">

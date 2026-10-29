@@ -6,6 +6,7 @@ import {
   toPayload, trimClipEnd, trimClipStart, trimLine,
   addOverlay, completeOrder, deleteOverlay, freeLayer, moveOverlay, moveTrack, splitOverlay,
   trimOverlayEnd, trimOverlayStart, cleanLook, resetCaptionLook, setCaptionLook, setWordLook,
+  addEffect, deleteEffect, moveEffect, setTransition, splitEffect, trimEffectEnd, trimEffectStart,
 } from "./model.js";
 
 const TOTAL = 10;
@@ -142,7 +143,7 @@ describe("snapping and saving", () => {
   it("round-trips a project", () => {
     const project = { scenes: [scene(0, "a")], audio_clips: [clip()], voice_volume: 0.9 };
     const d = fromProject(project, [word("Hi", 0, 0.5)]);
-    expect(toPayload(d, true)).toEqual({ scenes: project.scenes, audio_clips: project.audio_clips, overlays: [], words: [word("Hi", 0, 0.5)], voice_volume: 0.9, captions: null });
+    expect(toPayload(d, true)).toEqual({ scenes: project.scenes, audio_clips: project.audio_clips, overlays: [], effects: [], words: [word("Hi", 0, 0.5)], voice_volume: 0.9, captions: null });
     expect(toPayload(d, false).words).toBeNull();
   });
 });
@@ -196,13 +197,13 @@ describe("overlays", () => {
 
 describe("track order", () => {
   it("fills in missing tracks and drops unknown ones", () => {
-    expect(completeOrder(["picture", "captions", "bogus"])).toEqual(["picture", "captions", "overlays", "voice", "music", "sfx"]);
-    expect(completeOrder(null)).toEqual(["captions", "overlays", "picture", "voice", "music", "sfx"]);
+    expect(completeOrder(["picture", "captions", "bogus"])).toEqual(["picture", "captions", "effects", "overlays", "voice", "music", "sfx"]);
+    expect(completeOrder(null)).toEqual(["captions", "effects", "overlays", "picture", "voice", "music", "sfx"]);
   });
 
   it("moves a track", () => {
     const order = completeOrder(null);
-    expect(moveTrack(order, "captions", 2)).toEqual(["overlays", "picture", "captions", "voice", "music", "sfx"]);
+    expect(moveTrack(order, "captions", 2)).toEqual(["effects", "overlays", "captions", "picture", "voice", "music", "sfx"]);
     expect(moveTrack(order, "captions", 99)).toBe(order);
   });
 });
@@ -229,5 +230,27 @@ describe("caption looks", () => {
     expect(d.lines[0].words[1].word_look).toEqual({ emphasis: true });
     expect(setWordLook(d, d0.lines[0].id, 1, null).lines[0].words[1].word_look).toBeNull();
     expect(cleanLook({ a: null })).toBeNull();
+  });
+});
+
+describe("video effects", () => {
+  const base = () => ({ ...doc(), effects: [] });
+
+  it("adds, moves, trims, splits and deletes", () => {
+    let { doc: d, id } = addEffect(base(), "glitch", 3, TOTAL);
+    expect(d.effects[0]).toMatchObject({ kind: "glitch", start: 3, duration: 2, intensity: 60 });
+    expect(addEffect(base(), "flash", 9.5, TOTAL).doc.effects[0].duration).toBe(0.5);
+    expect(moveEffect(d, id, 20, TOTAL).effects[0].start).toBe(9.9);
+    d = trimEffectStart(d, id, 4);
+    expect(d.effects[0]).toMatchObject({ start: 4, duration: 1 });
+    expect(trimEffectEnd(d, id, 99, TOTAL).effects[0].duration).toBe(6);
+    const { doc: s } = splitEffect(trimEffectEnd(d, id, 8, TOTAL), id, 6);
+    expect(s.effects.map((e) => [e.start, e.duration])).toEqual([[4, 2], [6, 2]]);
+    expect(deleteEffect(s, id).effects).toHaveLength(1);
+  });
+
+  it("puts a transition on every cut or on one scene", () => {
+    expect(setTransition(doc(), "spin").scenes.map((s) => s.transition)).toEqual(["fade", "spin", "spin"]);
+    expect(setTransition(doc(), "spin", 2).scenes.map((s) => s.transition)).toEqual(["fade", "fade", "spin"]);
   });
 });

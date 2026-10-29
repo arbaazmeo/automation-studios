@@ -562,7 +562,57 @@ function Volume({ value, onCommit, max = 1.5 }) {
   return <SliderRow label="Volume" value={value} min={0} max={max} step={0.01} scale={100} suffix="%" onCommit={onCommit} />;
 }
 
-export default function Inspector({ selection, doc, total, options, slug, durations, time, actions, captionKit }) {
+function EffectInspector({ fx, total, time, actions, catalog }) {
+  const info = catalog.find((e) => e.id === fx.kind);
+  const categories = [...new Set(catalog.map((e) => e.category))];
+  return (
+    <div className="space-y-4">
+      <div>
+        <span className="rounded bg-pink-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-pink-300">Effect · {info?.category}</span>
+        <h3 className="mt-1 font-semibold">✨ {info?.name ?? fx.kind}</h3>
+        <p className="text-xs text-slate-500">{info?.description}</p>
+      </div>
+      <label className="block text-xs text-slate-400">
+        Effect
+        <select value={fx.kind} onChange={(e) => actions.updateEffect(fx.id, { kind: e.target.value })} className={`${field} mt-1`}>
+          {categories.map((c) => (
+            <optgroup key={c} label={c}>
+              {catalog
+                .filter((e) => e.category === c)
+                .map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name}
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      <SliderRow label="Intensity" value={fx.intensity} onLive={(n) => actions.updateEffect(fx.id, { intensity: n }, true)} onCommit={(n) => actions.updateEffect(fx.id, { intensity: Math.round(n) })} />
+      <div className="grid grid-cols-2 gap-3 text-xs text-slate-400">
+        <label>
+          Starts at (s)
+          <Stepper value={fx.start} step={0.1} min={0} max={total} width="w-full" onCommit={(n) => actions.updateEffect(fx.id, { start: n })} />
+        </label>
+        <label>
+          Length (s)
+          <Stepper value={fx.duration} step={0.1} min={0.1} max={total} width="w-full" onCommit={(n) => actions.updateEffect(fx.id, { duration: n })} />
+        </label>
+      </div>
+      <div className="flex gap-2">
+        <Button size="sm" className="flex-1" onClick={actions.split}>
+          ✂ Split at {formatTime(time)}
+        </Button>
+        <Button size="sm" variant="danger" onClick={actions.remove}>
+          Delete
+        </Button>
+      </div>
+      <p className="text-[11px] text-slate-500">The player shows a quick version; the exported video shows the exact effect. Point at effects in the Effects tab to see the real thing.</p>
+    </div>
+  );
+}
+
+export default function Inspector({ selection, doc, total, options, slug, durations, time, actions, captionKit, effectCatalog = [] }) {
   const line = selection?.type === "line" ? doc.lines.find((l) => l.id === selection.id) : null;
 
   if (!selection) return <Shortcuts />;
@@ -573,6 +623,11 @@ export default function Inspector({ selection, doc, total, options, slug, durati
   if (selection.type === "overlay") {
     const item = doc.overlays.find((o) => o.id === selection.id);
     if (item) return <PictureInspector key={item.id} kind="overlay" item={item} doc={doc} total={total} options={options} slug={slug} time={time} actions={actions} durations={durations} />;
+  }
+
+  if (selection.type === "effect") {
+    const fx = doc.effects.find((e) => e.id === selection.id);
+    if (fx) return <EffectInspector fx={fx} total={total} time={time} actions={actions} catalog={effectCatalog} />;
   }
 
   if (selection.type === "clip") {
