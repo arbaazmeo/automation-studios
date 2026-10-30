@@ -201,3 +201,25 @@ def test_themes(client, media_project):
     assert cleared.style_preset is None and cleared.fx == ["vivid", "grain"]
     with pytest.raises(TimelineError, match="Unknown FX"):
         apply_edit(media_project, "media", TimelineEdit(scenes=project.scenes, fx=["glitter"]))
+
+
+def test_faster_exports(client, tmp_path, monkeypatch):
+    """Colour looks are split off (done once per picture), and a graphics-card encoder
+    that fails mid-export falls back to the processor without the user noticing."""
+    from studio import export as export_module
+    from studio.effects import colour_fx_filter, frame_fx_filter
+
+    assert colour_fx_filter(["grain", "warm", "vivid"]) == (
+        "colorbalance=rs=0.08:gs=0.02:bs=-0.08,eq=saturation=1.35:contrast=1.08"
+    )
+    assert frame_fx_filter(["grain", "warm"]) == "noise=alls=10:allf=t+u"
+
+    # pretend this computer has an NVIDIA card whose encoder then breaks
+    monkeypatch.setattr(export_module, "gpu_encoder", lambda codec: "h264_nvenc")
+    assert export_module.encoder_args(VideoExport())[1] == "h264_nvenc"
+    out = tmp_path / "gpu"
+    settings = {"name": "gpu", "folder": str(out), "video": {"resolution": "480p"}}
+    assert client.post("/api/projects/media/export", json=settings).status_code == 202
+    status = wait(client)
+    assert status["state"] == "done", status["error"]
+    assert probe(out / "gpu.mp4")[0]["codec_name"] == "h264"

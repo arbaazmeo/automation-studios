@@ -47,7 +47,6 @@ AUDIO = {
     "aac": (".m4a", ["-c:a", "aac", "-b:a", "256k"]),
     "flac": (".flac", ["-c:a", "flac"]),
 }
-COVER_FRAMES = 3  # the cover is shown on the first few frames (what platforms pick up)
 
 
 class VideoExport(BaseModel):
@@ -116,7 +115,11 @@ def codec_encoder(codec: Codec) -> str | None:
 
 
 def available_codecs() -> dict[str, bool]:
-    return {codec: codec_encoder(codec) is not None for codec in ("h264", "hevc", "av1", "rle")}
+    return {
+        codec: codec_encoder(codec) is not None
+        or (codec != "rle" and gpu_encoder(codec) is not None)
+        for codec in ("h264", "hevc", "av1", "rle")
+    }
 
 
 # ---------------------------------------------------------------- sizes and encoder options
@@ -157,17 +160,7 @@ def estimate_bytes(settings: ExportSettings, seconds: float) -> int:
     return int(total)
 
 
-def encoder_args(v: VideoExport) -> list[str]:
-    """FFmpeg options for the chosen codec and bit rate."""
-    name = codec_encoder(v.codec)
-    if name is None:
-        raise ExportError(
-            f"This computer's FFmpeg can't make {v.codec.upper()} videos. "
-            "Choose H.264, or install the full FFmpeg build (gyan.dev 'full')."
-        )
-    if v.codec == "rle":
-        return ["-c:v", "qtrle", "-pix_fmt", "rgb24"]
-    k = video_kbps(v)
+def _cpu_args(name: str, k: int) -> list[str]:
     rate = ["-b:v", f"{k}k", "-maxrate", f"{round(k * 1.5)}k", "-bufsize", f"{k * 2}k"]
     if name == "libx264":
         return ["-c:v", "libx264", "-preset", "veryfast", *rate, "-pix_fmt", "yuv420p"]
@@ -187,18 +180,73 @@ def encoder_args(v: VideoExport) -> list[str]:
         return ["-c:v", "hevc_qsv", *rate, "-tag:v", "hvc1"]
     if name == "libsvtav1":
         return ["-c:v", "libsvtav1", "-preset", "8", "-b:v", f"{k}k", "-pix_fmt", "yuv420p"]
-    return [
-        "-c:v",
-        "libaom-av1",
-        "-cpu-used",
-        "6",
-        "-row-mt",
-        "1",
-        "-b:v",
-        f"{k}k",
-        "-pix_fmt",
-        "yuv420p",
-    ]
+    return ["-c:v", "libaom-av1", "-cpu-used", "6", "-row-mt", "1", "-b:v", f"{k}k",
+            "-pix_fmt", "yuv420p"]  # fmt: skip
+
+
+# Graphics-card encoders, tried in this order: NVIDIA (NVENC), Intel (Quick Sync), AMD
+# (AMF). At the same bit rate their quality-first presets look as good as the CPU's
+# "veryfast" x264 the app uses, and they encode many times faster.
+GPU_VENDORS = ("nvenc", "qsv", "amf")
+GPU_CODEC = {"h264": "h264", "hevc": "hevc", "av1": "av1"}
+
+
+def _gpu_args(name: str, k: int) -> list[str]:
+    rate = ["-b:v", f"{k}k", "-maxrate", f"{round(k * 1.5)}k", "-bufsize", f"{k * 2}k"]
+    tag = ["-tag:v", "hvc1"] if name.startswith("hevc") else []
+    if name.endswith("_nvenc"):
+        return ["-c:v", name, "-preset", "p6", "-tune", "hq", "-rc", "vbr", *rate,
+                "-spatial-aq", "1", "-pix_fmt", "yuv420p", *tag]  # fmt: skip
+    if name.endswith("_qsv"):
+        return ["-c:v", name, "-preset", "medium", *rate, "-pix_fmt", "nv12", *tag]
+    return ["-c:v", name, "-quality", "quality", "-rc", "vbr_peak", *rate,
+            "-pix_fmt", "nv12", *tag]  # fmt: skip
+
+
+@cache
+def gpu_encoder(codec: str) -> str | None:
+    """The graphics-card encoder that really works on this computer for `codec`
+    (tried with a tiny test video, with the same options as a real export), or None.
+    STUDIO_VIDEO_ENCODER=x264 (or cpu) in .env turns graphics-card encoding off."""
+    if os.environ.get("STUDIO_VIDEO_ENCODER", "auto").lower() in ("x264", "cpu"):
+        return None
+    listed = _encoders()
+    for vendor in GPU_VENDORS:
+        name = f"{GPU_CODEC[codec]}_{vendor}"
+        if f" {name} " not in listed:
+            continue
+        test = subprocess.run(
+            ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=0.5",
+             *_gpu_args(name, 2000), "-f", "null", "-"],
+            capture_output=True, check=False,
+        )  # fmt: skip
+        if test.returncode == 0:
+            return name
+    return None
+
+
+def encoder_args(v: VideoExport, cpu_only: bool = False) -> list[str]:
+    """FFmpeg options for the chosen codec and bit rate: the graphics card when it can,
+    otherwise the processor."""
+    if v.codec == "rle":
+        if codec_encoder("rle") is None:
+            raise ExportError("This computer's FFmpeg can't make RLE videos")
+        return ["-c:v", "qtrle", "-pix_fmt", "rgb24"]
+    k = video_kbps(v)
+    gpu = None if cpu_only else gpu_encoder(v.codec)
+    if gpu:
+        return _gpu_args(gpu, k)
+    name = codec_encoder(v.codec)
+    if name is None:
+        raise ExportError(
+            f"This computer's FFmpeg can't make {v.codec.upper()} videos. "
+            "Choose H.264, or install the full FFmpeg build (gyan.dev 'full')."
+        )
+    return _cpu_args(name, k)
+
+
+def uses_gpu(args: list[str]) -> bool:
+    return any(a.endswith(("_nvenc", "_qsv", "_amf")) for a in args)
 
 
 # ---------------------------------------------------------------- the files
@@ -257,39 +305,41 @@ def only_main(args: list[str]) -> list[str]:
 
 
 def _finish_video(
-    raw: Path, target: Path, v: VideoExport, cover: Path | None, at_start: bool,
-    cancel: CancelToken = NEVER,
+    raw: Path, target: Path, v: VideoExport, cover: Path | None, cancel: CancelToken = NEVER,
 ) -> None:  # fmt: skip
-    """The finished video from the rendered one: the cover on its first frames, the exact
-    frame rate (29.97 / 59.94), another codec or container, and the cover as thumbnail."""
-    needs_encode = at_start and cover or v.fps in FRACTIONAL or v.codec != "h264"
+    """The finished video from the rendered one. Usually just a copy (no new encoding:
+    the pieces were made with the chosen codec and the cover is already on the first
+    frames) that adds the cover as the file's thumbnail. Only 29.97 / 59.94 fps
+    needs encoding again (the pieces are made at 30 / 60)."""
+    needs_encode = v.fps in FRACTIONAL
     tmp = target.with_name(f"{target.stem}.tmp{target.suffix}")
-    args = ["ffmpeg", "-y", "-v", "error", "-i", str(raw)]
-    if cover:
-        args += ["-i", str(cover)]
-    if needs_encode:
-        chain = "[0:v]"
-        graph = []
-        if at_start and cover:
-            graph.append(f"[0:v][1:v]overlay=enable='lt(n,{COVER_FRAMES})'[vc]")
-            chain = "[vc]"
-        if v.fps in FRACTIONAL:
-            graph.append(f"{chain}fps={FRACTIONAL[v.fps]}[vf]")
-            chain = "[vf]"
-        if graph:
-            args += ["-filter_complex", ";".join(graph), "-map", chain]
+
+    def command(encoding: list[str]) -> list[str]:
+        args = ["ffmpeg", "-y", "-v", "error", "-i", str(raw)]
+        if cover:
+            args += ["-i", str(cover)]
+        if needs_encode:
+            args += ["-filter_complex", f"[0:v]fps={FRACTIONAL[v.fps]}[vf]", "-map", "[vf]"]
+            args += only_main(encoding)
         else:
-            args += ["-map", "0:v"]
-        args += only_main(encoder_args(v))
-    else:
-        args += ["-map", "0:v", "-c:v", "copy"]
-    args += ["-map", "0:a?", "-c:a", "aac" if needs_encode else "copy", "-b:a", "192k"]
-    if cover and target.suffix in (".mp4", ".mov"):
-        # the cover as the file's thumbnail (Explorer, Finder and players show it)
-        args += ["-map", "1:v", "-c:v:1", "mjpeg", "-disposition:v:1", "attached_pic"]
-    args += ["-movflags", "+faststart", str(tmp)]
+            args += ["-map", "0:v", "-c:v", "copy"]
+            if v.codec == "hevc":
+                args += ["-tag:v:0", "hvc1"]  # so iPhones, Macs and Windows' player play it
+        args += ["-map", "0:a?", "-c:a", "aac" if needs_encode else "copy", "-b:a", "192k"]
+        if cover and target.suffix in (".mp4", ".mov"):
+            # the cover as the file's thumbnail (Explorer, Finder and players show it)
+            args += ["-map", "1:v", "-c:v:1", "mjpeg", "-disposition:v:1", "attached_pic"]
+        return [*args, "-movflags", "+faststart", str(tmp)]
+
+    encoding = encoder_args(v) if needs_encode else []
     try:
-        _run(args, "finishing the video", cancel)
+        try:
+            _run(command(encoding), "finishing the video", cancel)
+        except MediaError:
+            if not uses_gpu(encoding):
+                raise
+            # the graphics card failed: encode on the processor instead
+            _run(command(encoder_args(v, cpu_only=True)), "finishing the video", cancel)
         os.replace(tmp, target)
     finally:
         tmp.unlink(missing_ok=True)
@@ -325,24 +375,40 @@ def run_export(
         if video or "gif" in files:
             render_fps = round(float(v.fps))
             size = frame_size(v.resolution if video else "480p", settings.aspect)
-            # straight to the file when nothing has to change afterwards
-            direct = video and v.codec == "h264" and v.fps not in FRACTIONAL
             raw = work / f"raw{video.suffix if video else '.mp4'}"
-            render_project(
-                project, folder, settings.aspect, "final", on_progress=progress,
-                size=size, fps=render_fps, encoder=encoder, output=raw, cancel=cancel,
-                video_args=encoder_args(v) if direct else
-                ["-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p"],
-            )  # fmt: skip
+            cover = None
             if video:
-                cover = None
                 try:
                     cover = make_cover(
                         project, folder, settings.aspect, work / "cover.png", size=size
                     )
                 except (ValueError, MediaError):
                     cover = None  # no cover possible (e.g. its picture was deleted): skip it
-                _finish_video(raw, video, v, cover, settings.cover_at_start, cancel)
+            # The pieces are made straight in the chosen codec and bit rate (one encoding
+            # only), except for 29.97 / 59.94 fps: then a near-lossless copy first.
+            final_args = encoder_args(v) if video else None
+            if video and v.fps not in FRACTIONAL:
+                video_args = final_args
+            else:
+                video_args = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "16",
+                              "-pix_fmt", "yuv420p"]  # fmt: skip
+
+            def render(args: list[str]) -> None:
+                render_project(
+                    project, folder, settings.aspect, "final", on_progress=progress,
+                    size=size, fps=render_fps, encoder=encoder, output=raw, cancel=cancel,
+                    video_args=args, cover=cover if settings.cover_at_start else None,
+                )  # fmt: skip
+
+            try:
+                render(video_args)
+            except MediaError:
+                if not uses_gpu(video_args):
+                    raise
+                # the graphics card failed (old driver, busy...): do it on the processor
+                render(encoder_args(v, cpu_only=True))
+            if video:
+                _finish_video(raw, video, v, cover, cancel)
                 made["video"] = video
             if "gif" in files:
                 short = GIF_SHORT_SIDE[settings.gif.resolution]

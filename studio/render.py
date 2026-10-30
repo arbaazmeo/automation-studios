@@ -22,7 +22,14 @@ from typing import Literal
 
 from studio.cancel import NEVER, CancelToken
 from studio.captions import CAPTION_STYLES, build_ass, caption_file
-from studio.effects import AUTO_MOTIONS, MOTIONS, fx_filter, motion_exprs, xfade_name
+from studio.effects import (
+    AUTO_MOTIONS,
+    MOTIONS,
+    colour_fx_filter,
+    frame_fx_filter,
+    motion_exprs,
+    xfade_name,
+)
 from studio.masks import apply_mask, make_mask
 from studio.media import MediaError, detect_encoder, probe_size
 from studio.mixing import build_mix, credits_text
@@ -54,6 +61,7 @@ FPS: dict[Quality, int] = {"final": 30, "preview": 24}
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 ANIMATED_STICKER = ".apng"  # loops forever, like a picture (the app's own stickers)
+COVER_FRAMES = 3  # an export's cover is shown on this many first frames
 
 
 class RenderError(Exception):
@@ -139,6 +147,8 @@ class RenderPlan:
     overlays: list[OverlaySpan] = field(default_factory=list)
     effects: list[EffectSpan] = field(default_factory=list)
     fx: str | None = None  # FFmpeg filters applied to every frame (atmosphere FX)
+    colour: str | None = None  # colour-only looks, applied to each scene's picture
+    cover: str | None = None  # a picture shown on the first frames (the export's cover)
     captions: str | None = None  # .ass subtitle file name (inside the work folder)
 
 
@@ -243,7 +253,8 @@ def plan_render(
 
     return RenderPlan(
         width, height, fps, total, spans, pieces,
-        overlays=overlays, effects=effects, fx=fx_filter(project.fx),
+        overlays=overlays, effects=effects, fx=frame_fx_filter(project.fx),
+        colour=colour_fx_filter(project.fx),
     )  # fmt: skip
 
 
@@ -280,9 +291,12 @@ def _scene_frames(
     w, h, fps, frames = plan.width, plan.height, plan.fps, piece.frames
     fit_mode = span.visual.fit
 
+    colour = f"{plan.colour}," if plan.colour else ""
     if span.kind == "image":
-        # Work on a bigger copy (×2) so slow zooms stay smooth instead of jittery
-        big_w, big_h = w * 2, h * 2
+        # Work on a bigger copy so slow zooms stay smooth instead of jittery: twice the
+        # size up to 1080p, 1.5× for 2K / 4K (already plenty of pixels to move between)
+        grow = 2 if w * h <= 1920 * 1088 else 1.5
+        big_w, big_h = round(w * grow / 2) * 2, round(h * grow / 2) * 2
         # How far through the scene's movement each output frame is (0 → 1),
         # so the motion continues smoothly from one piece to the next
         length = max(span.end - span.first - 1, 1)
@@ -290,16 +304,20 @@ def _scene_frames(
         progress = f"({frame}/{length})"
         zoom, x, y = motion_exprs(span.motion, progress, frame, fps)
         fit = _fit_filter(span.media, big_w, big_h, tag=out, fit=fit_mode)
+        # The picture is still: its colour look and the conversion to video colours
+        # (yuv420p) are done once here, not on every frame the zoom makes (≈4× faster,
+        # same result: the video is yuv420p in the end anyway).
         return (
-            f"[{label}]{fit},zoompan=z='{zoom}':x='{x}':y='{y}':d={frames}:s={w}x{h}:fps={fps},"
+            f"[{label}]{fit},{colour}format=yuv420p,"
+            f"zoompan=z='{zoom}':x='{x}':y='{y}':d={frames}:s={w}x{h}:fps={fps},"
             f"{tail}[{out}]"
         )
     if span.kind == "video":
         # clips fill the frame unless you choose otherwise
         fit = fit_filter("fill" if fit_mode == "auto" else fit_mode, w, h, tag=out)
         speed = f"setpts=(PTS-STARTPTS)/{span.speed:.4f}," if span.speed != 1 else ""
-        return f"[{label}]{speed}fps={fps},{fit},{tail}[{out}]"
-    return f"[{label}]{tail}[{out}]"  # blank: black frames
+        return f"[{label}]{speed}fps={fps},{fit},{colour}{tail}[{out}]"
+    return f"[{label}]{colour}{tail}[{out}]"  # blank: black frames
 
 
 def _scene_input(span: SceneSpan, piece: Piece, plan: RenderPlan) -> list[str]:
@@ -494,11 +512,18 @@ def piece_command(
             )
         )  # fmt: skip
         base = f"fx{k}"
-    # Atmosphere FX (grain, colour looks...) go over the finished picture
+    # Atmosphere FX (grain, vignette, flicker...) go over the finished picture
     chains.append(f"[{base}]{plan.fx}[look]" if plan.fx else f"[{base}]null[look]")
     # Captions on top of everything
     captions = f"ass={plan.captions}:fontsdir=fonts," if plan.captions else ""
-    chains.append(f"[look]{captions}setpts=PTS-STARTPTS[v]")
+    if plan.cover and piece.start == 0:
+        # the export's cover on the first frames (what platforms show before play)
+        cover = args.count("-i")
+        args += ["-i", plan.cover]
+        chains.append(f"[look]{captions}setpts=PTS-STARTPTS[pre]")
+        chains.append(f"[pre][{cover}:v]overlay=enable='lt(n,{COVER_FRAMES})'[v]")
+    else:
+        chains.append(f"[look]{captions}setpts=PTS-STARTPTS[v]")
 
     return args + [
         "-filter_complex", ";".join(chains), "-map", "[v]",
@@ -523,7 +548,7 @@ def render_project(
     aspect: AspectRatio,
     quality: Quality = "final",
     on_progress: Callable[[int, int], None] | None = None,
-    workers: int = 2,
+    workers: int | None = None,
     size: tuple[int, int] | None = None,
     fps: int | None = None,
     encoder: str | None = None,
@@ -531,6 +556,7 @@ def render_project(
     caption_words: list | None = None,
     video_args: list[str] | None = None,
     cancel: CancelToken = NEVER,
+    cover: Path | None = None,
 ) -> Path:
     """Render the project to renders/<quality>_<aspect>.mp4 and return its path.
 
@@ -559,7 +585,10 @@ def render_project(
             on_progress(done, total_steps)
 
     report()
-    paths = [work / f"piece_{n:04d}.mp4" for n in range(len(plan.pieces))]
+    # the pieces use the video's own container (RLE only fits in .mov)
+    paths = [work / f"piece_{n:04d}{output.suffix}" for n in range(len(plan.pieces))]
+    if cover:
+        plan.cover = str(cover.resolve())
     tmp_output = output.with_suffix(f".tmp{output.suffix}")
 
     show_captions = project.captions.enabled and "captions" not in project.hidden_tracks
@@ -601,7 +630,9 @@ def render_project(
         _run_ffmpeg(command, cwd=work, cancel=cancel)
 
     try:
-        # Two pieces at a time keeps a 4-core laptop busy without running out of memory
+        # Most filters use one processor core each, so several pieces at once keep every
+        # core busy: one piece per core (at least 2, at most 6 so memory stays fine)
+        workers = workers or max(2, min(os.cpu_count() or 2, 6))
         with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
             for _ in pool.map(render_piece, range(len(plan.pieces))):
                 done += 1

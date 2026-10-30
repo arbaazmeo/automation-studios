@@ -219,6 +219,27 @@ FX: dict[str, str] = {
 }
 
 
+# Looks that only change colours (each pixel on its own, nothing moves): these are
+# applied to a scene's still picture once, before its camera motion, instead of to
+# every frame, which is much faster and looks the same. The other FX (grain,
+# vignette, flicker, bars, glow…) still work frame by frame.
+COLOUR_FX = {
+    "warm", "cool", "teal-orange", "golden-hour", "night", "sepia", "black-white",
+    "faded", "vivid", "dark-moody", "horror",
+}  # fmt: skip
+
+
+def colour_fx_filter(names: list[str]) -> str | None:
+    """The colour-only looks of `names`, in order (see COLOUR_FX)."""
+    parts = [FX[name] for name in names if name in COLOUR_FX]
+    return ",".join(parts) or None
+
+
+def frame_fx_filter(names: list[str]) -> str | None:
+    """The FX of `names` that must run on every frame."""
+    return fx_filter([name for name in names if name not in COLOUR_FX])
+
+
 def fx_filter(names: list[str]) -> str | None:
     """One FFmpeg filter chain for a list of FX names (unknown names are ignored)."""
     parts = [FX[name] for name in names if name in FX]
