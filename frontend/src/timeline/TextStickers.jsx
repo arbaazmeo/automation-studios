@@ -85,13 +85,16 @@ export function TextGallery({ onAdd }) {
 export function StickerGallery({ onAdd }) {
   const [stickers, setStickers] = useState([]);
   const [category, setCategory] = useState("");
+  const [search, setSearch] = useState("");
   useEffect(() => {
     api("/stickers").then(setStickers).catch(() => {});
   }, []);
   const categories = [...new Set(stickers.map((s) => s.category))];
+  const words = search.trim().toLowerCase();
+  const shown = stickers.filter((s) => (!category || s.category === category) && (!words || `${s.name} ${s.category}`.toLowerCase().includes(words)));
   return (
     <div>
-      <p className="mb-2 text-[11px] text-slate-500">Click a sticker to put it on the video at the playhead. Free emoji by Twemoji: the credit is added to your video description automatically.</p>
+      <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search stickers (subscribe, arrow, wow…)" aria-label="Search stickers" className="mb-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs outline-none focus:border-sky-500" />
       <div className="mb-3 flex flex-wrap gap-1.5">
         <Chip active={!category} onClick={() => setCategory("")}>
           All
@@ -102,15 +105,23 @@ export function StickerGallery({ onAdd }) {
           </Chip>
         ))}
       </div>
-      <div className="grid grid-cols-4 gap-1.5">
-        {stickers
-          .filter((s) => !category || s.category === category)
-          .map((s) => (
-            <button key={s.id} type="button" onClick={() => onAdd(s.id)} title={s.name} className="rounded-lg p-1.5 transition hover:scale-110 hover:bg-slate-800">
-              <img src={`/api/sticker-files/${s.file}`} alt={s.name} loading="lazy" className="aspect-square w-full" />
-            </button>
-          ))}
+      <div className="grid grid-cols-3 gap-2">
+        {shown.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            onClick={() => onAdd(s.id)}
+            title={`${s.name} — click to add at the playhead`}
+            className="group relative rounded-xl bg-slate-800/70 p-2 ring-sky-400 transition hover:bg-slate-700/80 hover:ring-2"
+          >
+            {/* the app's own stickers are animated pictures: they move right here, as on the video */}
+            <img src={`/api/sticker-files/${s.file}`} alt={s.name} loading="lazy" className="aspect-square w-full object-contain" />
+            <span className="pointer-events-none absolute inset-x-1 bottom-1 truncate rounded bg-black/60 px-1 text-[10px] text-slate-200 opacity-0 transition group-hover:opacity-100">{s.name}</span>
+          </button>
+        ))}
       </div>
+      {shown.length === 0 && <p className="py-6 text-center text-xs text-slate-500">No stickers match “{search}”.</p>}
+      <p className="mt-3 text-[11px] text-slate-500">Animated stickers are made for Automation Studios and free to use anywhere. The Emoji group is Twemoji (CC-BY 4.0): its credit is added to your video description automatically.</p>
     </div>
   );
 }

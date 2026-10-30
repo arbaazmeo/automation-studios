@@ -425,7 +425,7 @@ export default function PreviewPlayer({ project, doc, time, playing, aspect, sty
     .filter((o) => time >= o.start - 0.002 && time < o.start + o.duration)
     .sort((a, b) => a.layer - b.layer || a.start - b.start);
   const activeEffects = hidden.includes("effects") ? [] : (doc.effects ?? []).filter((e) => time >= e.start - 0.002 && time < e.start + e.duration);
-  const fxLook = effectLook(activeEffects, time, frame.width);
+  const fxLook = effectLook(activeEffects, time, frame.width, frame.height);
   const captions = doc.captions ?? project.captions;
   const style = styles.find((s) => s.name === captions.style) ?? styles[0];
   const selectedWords = useMemo(() => new Set(doc.lines.find((l) => l.id === selectedLine)?.words ?? []), [doc.lines, selectedLine]);
@@ -433,6 +433,11 @@ export default function PreviewPlayer({ project, doc, time, playing, aspect, sty
   return (
     <div ref={box} className="relative flex h-full w-full items-center justify-center">
       <div data-frame className="relative select-none overflow-hidden bg-black shadow-2xl ring-1 ring-white/10" style={{ width: frame.width, height: frame.height, isolation: "isolate" }}>
+        {fxLook.defs.length > 0 && (
+          <svg width="0" height="0" className="absolute" aria-hidden="true">
+            <defs>{fxLook.defs}</defs>
+          </svg>
+        )}
         {/* pictures + overlays, with the video effects on top (captions stay clean, as in the render) */}
         <div className="absolute inset-0 overflow-hidden" style={{ filter: fxLook.filter, transform: fxLook.transform, isolation: "isolate" }}>
         {!hidden.includes("picture") && layers.map((l) => {

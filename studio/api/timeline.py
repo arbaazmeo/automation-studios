@@ -1,6 +1,6 @@
 """API endpoints for the timeline editor."""
 
-import re
+import json
 import shutil
 import uuid
 from pathlib import Path
@@ -14,7 +14,7 @@ from studio.effect_preview import PreviewError, effect_preview, transition_previ
 from studio.media import MediaError, probe_duration
 from studio.models import AspectRatio, Project
 from studio.projects import MEDIA_EXTENSIONS
-from studio.render import IMAGE_EXTENSIONS
+from studio.render import ANIMATED_STICKER, IMAGE_EXTENSIONS
 from studio.timeline import TimelineEdit, TimelineError, apply_edit, timeline_words, waveform
 from studio.voice import Word
 
@@ -30,8 +30,9 @@ class Timeline(BaseModel):
 def _timeline(store, project: Project) -> Timeline:
     folder = store.folder(project.slug)
     durations = {}
+    looping = (*IMAGE_EXTENSIONS, ANIMATED_STICKER)  # pictures and stickers have no length
     videos = [m for m in [s.media for s in project.scenes] + [o.media for o in project.overlays]
-              if m and Path(m).suffix.lower() not in IMAGE_EXTENSIONS]  # fmt: skip
+              if m and Path(m).suffix.lower() not in looping]  # fmt: skip
     for path in [c.path for c in project.audio_clips] + videos:
         if path not in durations:
             try:
@@ -173,12 +174,14 @@ STICKERS = Path(__file__).resolve().parents[2] / "assets" / "stickers"
 def add_sticker(slug: str, sticker_id: str, store: Store) -> dict:
     """Copy a sticker into the project (so the project stands on its own); returns its path."""
     _load(store, slug)
-    source = STICKERS / f"{sticker_id}.png"
-    if not re.fullmatch(r"[0-9a-f-]{2,40}", sticker_id) or not source.is_file():
+    catalogue = json.loads((STICKERS / "stickers.json").read_text("utf-8"))
+    known = {s["id"]: s["file"] for s in catalogue}
+    if sticker_id not in known:
         raise HTTPException(status_code=404, detail="Unknown sticker")
+    source = STICKERS / known[sticker_id]
     folder = store.folder(slug) / "images"
     folder.mkdir(parents=True, exist_ok=True)
-    target = folder / f"sticker-{sticker_id}.png"
+    target = folder / f"sticker-{sticker_id}{source.suffix}"
     if not target.is_file():
         shutil.copyfile(source, target)
     return {"path": target.relative_to(store.folder(slug)).as_posix()}

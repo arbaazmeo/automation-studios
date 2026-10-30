@@ -52,3 +52,39 @@ def _offline_and_isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "cache_dir", tmp_path / "cache")
     monkeypatch.setattr(settings, "elevenlabs_api_key", "")
     monkeypatch.setattr(voice_catalog.edge_tts, "list_voices", no_network)
+
+
+@pytest.fixture
+def media_project(tmp_path, silence):
+    """A real project: a wide image, a tall image, a short video clip and 4 s of audio."""
+    source = tmp_path / "source"
+    source.mkdir()
+    lavfi = [
+        ("0-00.png", "testsrc2=s=640x360:d=1", ["-frames:v", "1"]),
+        ("0-01.png", "color=c=orange:s=300x600", ["-frames:v", "1"]),
+        ("0-02.5.mp4", "testsrc=s=320x180:d=0.8:r=10", []),
+    ]
+    for name, graph, extra in lavfi:
+        cmd = [
+            "ffmpeg",
+            "-y",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            graph,
+            *extra,
+            str(source / name),
+        ]
+        subprocess.run(cmd, check=True)
+    silence(tmp_path / "voice.mp3", 4)
+
+    from studio.projects import ProjectStore
+    from studio.voiceover import import_voiceover
+
+    store = ProjectStore(tmp_path / "projects")
+    store.create("Media")
+    store.import_media("media", source)
+    import_voiceover(store, "media", tmp_path / "voice.mp3")
+    return store

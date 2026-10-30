@@ -5,9 +5,11 @@ This is a deliberately small version of a job queue: renders run one at a time
 replaces it with a proper queue stored in SQLite.
 """
 
+import json
 import threading
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel
@@ -15,6 +17,7 @@ from pydantic import BaseModel
 from studio.models import AspectRatio
 from studio.projects import ProjectStore
 from studio.render import Quality, render_project
+from studio.storage import free_space, is_disk_full, nice_size
 
 State = Literal["idle", "queued", "running", "done", "error"]
 
@@ -25,8 +28,12 @@ class RenderStatus(BaseModel):
     quality: Quality | None = None
     done: int = 0
     total: int = 0
-    output: str | None = None  # path inside the project folder, when done
+    output: str | None = None  # path inside the project folder (or the full path), when done
+    output_full: str | None = None  # where the video is on the computer
+    folder: str | None = None  # the folder it is saved in
     error: str | None = None
+    error_kind: Literal["disk_full", "other"] | None = None
+    free_bytes: int | None = None  # with disk_full: what's left on that drive
     seconds: float = 0.0  # how long it took / has taken so far
     finished_at: datetime | None = None
 
@@ -42,17 +49,28 @@ def get_status(slug: str) -> RenderStatus:
 
 
 def start_render(
-    store: ProjectStore, slug: str, aspect: AspectRatio, quality: Quality
+    store: ProjectStore,
+    slug: str,
+    aspect: AspectRatio,
+    quality: Quality,
+    output: Path | None = None,
 ) -> RenderStatus:
-    """Start rendering in a background thread. Raises RuntimeError if already busy."""
+    """Start rendering in a background thread. Raises RuntimeError if already busy.
+
+    `output` is the full path of the video (the export folder the user chose);
+    without it the video goes to the project's renders folder.
+    """
     with _lock:
         current = _statuses.get(slug)
         if current and current.state in ("queued", "running"):
             raise RuntimeError("This project is already rendering")
-        _statuses[slug] = RenderStatus(state="queued", aspect=aspect, quality=quality)
+        _statuses[slug] = RenderStatus(
+            state="queued", aspect=aspect, quality=quality,
+            folder=str(output.parent) if output else None,
+        )  # fmt: skip
 
     thread = threading.Thread(
-        target=_run, args=(store, slug, aspect, quality), daemon=True, name=f"render-{slug}"
+        target=_run, args=(store, slug, aspect, quality, output), daemon=True, name=f"render-{slug}"
     )
     thread.start()
     return get_status(slug)
@@ -63,7 +81,36 @@ def _update(slug: str, **changes) -> None:
         _statuses[slug] = _statuses[slug].model_copy(update=changes)
 
 
-def _run(store: ProjectStore, slug: str, aspect: AspectRatio, quality: Quality) -> None:
+EXPORTS_FILE = "meta/exports.json"
+
+
+def recorded_exports(folder: Path) -> list[Path]:
+    """Videos this project saved outside its own folder (newest first, existing only)."""
+    try:
+        paths = json.loads((folder / EXPORTS_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [Path(p) for p in paths if isinstance(p, str) and Path(p).is_file()]
+
+
+def forget_export(folder: Path, path: Path) -> None:
+    if not (folder / EXPORTS_FILE).is_file():
+        return
+    keep = [str(p) for p in recorded_exports(folder) if p != path]
+    (folder / EXPORTS_FILE).write_text(json.dumps(keep, indent=1), encoding="utf-8")
+
+
+def _remember_export(folder: Path, output: Path) -> None:
+    if output.resolve().is_relative_to(folder.resolve()):
+        return  # inside the project: listed anyway
+    keep = [str(output)] + [str(p) for p in recorded_exports(folder) if p != output]
+    (folder / "meta").mkdir(exist_ok=True)
+    (folder / EXPORTS_FILE).write_text(json.dumps(keep[:50], indent=1), encoding="utf-8")
+
+
+def _run(
+    store: ProjectStore, slug: str, aspect: AspectRatio, quality: Quality, target: Path | None
+) -> None:
     with _one_at_a_time:  # wait for any other project's render to finish
         began = time.monotonic()
         _update(slug, state="running")
@@ -74,13 +121,34 @@ def _run(store: ProjectStore, slug: str, aspect: AspectRatio, quality: Quality) 
         try:
             project = store.load(slug)
             folder = store.folder(slug)
-            output = render_project(project, folder, aspect, quality, on_progress=progress)
+            output = render_project(
+                project, folder, aspect, quality, on_progress=progress, output=target
+            )
+            _remember_export(folder, output)
+            inside = output.resolve().is_relative_to(folder.resolve())
             _update(
                 slug,
                 state="done",
-                output=output.relative_to(folder).as_posix(),
+                output=output.resolve().relative_to(folder.resolve()).as_posix()
+                if inside
+                else str(output),
+                output_full=str(output.resolve()),
+                folder=str(output.resolve().parent),
                 seconds=round(time.monotonic() - began, 1),
                 finished_at=datetime.now(UTC),
             )
         except Exception as err:  # show any failure on the page instead of losing it
-            _update(slug, state="error", error=str(err), finished_at=datetime.now(UTC))
+            where = target.parent if target else store.folder(slug) / "renders"
+            if is_disk_full(err):
+                free = free_space(where)
+                _update(
+                    slug, state="error", error_kind="disk_full", free_bytes=free,
+                    error=f"The drive of {where} is full ({nice_size(free)} free), so the "
+                    "video could not be saved. Nothing half-finished was kept.",
+                    finished_at=datetime.now(UTC),
+                )  # fmt: skip
+            else:
+                _update(
+                    slug, state="error", error_kind="other", error=str(err),
+                    finished_at=datetime.now(UTC),
+                )  # fmt: skip

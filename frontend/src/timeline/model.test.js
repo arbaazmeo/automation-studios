@@ -7,7 +7,7 @@ import {
   addOverlay, completeOrder, deleteOverlay, freeLayer, moveOverlay, moveTrack, splitOverlay,
   trimOverlayEnd, trimOverlayStart, cleanLook, resetCaptionLook, setCaptionLook, setWordLook,
   addEffect, deleteEffect, moveEffect, setTransition, splitEffect, trimEffectEnd, trimEffectStart,
-  moveVoice, toggleHidden, addText, moveText, setTextLook, splitText, trimTextEnd, trimTextStart,
+  freeLane, settleLane, moveVoice, toggleHidden, addText, moveText, setTextLook, splitText, trimTextEnd, trimTextStart,
 } from "./model.js";
 
 const TOTAL = 10;
@@ -294,5 +294,39 @@ describe("text clips", () => {
     const fast = { ...d, overlays: d.overlays.map((o) => ({ ...o, speed: 2 })) };
     expect(trimOverlayEnd(fast, id, 9, 4, TOTAL).overlays[0].duration).toBe(2); // 4 s file at 2×
     expect(splitOverlay(fast, id, 1).doc.overlays[1].offset).toBe(2);
+  });
+});
+
+describe("stacking at the same time", () => {
+  const doc = { effects: [], texts: [], overlays: [], clips: [] };
+
+  it("puts a second effect at the same moment on the next lane", () => {
+    const one = addEffect(doc, "shake", 1, 10);
+    const two = addEffect(one.doc, "flash", 1.5, 10);
+    const three = addEffect(two.doc, "blur", 5, 10);
+    const lanes = three.doc.effects.map((e) => e.lane);
+    expect(lanes).toEqual([0, 1, 0]);
+  });
+
+  it("moves a dropped item off another one on its lane", () => {
+    const d = { ...doc, texts: [
+      { id: "a", start: 0, duration: 3, lane: 0 },
+      { id: "b", start: 2, duration: 3, lane: 0 },
+      { id: "c", start: 1, duration: 3, lane: 1 },
+    ] };
+    const settled = settleLane(d, "texts", "b");
+    expect(settled.texts.find((t) => t.id === "b").lane).toBe(2); // 0 and 1 are busy then
+    expect(settleLane(settled, "texts", "a")).toBe(settled); // already fine: unchanged
+  });
+
+  it("only counts sounds of the same kind and their real length", () => {
+    const clips = [
+      { id: "m", kind: "music", start: 0, duration: 0, path: "m.mp3", lane: 0 },
+      { id: "s", kind: "sfx", start: 1, duration: 1, lane: 0 },
+      { id: "n", kind: "music", start: 4, duration: 2, lane: 0 },
+    ];
+    const len = (c) => c.duration || 10; // the music file is 10 s long
+    expect(settleLane({ clips }, "clips", "n", len).clips[2].lane).toBe(1);
+    expect(freeLane(clips.filter((c) => c.kind === "sfx"), 0, 5)).toBe(1);
   });
 });

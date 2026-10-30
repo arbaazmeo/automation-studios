@@ -1,404 +1,726 @@
 [
  {
+  "id": "subscribe",
+  "name": "Subscribe button",
+  "category": "Social",
+  "file": "subscribe.apng",
+  "animated": true
+ },
+ {
+  "id": "like",
+  "name": "Like",
+  "category": "Social",
+  "file": "like.apng",
+  "animated": true
+ },
+ {
+  "id": "bell",
+  "name": "Notification bell",
+  "category": "Social",
+  "file": "bell.apng",
+  "animated": true
+ },
+ {
+  "id": "follow",
+  "name": "Follow",
+  "category": "Social",
+  "file": "follow.apng",
+  "animated": true
+ },
+ {
+  "id": "heart-like",
+  "name": "Heart burst",
+  "category": "Social",
+  "file": "heart-like.apng",
+  "animated": true
+ },
+ {
+  "id": "comment",
+  "name": "Typing bubble",
+  "category": "Social",
+  "file": "comment.apng",
+  "animated": true
+ },
+ {
+  "id": "share",
+  "name": "Share",
+  "category": "Social",
+  "file": "share.apng",
+  "animated": true
+ },
+ {
+  "id": "link-in-bio",
+  "name": "Link in bio",
+  "category": "Social",
+  "file": "link-in-bio.apng",
+  "animated": true
+ },
+ {
+  "id": "swipe-up",
+  "name": "Swipe up",
+  "category": "Social",
+  "file": "swipe-up.apng",
+  "animated": true
+ },
+ {
+  "id": "arrow-right",
+  "name": "Arrow (right)",
+  "category": "Arrows",
+  "file": "arrow-right.apng",
+  "animated": true
+ },
+ {
+  "id": "arrow-down",
+  "name": "Arrow (down)",
+  "category": "Arrows",
+  "file": "arrow-down.apng",
+  "animated": true
+ },
+ {
+  "id": "arrow-left",
+  "name": "Arrow (left)",
+  "category": "Arrows",
+  "file": "arrow-left.apng",
+  "animated": true
+ },
+ {
+  "id": "hand-arrow",
+  "name": "Hand-drawn arrow",
+  "category": "Arrows",
+  "file": "hand-arrow.apng",
+  "animated": true
+ },
+ {
+  "id": "circle-scribble",
+  "name": "Circle it",
+  "category": "Arrows",
+  "file": "circle-scribble.apng",
+  "animated": true
+ },
+ {
+  "id": "underline",
+  "name": "Marker underline",
+  "category": "Arrows",
+  "file": "underline.apng",
+  "animated": true
+ },
+ {
+  "id": "click",
+  "name": "Click",
+  "category": "Arrows",
+  "file": "click.apng",
+  "animated": true
+ },
+ {
+  "id": "check",
+  "name": "Check mark",
+  "category": "Arrows",
+  "file": "check.apng",
+  "animated": true
+ },
+ {
+  "id": "cross",
+  "name": "Cross",
+  "category": "Arrows",
+  "file": "cross.apng",
+  "animated": true
+ },
+ {
+  "id": "new",
+  "name": "NEW!",
+  "category": "Labels",
+  "file": "new.apng",
+  "animated": true
+ },
+ {
+  "id": "sale",
+  "name": "SALE tag",
+  "category": "Labels",
+  "file": "sale.apng",
+  "animated": true
+ },
+ {
+  "id": "live",
+  "name": "LIVE",
+  "category": "Labels",
+  "file": "live.apng",
+  "animated": true
+ },
+ {
+  "id": "breaking",
+  "name": "Breaking news",
+  "category": "Labels",
+  "file": "breaking.apng",
+  "animated": true
+ },
+ {
+  "id": "top10",
+  "name": "TOP 10 ribbon",
+  "category": "Labels",
+  "file": "top10.apng",
+  "animated": true
+ },
+ {
+  "id": "wow",
+  "name": "WOW!",
+  "category": "Comic",
+  "file": "wow.apng",
+  "animated": true
+ },
+ {
+  "id": "omg",
+  "name": "OMG",
+  "category": "Comic",
+  "file": "omg.apng",
+  "animated": true
+ },
+ {
+  "id": "boom",
+  "name": "BOOM!",
+  "category": "Comic",
+  "file": "boom.apng",
+  "animated": true
+ },
+ {
+  "id": "lol",
+  "name": "LOL",
+  "category": "Comic",
+  "file": "lol.apng",
+  "animated": true
+ },
+ {
+  "id": "exclaim",
+  "name": "!!",
+  "category": "Comic",
+  "file": "exclaim.apng",
+  "animated": true
+ },
+ {
+  "id": "question",
+  "name": "???",
+  "category": "Comic",
+  "file": "question.apng",
+  "animated": true
+ },
+ {
+  "id": "speech-hi",
+  "name": "Speech: HI!",
+  "category": "Comic",
+  "file": "speech-hi.apng",
+  "animated": true
+ },
+ {
+  "id": "thinking",
+  "name": "Thought bubble",
+  "category": "Comic",
+  "file": "thinking.apng",
+  "animated": true
+ },
+ {
+  "id": "wait",
+  "name": "Wait for it\u2026",
+  "category": "Comic",
+  "file": "wait.apng",
+  "animated": true
+ },
+ {
+  "id": "sparkles",
+  "name": "Sparkles",
+  "category": "Sparkle",
+  "file": "sparkles.apng",
+  "animated": true
+ },
+ {
+  "id": "stars",
+  "name": "Spinning stars",
+  "category": "Sparkle",
+  "file": "stars.apng",
+  "animated": true
+ },
+ {
+  "id": "focus-lines",
+  "name": "Focus lines",
+  "category": "Sparkle",
+  "file": "focus-lines.apng",
+  "animated": true
+ },
+ {
+  "id": "confetti-pop",
+  "name": "Party popper",
+  "category": "Sparkle",
+  "file": "confetti-pop.apng",
+  "animated": true
+ },
+ {
+  "id": "lightning",
+  "name": "Lightning",
+  "category": "Sparkle",
+  "file": "lightning.apng",
+  "animated": true
+ },
+ {
+  "id": "fire",
+  "name": "Fire",
+  "category": "Sparkle",
+  "file": "fire.apng",
+  "animated": true
+ },
+ {
+  "id": "hearts",
+  "name": "Floating hearts",
+  "category": "Sparkle",
+  "file": "hearts.apng",
+  "animated": true
+ },
+ {
+  "id": "music-notes",
+  "name": "Music notes",
+  "category": "Sparkle",
+  "file": "music-notes.apng",
+  "animated": true
+ },
+ {
+  "id": "100",
+  "name": "100",
+  "category": "Sparkle",
+  "file": "100.apng",
+  "animated": true
+ },
+ {
+  "id": "coin",
+  "name": "Spinning coin",
+  "category": "Sparkle",
+  "file": "coin.apng",
+  "animated": true
+ },
+ {
+  "id": "clock",
+  "name": "Ticking clock",
+  "category": "Sparkle",
+  "file": "clock.apng",
+  "animated": true
+ },
+ {
+  "id": "loading",
+  "name": "Loading",
+  "category": "Sparkle",
+  "file": "loading.apng",
+  "animated": true
+ },
+ {
+  "id": "countdown",
+  "name": "3-2-1 countdown",
+  "category": "Sparkle",
+  "file": "countdown.apng",
+  "animated": true
+ },
+ {
+  "id": "thanks",
+  "name": "THANKS!",
+  "category": "Labels",
+  "file": "thanks.apng",
+  "animated": true
+ },
+ {
   "id": "1f525",
   "name": "Fire",
-  "category": "Reactions",
+  "category": "Emoji",
   "file": "1f525.png"
  },
  {
   "id": "1f602",
   "name": "Laughing",
-  "category": "Reactions",
+  "category": "Emoji",
   "file": "1f602.png"
  },
  {
   "id": "1f60d",
   "name": "Heart eyes",
-  "category": "Reactions",
+  "category": "Emoji",
   "file": "1f60d.png"
  },
  {
   "id": "1f631",
   "name": "Scream",
-  "category": "Reactions",
+  "category": "Emoji",
   "file": "1f631.png"
  },
  {
   "id": "1f62d",
   "name": "Crying",
-  "category": "Reactions",
+  "category": "Emoji",
   "file": "1f62d.png"
  },
  {
   "id": "1f914",
   "name": "Thinking",
-  "category": "Reactions",
+  "category": "Emoji",
   "file": "1f914.png"
  },
  {
   "id": "1f92f",
   "name": "Mind blown",
-  "category": "Reactions",
+  "category": "Emoji",
   "file": "1f92f.png"
  },
  {
   "id": "1f60e",
   "name": "Cool",
-  "category": "Reactions",
+  "category": "Emoji",
   "file": "1f60e.png"
  },
  {
   "id": "1f621",
   "name": "Angry",
-  "category": "Reactions",
+  "category": "Emoji",
   "file": "1f621.png"
  },
  {
   "id": "1f973",
   "name": "Party",
-  "category": "Reactions",
+  "category": "Emoji",
   "file": "1f973.png"
  },
  {
   "id": "1f480",
   "name": "Skull",
-  "category": "Reactions",
+  "category": "Emoji",
   "file": "1f480.png"
  },
  {
   "id": "1f44d",
   "name": "Thumbs up",
-  "category": "Reactions",
+  "category": "Emoji",
   "file": "1f44d.png"
  },
  {
   "id": "1f44f",
   "name": "Clap",
-  "category": "Reactions",
+  "category": "Emoji",
   "file": "1f44f.png"
  },
  {
   "id": "1f64f",
   "name": "Pray",
-  "category": "Reactions",
+  "category": "Emoji",
   "file": "1f64f.png"
  },
  {
   "id": "1f4af",
   "name": "100",
-  "category": "Reactions",
+  "category": "Emoji",
   "file": "1f4af.png"
  },
  {
   "id": "2764",
   "name": "Heart",
-  "category": "Symbols",
+  "category": "Emoji",
   "file": "2764.png"
  },
  {
   "id": "2b50",
   "name": "Star",
-  "category": "Symbols",
+  "category": "Emoji",
   "file": "2b50.png"
  },
  {
   "id": "26a1",
   "name": "Lightning",
-  "category": "Symbols",
+  "category": "Emoji",
   "file": "26a1.png"
  },
  {
   "id": "1f4a5",
   "name": "Boom",
-  "category": "Symbols",
+  "category": "Emoji",
   "file": "1f4a5.png"
  },
  {
   "id": "2728",
   "name": "Sparkles",
-  "category": "Symbols",
+  "category": "Emoji",
   "file": "2728.png"
  },
  {
   "id": "1f4a1",
   "name": "Idea",
-  "category": "Symbols",
+  "category": "Emoji",
   "file": "1f4a1.png"
  },
  {
   "id": "2705",
   "name": "Check",
-  "category": "Symbols",
+  "category": "Emoji",
   "file": "2705.png"
  },
  {
   "id": "274c",
   "name": "Cross",
-  "category": "Symbols",
+  "category": "Emoji",
   "file": "274c.png"
  },
  {
   "id": "2757",
   "name": "Exclamation",
-  "category": "Symbols",
+  "category": "Emoji",
   "file": "2757.png"
  },
  {
   "id": "2753",
   "name": "Question",
-  "category": "Symbols",
+  "category": "Emoji",
   "file": "2753.png"
  },
  {
   "id": "1f6a8",
   "name": "Siren",
-  "category": "Symbols",
+  "category": "Emoji",
   "file": "1f6a8.png"
  },
  {
   "id": "1f514",
   "name": "Bell",
-  "category": "Symbols",
+  "category": "Emoji",
   "file": "1f514.png"
  },
  {
   "id": "1f3af",
   "name": "Target",
-  "category": "Symbols",
+  "category": "Emoji",
   "file": "1f3af.png"
  },
  {
   "id": "1f3c6",
   "name": "Trophy",
-  "category": "Symbols",
+  "category": "Emoji",
   "file": "1f3c6.png"
  },
  {
   "id": "1f451",
   "name": "Crown",
-  "category": "Symbols",
+  "category": "Emoji",
   "file": "1f451.png"
  },
  {
   "id": "1f48e",
   "name": "Gem",
-  "category": "Symbols",
+  "category": "Emoji",
   "file": "1f48e.png"
  },
  {
   "id": "27a1",
   "name": "Arrow right",
-  "category": "Arrows",
+  "category": "Emoji",
   "file": "27a1.png"
  },
  {
   "id": "2b05",
   "name": "Arrow left",
-  "category": "Arrows",
+  "category": "Emoji",
   "file": "2b05.png"
  },
  {
   "id": "2b06",
   "name": "Arrow up",
-  "category": "Arrows",
+  "category": "Emoji",
   "file": "2b06.png"
  },
  {
   "id": "2b07",
   "name": "Arrow down",
-  "category": "Arrows",
+  "category": "Emoji",
   "file": "2b07.png"
  },
  {
   "id": "1f449",
   "name": "Point right",
-  "category": "Arrows",
+  "category": "Emoji",
   "file": "1f449.png"
  },
  {
   "id": "1f448",
   "name": "Point left",
-  "category": "Arrows",
+  "category": "Emoji",
   "file": "1f448.png"
  },
  {
   "id": "1f446",
   "name": "Point up",
-  "category": "Arrows",
+  "category": "Emoji",
   "file": "1f446.png"
  },
  {
   "id": "1f447",
   "name": "Point down",
-  "category": "Arrows",
+  "category": "Emoji",
   "file": "1f447.png"
  },
  {
   "id": "1f4dc",
   "name": "Scroll",
-  "category": "Objects",
+  "category": "Emoji",
   "file": "1f4dc.png"
  },
  {
   "id": "1f3db",
   "name": "Ancient building",
-  "category": "Objects",
+  "category": "Emoji",
   "file": "1f3db.png"
  },
  {
   "id": "2694",
   "name": "Swords",
-  "category": "Objects",
+  "category": "Emoji",
   "file": "2694.png"
  },
  {
   "id": "1f6e1",
   "name": "Shield",
-  "category": "Objects",
+  "category": "Emoji",
   "file": "1f6e1.png"
  },
  {
   "id": "1f30d",
   "name": "Globe",
-  "category": "Objects",
+  "category": "Emoji",
   "file": "1f30d.png"
  },
  {
   "id": "1f5fa",
   "name": "Map",
-  "category": "Objects",
+  "category": "Emoji",
   "file": "1f5fa.png"
  },
  {
   "id": "23f3",
   "name": "Hourglass",
-  "category": "Objects",
+  "category": "Emoji",
   "file": "23f3.png"
  },
  {
   "id": "1f4b0",
   "name": "Money bag",
-  "category": "Objects",
+  "category": "Emoji",
   "file": "1f4b0.png"
  },
  {
   "id": "1f4b8",
   "name": "Money",
-  "category": "Objects",
+  "category": "Emoji",
   "file": "1f4b8.png"
  },
  {
   "id": "1f4c8",
   "name": "Chart up",
-  "category": "Objects",
+  "category": "Emoji",
   "file": "1f4c8.png"
  },
  {
   "id": "1f4c9",
   "name": "Chart down",
-  "category": "Objects",
+  "category": "Emoji",
   "file": "1f4c9.png"
  },
  {
   "id": "1f9e0",
   "name": "Brain",
-  "category": "Objects",
+  "category": "Emoji",
   "file": "1f9e0.png"
  },
  {
   "id": "1f50d",
   "name": "Search",
-  "category": "Objects",
+  "category": "Emoji",
   "file": "1f50d.png"
  },
  {
   "id": "1f4f8",
   "name": "Camera",
-  "category": "Objects",
+  "category": "Emoji",
   "file": "1f4f8.png"
  },
  {
   "id": "1f3ac",
   "name": "Clapper",
-  "category": "Objects",
+  "category": "Emoji",
   "file": "1f3ac.png"
  },
  {
   "id": "1f3b5",
   "name": "Music",
-  "category": "Objects",
+  "category": "Emoji",
   "file": "1f3b5.png"
  },
  {
   "id": "1f4e2",
   "name": "Announce",
-  "category": "Objects",
+  "category": "Emoji",
   "file": "1f4e2.png"
  },
  {
   "id": "1f680",
   "name": "Rocket",
-  "category": "Objects",
+  "category": "Emoji",
   "file": "1f680.png"
  },
  {
   "id": "1f400",
   "name": "Rat",
-  "category": "Nature",
+  "category": "Emoji",
   "file": "1f400.png"
  },
  {
   "id": "1f42d",
   "name": "Mouse",
-  "category": "Nature",
+  "category": "Emoji",
   "file": "1f42d.png"
  },
  {
   "id": "1f36f",
   "name": "Honey",
-  "category": "Nature",
+  "category": "Emoji",
   "file": "1f36f.png"
  },
  {
   "id": "1f356",
   "name": "Meat",
-  "category": "Nature",
+  "category": "Emoji",
   "file": "1f356.png"
  },
  {
   "id": "1f377",
   "name": "Wine",
-  "category": "Nature",
+  "category": "Emoji",
   "file": "1f377.png"
  },
  {
   "id": "1f30b",
   "name": "Volcano",
-  "category": "Nature",
+  "category": "Emoji",
   "file": "1f30b.png"
  },
  {
   "id": "1f30a",
   "name": "Wave",
-  "category": "Nature",
+  "category": "Emoji",
   "file": "1f30a.png"
  },
  {
   "id": "26c8",
   "name": "Storm",
-  "category": "Nature",
+  "category": "Emoji",
   "file": "26c8.png"
  },
  {
   "id": "2600",
   "name": "Sun",
-  "category": "Nature",
+  "category": "Emoji",
   "file": "2600.png"
  },
  {
   "id": "1f319",
   "name": "Moon",
-  "category": "Nature",
+  "category": "Emoji",
   "file": "1f319.png"
  }
 ]

@@ -427,7 +427,9 @@ const replaceEffect = (doc, id, effect) => ({ ...doc, effects: doc.effects.map((
 
 export function addEffect(doc, kind, start, total, duration = 2, intensity = 60) {
   const s = round(Math.max(0, Math.min(start, total - MIN_CLIP)));
-  const effect = { id: newId(), kind, start: s, duration: round(Math.max(MIN_CLIP, Math.min(duration, total - s))), intensity };
+  const effect = { id: newId(), kind, start: s, duration: round(Math.max(MIN_CLIP, Math.min(duration, total - s))), intensity, lane: 0 };
+  // effects can be stacked: a second one at the same time goes on the next free lane
+  effect.lane = freeLane(doc.effects, effect.start, effect.start + effect.duration);
   return { doc: { ...doc, effects: [...doc.effects, effect] }, id: effect.id };
 }
 
@@ -505,8 +507,7 @@ const replaceText = (doc, id, text) => ({ ...doc, texts: doc.texts.map((t) => (t
 export function addText(doc, template, start, total, text = "Your text here") {
   const s = round(Math.max(0, Math.min(start, total - MIN_CLIP)));
   const clip = { id: newId(), text, start: s, duration: round(Math.max(MIN_CLIP, Math.min(3, total - s))), lane: 0, template, look: {} };
-  const busy = (lane) => doc.texts.some((t) => t.lane === lane && t.start < clip.start + clip.duration && t.start + t.duration > clip.start);
-  while (busy(clip.lane) && clip.lane < 9) clip.lane += 1;
+  clip.lane = freeLane(doc.texts, clip.start, clip.start + clip.duration);
   return { doc: { ...doc, texts: [...doc.texts, clip] }, id: clip.id };
 }
 
@@ -555,4 +556,41 @@ export function setTextLook(doc, id, changes) {
   const i = findText(doc, id);
   if (i < 0) return null;
   return replaceText(doc, id, { ...doc.texts[i], look: cleanLook({ ...doc.texts[i].look, ...changes }) ?? {} });
+}
+
+// ------------------------------------------------------------------ lanes: stacking at one time
+
+// Effects, texts, stickers/overlays and sounds can play at the same time, each on its own
+// lane (row). Two things never share a lane at the same moment, like in CapCut.
+// `len` gives an item's length (sound clips work theirs out from the file).
+const MAX_LANES = 20;
+const laneOf = (item, key) => item[key] ?? 0;
+const ownLength = (o) => o.duration;
+const clash = (items, lane, start, end, skip, key, len) =>
+  items.some((o) => o.id !== skip && laneOf(o, key) === lane && o.start < end - 0.001 && o.start + len(o) > start + 0.001);
+
+// The lowest lane with room at [start, end)
+export function freeLane(items, start, end, skip = null, key = "lane", len = ownLength) {
+  for (let lane = 0; lane < MAX_LANES; lane++) if (!clash(items, lane, start, end, skip, key, len)) return lane;
+  return MAX_LANES - 1;
+}
+
+// After a drop or a trim: if the item now covers another on its lane, move it to the
+// nearest lane with room. `group` is "effects", "texts", "overlays" or "clips".
+export function settleLane(doc, group, id, len = ownLength) {
+  const items = doc[group];
+  const item = items?.find((o) => o.id === id);
+  if (!item) return doc;
+  const key = group === "overlays" ? "layer" : "lane";
+  const neighbours = group === "clips" ? items.filter((c) => c.kind === item.kind) : items;
+  const start = item.start;
+  const end = start + len(item);
+  const here = laneOf(item, key);
+  for (let step = 0; step < MAX_LANES; step++) {
+    for (const lane of step ? [here + step, here - step] : [here]) {
+      if (lane < 0 || lane >= MAX_LANES || clash(neighbours, lane, start, end, id, key, len)) continue;
+      return lane === here ? doc : { ...doc, [group]: items.map((o) => (o.id === id ? { ...o, [key]: lane } : o)) };
+    }
+  }
+  return doc;
 }

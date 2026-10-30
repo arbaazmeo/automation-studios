@@ -10,7 +10,6 @@ from studio.media import probe_duration
 from studio.models import Project, Scene
 from studio.projects import ProjectStore
 from studio.render import RenderError, plan_render, render_project
-from studio.voiceover import import_voiceover
 
 
 def make_project(scenes, duration=10.0):
@@ -74,39 +73,6 @@ def test_plan_errors(tmp_path):
         plan_render(make_project([Scene(start=0), Scene(start=12)]), tmp_path, "16:9")
     with pytest.raises(RenderError, match="Missing media"):
         plan_render(make_project([Scene(start=0, media="images/nope.png")]), tmp_path, "16:9")
-
-
-@pytest.fixture
-def media_project(tmp_path, silence):
-    """A real project: a wide image, a tall image, a short video clip and 4 s of audio."""
-    source = tmp_path / "source"
-    source.mkdir()
-    lavfi = [
-        ("0-00.png", "testsrc2=s=640x360:d=1", ["-frames:v", "1"]),
-        ("0-01.png", "color=c=orange:s=300x600", ["-frames:v", "1"]),
-        ("0-02.5.mp4", "testsrc=s=320x180:d=0.8:r=10", []),
-    ]
-    for name, graph, extra in lavfi:
-        cmd = [
-            "ffmpeg",
-            "-y",
-            "-v",
-            "error",
-            "-f",
-            "lavfi",
-            "-i",
-            graph,
-            *extra,
-            str(source / name),
-        ]
-        subprocess.run(cmd, check=True)
-    silence(tmp_path / "voice.mp3", 4)
-
-    store = ProjectStore(tmp_path / "projects")
-    store.create("Media")
-    store.import_media("media", source)
-    import_voiceover(store, "media", tmp_path / "voice.mp3")
-    return store
 
 
 def test_render_small_video(media_project):

@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from studio import __version__
-from studio.api import audio, captions, projects, settings_api, timeline, voices
+from studio.api import audio, captions, projects, settings_api, system, timeline, voices
 from studio.config import check_env_file, ffmpeg_found, reload_settings, settings
 from studio.effects import FX, MOTIONS, TEMPLATES, available_transitions
 from studio.media import detect_encoder
@@ -24,6 +24,7 @@ app.include_router(captions.router)
 app.include_router(audio.router)
 app.include_router(settings_api.router)
 app.include_router(timeline.router)
+app.include_router(system.router)
 
 
 @app.get("/api/health")

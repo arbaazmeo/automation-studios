@@ -11,7 +11,7 @@ import {
   clipLength, isVideo, lineEnd, lineStart, lineText, moveClip, moveCut, moveLine, moveOverlay, overlayEnd,
   sceneAt, sceneSpans, snap, snapPoints, swapScenes, trimClipEnd, trimClipStart, trimLine, trimOverlayEnd,
   trimOverlayStart, updateOverlay, moveEffect, trimEffectStart, trimEffectEnd, moveVoice, updateClip, updateEffect,
-  moveText, trimTextEnd, trimTextStart, updateText,
+  moveText, settleLane, trimTextEnd, trimTextStart, updateText,
 } from "./model.js";
 
 export const HEAD = 172;
@@ -336,7 +336,9 @@ export default function Timeline({
         return;
       }
       onDraft(null);
-      if (d.last) onCommit(d.last);
+      // dropped or stretched over something on the same lane: it moves to a free lane
+      const group = { clip: "clips", ov: "overlays", ef: "effects", tx: "texts" }[d.kind.split("-")[0]];
+      if (d.last) onCommit(group ? settleLane(d.last, group, d.id, group === "clips" ? lengthOf : undefined) : d.last);
       if (d.select) onSelect(d.select);
     },
   });

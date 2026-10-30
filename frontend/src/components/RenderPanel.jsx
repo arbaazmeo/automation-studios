@@ -1,7 +1,26 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { usePreferredAspect } from "../aspect.js";
-import { api } from "../api.js";
+import { api, niceSize, reportDiskFull } from "../api.js";
+import FolderPicker from "./FolderPicker.jsx";
+
+// The folder you last saved a video in is remembered (for every project)
+const FOLDER_KEY = "studio.exportFolder";
+const savedFolder = () => {
+  try {
+    return localStorage.getItem(FOLDER_KEY) || "";
+  } catch {
+    return "";
+  }
+};
+const rememberFolder = (folder) => {
+  try {
+    if (folder) localStorage.setItem(FOLDER_KEY, folder);
+    else localStorage.removeItem(FOLDER_KEY);
+  } catch {
+    // private window: just not remembered
+  }
+};
 
 const QUALITIES = {
   preview: "Preview (480p, fast check)",
@@ -18,6 +37,10 @@ export default function RenderPanel({ project, onChange }) {
   const [status, setStatus] = useState(null);
   const [renders, setRenders] = useState([]);
   const [error, setError] = useState("");
+  const [folder, setFolder] = useState(savedFolder); // "" = the project's renders folder
+  const [fileName, setFileName] = useState(""); // "" = automatic (video_16x9…)
+  const [info, setInfo] = useState(null);
+  const [picking, setPicking] = useState(false);
 
   const base = `/projects/${project.slug}`;
   const running = status && ["queued", "running"].includes(status.state);
@@ -35,6 +58,20 @@ export default function RenderPanel({ project, onChange }) {
     loadRenders();
   }, [base, loadRenders]);
 
+  // Where the video will go, the free space there and roughly what it needs
+  useEffect(() => {
+    const params = new URLSearchParams({ aspect, quality });
+    if (folder) params.set("folder", folder);
+    if (fileName) params.set("file_name", fileName);
+    const timer = setTimeout(() => api(`${base}/export-info?${params}`).then(setInfo).catch(() => setInfo(null)), 250);
+    return () => clearTimeout(timer);
+  }, [base, aspect, quality, folder, fileName, status?.state]);
+
+  function chooseFolder(next) {
+    setFolder(next);
+    rememberFolder(next);
+  }
+
   // While rendering, ask the server for progress once a second
   useEffect(() => {
     if (!running) return undefined;
@@ -43,6 +80,7 @@ export default function RenderPanel({ project, onChange }) {
       if (!next) return;
       setStatus(next);
       if (next.state === "done") loadRenders();
+      if (next.state === "error" && next.error_kind === "disk_full") reportDiskFull(next.error);
     }, 1000);
     return () => clearInterval(timer);
   }, [running, base, loadRenders]);
@@ -59,11 +97,22 @@ export default function RenderPanel({ project, onChange }) {
   async function startRender() {
     setError("");
     try {
-      setStatus(await api(`${base}/render`, { method: "POST", body: { aspect, quality } }));
+      setStatus(await api(`${base}/render`, { method: "POST", body: { aspect, quality, folder: folder || null, file_name: fileName || null } }));
     } catch (err) {
       setError(err.message);
     }
   }
+
+  async function deleteRender(r) {
+    if (!window.confirm(`Delete ${r.full_path || r.path} (${r.size_mb} MB)? This can't be undone.`)) return;
+    try {
+      setRenders(await api(`${base}/renders?path=${encodeURIComponent(r.path)}`, { method: "DELETE" }));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  const showInFolder = (path) => api(`${base}/reveal`, { method: "POST", body: { path } }).catch((err) => setError(err.message));
 
   function toggleFx(name) {
     const fx = project.fx.includes(name) ? project.fx.filter((f) => f !== name) : [...project.fx, name];
@@ -166,6 +215,57 @@ export default function RenderPanel({ project, onChange }) {
         ))}
       </div>
 
+      <div className="mt-6 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+        <h3 className="text-sm font-semibold text-slate-300">Export</h3>
+        <label className="mt-3 block text-xs text-slate-400" htmlFor="export-folder">
+          Save to
+        </label>
+        <div className="mt-1 flex flex-wrap gap-2">
+          <input
+            id="export-folder"
+            value={folder || info?.default_folder || ""}
+            onChange={(e) => setFolder(e.target.value)}
+            onBlur={(e) => chooseFolder(e.target.value === info?.default_folder ? "" : e.target.value.trim())}
+            spellCheck={false}
+            className={`${input} min-w-0 flex-1 font-mono text-xs`}
+            placeholder="C:\Users\you\Videos"
+          />
+          <button type="button" onClick={() => setPicking(true)} className="rounded-lg border border-slate-700 px-3 py-2 text-sm hover:border-slate-500">
+            📁 Browse…
+          </button>
+          {folder && (
+            <button type="button" onClick={() => chooseFolder("")} title="Back to the project's own renders folder" className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-400 hover:border-slate-500">
+              ↺ Default
+            </button>
+          )}
+        </div>
+        <label className="mt-3 block text-xs text-slate-400" htmlFor="export-name">
+          File name
+        </label>
+        <div className="mt-1 flex items-center gap-2">
+          <input id="export-name" value={fileName} onChange={(e) => setFileName(e.target.value)} placeholder={info?.file_name?.replace(/\.mp4$/, "") ?? ""} className={`${input} min-w-0 flex-1 text-sm`} />
+          <span className="text-sm text-slate-500">.mp4</span>
+        </div>
+        {info && (
+          <p className={`mt-2 text-xs ${info.needed_bytes > info.free_bytes ? "text-red-400" : "text-slate-500"}`}>
+            Free on this drive: <b>{niceSize(info.free_bytes)}</b>
+            {info.needed_bytes > 0 && <> · this video needs about <b>{niceSize(info.needed_bytes)}</b></>}
+            {info.needed_bytes > info.free_bytes && " — not enough: choose a folder on another drive or free up space."}
+            {info.exists && info.needed_bytes <= info.free_bytes && <span className="text-amber-300"> · a video with this name is already there and will be replaced</span>}
+          </p>
+        )}
+      </div>
+      {picking && (
+        <FolderPicker
+          start={folder || info?.default_folder}
+          onClose={() => setPicking(false)}
+          onPick={(path) => {
+            chooseFolder(path);
+            setPicking(false);
+          }}
+        />
+      )}
+
       <button
         onClick={startRender}
         disabled={running || !project.audio}
@@ -187,33 +287,50 @@ export default function RenderPanel({ project, onChange }) {
         </div>
       )}
       {status?.state === "done" && (
-        <p className="mt-3 text-sm text-emerald-300">
-          ✓ Rendered {status.output} in {status.seconds}s
+        <p className="mt-3 flex flex-wrap items-center gap-3 text-sm text-emerald-300">
+          <span>
+            ✓ Saved <span className="font-mono text-xs">{status.output_full ?? status.output}</span> in {status.seconds}s
+          </span>
+          {status.output_full && (
+            <button type="button" onClick={() => showInFolder(status.output_full)} className="rounded-lg border border-emerald-500/40 px-2.5 py-1 text-xs hover:bg-emerald-500/10">
+              📂 Show in folder
+            </button>
+          )}
         </p>
       )}
-      {status?.state === "error" && <p className="mt-3 whitespace-pre-wrap text-sm text-red-400">{status.error}</p>}
+      {status?.state === "error" &&
+        (status.error_kind === "disk_full" ? (
+          <p className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">
+            💾 {status.error} Choose another folder above (📁 Browse…) or delete old videos below, then render again.
+          </p>
+        ) : (
+          <p className="mt-3 whitespace-pre-wrap text-sm text-red-400">{status.error}</p>
+        ))}
 
       {latest && (
         <div className="mt-6">
           <video
             key={`${latest.path}${latest.modified}`}
             controls
-            src={`/api${base}/files/${latest.path}?v=${latest.modified}`}
+            src={latest.url || `/api${base}/files/${latest.path}?v=${latest.modified}`}
             className="max-h-[480px] w-full rounded-xl bg-black"
           />
           <ul className="mt-3 space-y-1 text-sm">
             {renders.map((r) => (
-              <li key={r.path} className="flex justify-between text-slate-400">
-                <a href={`/api${base}/files/${r.path}`} download className="text-sky-400 hover:underline">
-                  ⬇ {r.path}
+              <li key={r.path} className="flex items-center gap-3 text-slate-400">
+                <a href={r.url || `/api${base}/files/${r.path}`} download className="min-w-0 flex-1 truncate text-sky-400 hover:underline" title={r.full_path}>
+                  ⬇ {r.full_path || r.path}
                 </a>
-                <span>{r.size_mb} MB</span>
+                <span className="shrink-0">{r.size_mb} MB</span>
+                <button type="button" onClick={() => showInFolder(r.path)} title="Show in folder" className="shrink-0 rounded px-1.5 hover:bg-slate-800">
+                  📂
+                </button>
+                <button type="button" onClick={() => deleteRender(r)} title="Delete this video (frees space)" className="shrink-0 rounded px-1.5 hover:bg-red-500/20">
+                  🗑
+                </button>
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-slate-500">
-            Files are in projects\{project.slug}\renders on your computer.
-          </p>
         </div>
       )}
     </section>

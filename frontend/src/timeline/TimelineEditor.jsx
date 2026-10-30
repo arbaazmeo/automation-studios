@@ -12,8 +12,8 @@ import MediaBin from "./MediaBin.jsx";
 import {
   addOverlay, completeOrder, resetCaptionLook, sceneSpans, setCaptionLook, setWordLook,
   addEffect, deleteEffect, sceneAt, setTransition, splitEffect, updateEffect, moveVoice, toggleHidden,
-  addText, deleteText, setTextLook, splitText, updateText, deleteClip, deleteLine, deleteOverlay, deleteScene, freeLayer, fromProject,
-  moveTrack, setLineText, splitClip, splitLine, splitOverlay, splitScene, toPayload, updateClip, updateOverlay, updateScene,
+  addText, deleteText, setTextLook, splitText, updateText, deleteClip, deleteLine, deleteOverlay, deleteScene, freeLane, freeLayer, fromProject,
+  clipLength, moveTrack, setLineText, splitClip, splitLine, splitOverlay, splitScene, toPayload, updateClip, updateOverlay, updateScene,
 } from "./model.js";
 import { PLATFORMS } from "./PlatformOverlay.jsx";
 import PreviewPlayer from "./PreviewPlayer.jsx";
@@ -367,7 +367,7 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
     try {
       const { path } = await api(`/projects/${slug}/stickers/${id}`, { method: "POST" });
       const result = addOverlay(doc, path, time, total, null, { ...OVERLAY_VISUAL, scale_x: 0.35, scale_y: 0.35 });
-      commit(updateOverlay(result.doc, result.id, { anim_in: "pop", duration: Math.min(2, total - time) || 2 }));
+      commit(updateOverlay(result.doc, result.id, { anim_in: "pop", duration: Math.min(3, total - time) || 3 }));
       setSelection({ type: "overlay", id: result.id });
     } catch (err) {
       setSave({ state: "error", error: err.message });
@@ -424,7 +424,11 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
       const added = saved.audio_clips.filter((c) => !known.has(c.id));
       const data = await api(`/projects/${slug}/timeline`);
       setDurations(data.durations);
-      commit({ ...doc, clips: [...doc.clips, ...added] });
+      // a second sound at the same moment goes on its own lane, so both stay visible
+      const len = (c) => clipLength(c, data.durations[c.path], total);
+      const clips = [...doc.clips];
+      for (const c of added) clips.push({ ...c, lane: freeLane(clips.filter((o) => o.kind === c.kind), c.start, c.start + len(c), null, "lane", len) });
+      commit({ ...doc, clips });
       if (added[0]) setSelection({ type: "clip", id: added[0].id });
     } catch (err) {
       setSave({ state: "error", error: err.message });

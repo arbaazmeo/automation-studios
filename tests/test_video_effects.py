@@ -81,6 +81,42 @@ def test_effects_cross_scene_cuts_and_transitions(folder):
     assert video.is_file()
 
 
+def test_moving_boxes_really_move(folder):
+    """Blink lids and cinema bars slide (drawbox can't animate, so these use overlays)."""
+    bars = render(folder, [fx("cinematic-bars", start=1, duration=2.5)])
+    assert sum(pixel(bars, 1.05, 0.5, 0.05)) > 300  # just started: bars not down yet
+    assert sum(pixel(bars, 2.5, 0.5, 0.03)) < 40 and sum(pixel(bars, 2.5, 0.5, 0.97)) < 40
+    blink = render(folder, [fx("blink", start=1, duration=2.5)])
+    shut = [sum(pixel(blink, 1.25, 0.5, y)) for y in (0.3, 0.7)]
+    assert max(shut) < 40  # half-way through a blink: eyes (nearly) shut
+    assert sum(pixel(blink, 1.9, 0.5, 0.3)) > 300  # open again
+
+
+def test_particles_and_light(folder):
+    def spots(effects):
+        """How many bright specks are on a flat grey picture at 1.5 s (640x360)."""
+        project = Project(
+            slug="p", title="p", audio="audio/v.mp3", audio_duration=4.0,
+            scenes=[Scene(start=0, media="images/gray.png", motion="none")], effects=effects,
+        )  # fmt: skip
+        video = render_project(
+            project, folder, "16:9", "preview", size=(640, 360), fps=10, encoder="x264"
+        )
+        luma = subprocess.run(
+            ["ffmpeg", "-v", "error", "-ss", "1.5", "-i", str(video), "-frames:v", "1",
+             "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+            capture_output=True, check=True,
+        ).stdout  # fmt: skip
+        middle = sorted(luma)[len(luma) // 2]
+        return sum(1 for v in luma if v > middle + 20)
+
+    assert spots([]) == 0
+    assert spots([fx("snow", start=0.5, duration=3)]) > 300
+    assert spots([fx("rain", start=0.5, duration=3)]) > 300
+    flash = render(folder, [fx("flash", start=1, duration=2)])
+    assert min(pixel(flash, 1.05)) > 200 and max(pixel(flash, 2.5)) < 150  # bursts, then fades
+
+
 def test_custom_transitions_are_offered_and_kept():
     names = available_transitions()
     for name in CUSTOM_TRANSITIONS:
@@ -89,10 +125,10 @@ def test_custom_transitions_are_offered_and_kept():
 
 
 def test_catalogue():
-    assert len(VIDEO_EFFECTS) >= 25
-    assert {"static", "glitch", "light-leak", "film-burn", "vhs", "shake", "flash"} <= set(
-        EFFECTS_BY_ID
-    )
+    assert len(VIDEO_EFFECTS) >= 60
+    wanted = "static glitch light-leak film-burn vhs shake flash snow rain bokeh confetti impact"
+    assert set(wanted.split()) <= set(EFFECTS_BY_ID)
+    assert len({e.id for e in VIDEO_EFFECTS}) == len(VIDEO_EFFECTS)
 
 
 def test_effect_api_previews_and_saving(project_store):  # noqa: F811

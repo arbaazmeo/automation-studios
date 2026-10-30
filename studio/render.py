@@ -53,6 +53,7 @@ SIZES: dict[Quality, dict[AspectRatio, tuple[int, int]]] = {
 FPS: dict[Quality, int] = {"final": 30, "preview": 24}
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+ANIMATED_STICKER = ".apng"  # loops forever, like a picture (the app's own stickers)
 
 
 class RenderError(Exception):
@@ -99,7 +100,7 @@ class OverlaySpan:
 
     @property
     def is_video(self) -> bool:
-        return self.media.suffix.lower() not in IMAGE_EXTENSIONS
+        return self.media.suffix.lower() not in (*IMAGE_EXTENSIONS, ANIMATED_STICKER)
 
 
 @dataclass
@@ -315,6 +316,8 @@ def _scene_input(span: SceneSpan, piece: Piece, plan: RenderPlan) -> list[str]:
 def _overlay_input(o: OverlaySpan, piece: Piece, plan: RenderPlan) -> list[str]:
     from_frame = max(o.first, piece.start)
     seconds = (min(o.end, piece.end) - from_frame) / plan.fps
+    if o.media.suffix.lower() == ANIMATED_STICKER:  # play the sticker's loop over and over
+        return ["-f", "apng", "-ignore_loop", "0", "-t", f"{seconds:.3f}", "-i", str(o.media)]
     if not o.is_video:
         return [
             "-loop",
@@ -553,6 +556,7 @@ def render_project(
 
     report()
     paths = [work / f"piece_{n:04d}.mp4" for n in range(len(plan.pieces))]
+    tmp_output = output.with_suffix(".tmp.mp4")
 
     show_captions = project.captions.enabled and "captions" not in project.hidden_tracks
     texts = [] if "text" in project.hidden_tracks else project.texts
@@ -603,7 +607,6 @@ def render_project(
         list_file.write_text(
             "\n".join(f"file '{p.resolve().as_posix()}'" for p in paths), encoding="utf-8"
         )
-        tmp_output = output.with_suffix(".tmp.mp4")
         total_seconds = plan.total_frames / plan.fps
         # Voice + music + sound effects, mixed into one soundtrack
         audio_inputs, audio_graph, audio_out = build_mix(project, folder, total_seconds)
@@ -626,6 +629,7 @@ def render_project(
             (folder / "meta" / "credits.txt").write_text(credits, encoding="utf-8")
         done += 1
         report()
-    finally:
+    finally:  # a failed render (e.g. a full drive) leaves nothing half-written behind
         shutil.rmtree(work, ignore_errors=True)
+        tmp_output.unlink(missing_ok=True)
     return output

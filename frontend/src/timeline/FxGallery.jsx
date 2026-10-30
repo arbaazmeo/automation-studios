@@ -6,8 +6,8 @@ import { api } from "../api.js";
 import { Chip } from "../components/ui.jsx";
 
 export const EFFECT_TYPE = "application/x-studio-effect";
-const ICONS = { Basic: "☀", Retro: "📼", Glitch: "⚡", Motion: "🎥", Light: "✨", Color: "🎨", Transition: "⇄" };
-const HUES = { Basic: "from-slate-500 to-slate-700", Retro: "from-amber-600 to-rose-700", Glitch: "from-fuchsia-600 to-cyan-600", Motion: "from-sky-600 to-indigo-700", Light: "from-orange-400 to-rose-600", Color: "from-emerald-500 to-violet-600", Transition: "from-indigo-500 to-fuchsia-600" };
+const ICONS = { Basic: "☀", Retro: "📼", Glitch: "⚡", Motion: "🎥", Light: "✨", Particles: "❄", Color: "🎨", Transition: "⇄" };
+const HUES = { Basic: "from-slate-500 to-slate-700", Particles: "from-cyan-500 to-blue-700", Retro: "from-amber-600 to-rose-700", Glitch: "from-fuchsia-600 to-cyan-600", Motion: "from-sky-600 to-indigo-700", Light: "from-orange-400 to-rose-600", Color: "from-emerald-500 to-violet-600", Transition: "from-indigo-500 to-fuchsia-600" };
 const previews = new Map(); // made once per session; the server keeps them too
 
 const nice = (name) => name[0].toUpperCase() + name.slice(1).replaceAll("-", " ");

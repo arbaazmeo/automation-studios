@@ -11,6 +11,7 @@ Everything becomes one FFmpeg audio graph:
 someone is speaking, then lets it come back up in the pauses.
 """
 
+import re
 from pathlib import Path
 
 from studio.media import probe_duration
@@ -115,7 +116,8 @@ def credits_text(project: Project) -> str:
     text = ""
     if lines:
         text = "Music & sounds:\n" + "\n".join(f"• {line}" for line in lines) + "\n"
-    if any(o.media.startswith("images/sticker-") for o in project.overlays):
+    emoji = re.compile(r"images/sticker-[0-9a-f-]+\.png")  # the app's own stickers: no credit
+    if any(emoji.fullmatch(o.media) for o in project.overlays):
         text += (
             "Emoji stickers: Twemoji by Twitter, Inc. and other contributors, "
             "CC-BY 4.0 (https://github.com/jdecked/twemoji)\n"

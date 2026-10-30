@@ -2,6 +2,7 @@
 // the page on the right.
 import { useState } from "react";
 
+import StorageAlert from "../components/StorageAlert.jsx";
 import { href } from "../router.js";
 
 export const NAV = [
@@ -108,6 +109,7 @@ export default function Shell({ route, health, offline, children }) {
           {children}
         </div>
       </main>
+      <StorageAlert />
     </div>
   );
 }

@@ -4,8 +4,9 @@ import shutil
 import uuid
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -15,7 +16,23 @@ from studio.media import MediaError
 from studio.models import AspectRatio, Project
 from studio.projects import ProjectNotFound, ProjectStore
 from studio.render import Quality, RenderError, plan_render
-from studio.render_jobs import RenderStatus, get_status, start_render
+from studio.render_jobs import (
+    RenderStatus,
+    forget_export,
+    get_status,
+    recorded_exports,
+    start_render,
+)
+from studio.storage import (
+    ExportFolderError,
+    NotEnoughSpace,
+    check_folder,
+    check_space,
+    clean_file_name,
+    estimate_bytes,
+    free_space,
+    reveal,
+)
 from studio.voiceover import generate_voiceover, import_voiceover, set_script
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -89,12 +106,39 @@ def _check_style(transition: str | None, motion: str | None, fx: list[str] | Non
 class RenderRequest(BaseModel):
     aspect: AspectRatio = "16:9"
     quality: Quality = "preview"
+    folder: str | None = None  # where to save the video; default: the project's renders folder
+    file_name: str | None = None
 
 
 class RenderFile(BaseModel):
-    path: str
+    path: str  # inside the project folder, or the full path for videos saved elsewhere
     size_mb: float
     modified: float
+    url: str = ""  # where the browser can play / download it
+    full_path: str = ""
+    external: bool = False
+
+
+class ExportInfo(BaseModel):
+    default_folder: str
+    folder: str
+    file_name: str
+    free_bytes: int
+    needed_bytes: int
+    exists: bool  # a video with this name is already there (it will be replaced)
+
+
+class RevealRequest(BaseModel):
+    path: str
+
+
+LOCAL = {"127.0.0.1", "::1", "localhost", "testclient"}
+
+
+def local_only(request: Request) -> None:
+    """Things that touch the computer itself (folders, Explorer) only work on this computer."""
+    if not request.client or request.client.host not in LOCAL:
+        raise HTTPException(status_code=403, detail="Only works on the computer running the app")
 
 
 class ImportResult(BaseModel):
@@ -301,15 +345,61 @@ def update_scene_style(slug: str, index: int, body: SceneStyleRequest, store: St
     return project
 
 
+def _default_name(aspect: AspectRatio, quality: Quality) -> str:
+    return f"{'video' if quality == 'final' else 'preview'}_{aspect.replace(':', 'x')}"
+
+
+def _target(store: ProjectStore, slug: str, body: RenderRequest) -> tuple[Path, Path]:
+    """(folder, full video path) for a render request; the folder is checked and created."""
+    default = store.folder(slug).resolve() / "renders"
+    try:
+        folder = check_folder(body.folder) if body.folder else default
+    except ExportFolderError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from None
+    except NotEnoughSpace as err:
+        raise HTTPException(status_code=507, detail=str(err)) from None
+    name = clean_file_name(body.file_name or "", _default_name(body.aspect, body.quality))
+    return folder, folder / name
+
+
+@router.get("/{slug}/export-info")
+def export_info(
+    slug: str, store: Store, aspect: AspectRatio = "16:9", quality: Quality = "preview",
+    folder: str | None = None, file_name: str | None = None,
+) -> ExportInfo:  # fmt: skip
+    """Where the video would be saved, the free space there and roughly what it needs."""
+    project = _load(store, slug)
+    default = store.folder(slug).resolve() / "renders"
+    name = clean_file_name(file_name or "", _default_name(aspect, quality))
+    chosen = Path(folder).expanduser() if folder else None
+    where = chosen if chosen and chosen.is_absolute() else default
+    needed = 0
+    try:
+        plan = plan_render(project, store.folder(slug), aspect, quality)
+        needed = estimate_bytes(plan.total_frames / plan.fps, quality, plan.width, plan.height)
+    except RenderError:
+        pass  # not ready to render yet: no estimate
+    return ExportInfo(
+        default_folder=str(default), folder=str(where), file_name=name,
+        free_bytes=free_space(where), needed_bytes=needed, exists=(where / name).is_file(),
+    )  # fmt: skip
+
+
 @router.post("/{slug}/render", status_code=202)
 def render(slug: str, body: RenderRequest, store: Store) -> RenderStatus:
     """Start rendering in the background. Check progress with GET /render."""
     project = _load(store, slug)
     try:
-        plan_render(project, store.folder(slug), body.aspect, body.quality)  # quick checks
-        return start_render(store, slug, body.aspect, body.quality)
+        plan = plan_render(project, store.folder(slug), body.aspect, body.quality)  # quick checks
     except RenderError as err:
         raise HTTPException(status_code=400, detail=str(err)) from None
+    folder, output = _target(store, slug, body)
+    try:
+        seconds = plan.total_frames / plan.fps
+        check_space(folder, estimate_bytes(seconds, body.quality, plan.width, plan.height))
+        return start_render(store, slug, body.aspect, body.quality, output)
+    except NotEnoughSpace as err:
+        raise HTTPException(status_code=507, detail=str(err)) from None
     except RuntimeError as err:
         raise HTTPException(status_code=409, detail=str(err)) from None
 
@@ -324,15 +414,66 @@ def render_status(slug: str, store: Store) -> RenderStatus:
 def list_renders(slug: str, store: Store) -> list[RenderFile]:
     _load(store, slug)
     folder = store.folder(slug)
-    files = sorted(
-        (folder / "renders").glob("*.mp4"), key=lambda f: f.stat().st_mtime, reverse=True
-    )
-    return [
-        RenderFile(
-            path=f.relative_to(folder).as_posix(),
-            size_mb=round(f.stat().st_size / 1_000_000, 1),
-            modified=f.stat().st_mtime,
+    inside = [f for f in (folder / "renders").glob("*.mp4") if not f.name.endswith(".tmp.mp4")]
+    exports = recorded_exports(folder)
+    files = sorted(inside + exports, key=lambda f: f.stat().st_mtime, reverse=True)
+    out = []
+    for f in files:
+        stat = f.stat()
+        external = f in exports
+        path = str(f) if external else f.relative_to(folder).as_posix()
+        url = (
+            f"/api/projects/{slug}/exports/file?path={quote(str(f))}&v={stat.st_mtime}"
+            if external
+            else f"/api/projects/{slug}/files/{path}?v={stat.st_mtime}"
         )
-        for f in files
-        if not f.name.endswith(".tmp.mp4")
-    ]
+        out.append(
+            RenderFile(
+                path=path,
+                size_mb=round(stat.st_size / 1_000_000, 1),
+                modified=stat.st_mtime,
+                url=url,
+                full_path=str(f.resolve()),
+                external=external,
+            )  # fmt: skip
+        )
+    return out
+
+
+def _render_file(store: ProjectStore, slug: str, path: str) -> Path:
+    """A finished video of this project: in its renders folder, or one it saved elsewhere."""
+    folder = store.folder(slug).resolve()
+    given = Path(path)
+    if given.is_absolute() and given in recorded_exports(folder):
+        return given
+    target = (folder / given).resolve()  # (an absolute `given` replaces the folder)
+    in_renders = target.is_relative_to(folder / "renders") and target.suffix == ".mp4"
+    if in_renders and target.is_file():
+        return target
+    raise HTTPException(status_code=404, detail="Video not found")
+
+
+@router.get("/{slug}/exports/file")
+def export_file(slug: str, path: str, store: Store) -> FileResponse:
+    """Play or download a video this project saved in another folder."""
+    _load(store, slug)
+    return FileResponse(_render_file(store, slug, path))
+
+
+@router.delete("/{slug}/renders")
+def delete_render(slug: str, path: str, store: Store) -> list[RenderFile]:
+    """Delete a finished video (frees space). Only this project's own videos."""
+    _load(store, slug)
+    target = _render_file(store, slug, path)
+    target.unlink()
+    forget_export(store.folder(slug), target)
+    return list_renders(slug, store)
+
+
+@router.post("/{slug}/reveal")
+def reveal_render(slug: str, body: RevealRequest, store: Store, request: Request) -> dict:
+    """Show a finished video in Explorer / Finder."""
+    local_only(request)
+    _load(store, slug)
+    reveal(_render_file(store, slug, body.path))
+    return {"ok": True}

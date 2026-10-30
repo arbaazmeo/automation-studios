@@ -1,3 +1,21 @@
+// "No space left on device" anywhere (a render, an upload, a voiceover): one clear
+// pop-up explains it (StorageAlert in the page frame listens for this event).
+const FULL = /no space left on device|not enough free space|drive of .* is full|disk (is )?full/i;
+export function reportDiskFull(message) {
+  window.dispatchEvent(new CustomEvent("studio:disk-full", { detail: { message } }));
+}
+
+function failure(res, data, fallback) {
+  const detail = data?.detail;
+  const err = new Error(typeof detail === "string" ? detail : `${fallback} (${res.status})`);
+  err.status = res.status;
+  if (res.status === 507 || FULL.test(err.message)) {
+    err.diskFull = true;
+    reportDiskFull(err.message);
+  }
+  return err;
+}
+
 // Small helper for talking to the Python server.
 // Throws an Error with the server's message if something goes wrong.
 export async function api(path, options = {}) {
@@ -7,10 +25,7 @@ export async function api(path, options = {}) {
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
   const data = await res.json().catch(() => null);
-  if (!res.ok) {
-    const detail = data?.detail;
-    throw new Error(typeof detail === "string" ? detail : `Request failed (${res.status})`);
-  }
+  if (!res.ok) throw failure(res, data, "Request failed");
   return data;
 }
 
@@ -36,10 +51,7 @@ export async function upload(path, files, fields = {}) {
   }
   const res = await fetch(`/api${path}`, { method: "POST", body: form });
   const data = await res.json().catch(() => null);
-  if (!res.ok) {
-    const detail = data?.detail;
-    throw new Error(typeof detail === "string" ? detail : `Upload failed (${res.status})`);
-  }
+  if (!res.ok) throw failure(res, data, "Upload failed");
   return data;
 }
 
@@ -51,4 +63,11 @@ export function timecode(seconds, fps = 30) {
   const s = Math.floor(totalFrames / fps);
   const pad = (n) => String(n).padStart(2, "0");
   return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}:${pad(f)}`;
+}
+
+// 1_500_000_000 → "1.5 GB"
+export function niceSize(bytes) {
+  if (bytes == null) return "?";
+  for (const [unit, size] of [["GB", 1e9], ["MB", 1e6], ["KB", 1e3]]) if (bytes >= size) return `${(bytes / size).toFixed(1)} ${unit}`;
+  return `${bytes} bytes`;
 }

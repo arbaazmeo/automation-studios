@@ -114,9 +114,16 @@ def test_stickers_and_their_credit(project_store):  # noqa: F811
     client = TestClient(app)
     try:
         listed = client.get("/api/stickers").json()
-        assert len(listed) >= 60 and {"id", "name", "category", "file"} <= set(listed[0])
-        assert client.get(f"/api/sticker-files/{listed[0]['file']}").status_code == 200
-        added = client.post(f"/api/projects/caps/stickers/{listed[0]['id']}").json()
+        assert len(listed) >= 100 and {"id", "name", "category", "file"} <= set(listed[0])
+        # the app's own animated stickers come first, the emoji last
+        assert listed[0]["animated"] and listed[-1]["category"] == "Emoji"
+        assert len({s["category"] for s in listed if s.get("animated")}) >= 5
+        shown = client.get(f"/api/sticker-files/{listed[0]['file']}")
+        assert shown.status_code == 200 and shown.headers["content-type"] == "image/apng"
+        own = client.post(f"/api/projects/caps/stickers/{listed[0]['id']}").json()
+        assert own["path"].endswith(".apng")
+        assert (project_store.folder("caps") / own["path"]).is_file()
+        added = client.post(f"/api/projects/caps/stickers/{listed[-1]['id']}").json()
         assert (project_store.folder("caps") / added["path"]).is_file()
         assert client.post("/api/projects/caps/stickers/../../x").status_code in (404, 405)
         assert client.post("/api/projects/caps/stickers/zzz").status_code == 404
@@ -125,9 +132,36 @@ def test_stickers_and_their_credit(project_store):  # noqa: F811
     finally:
         app.dependency_overrides.clear()
     project = project_store.load("caps")
+    project.overlays = [Overlay(media=own["path"])]
+    assert "Twemoji" not in credits_text(project)  # made by the app: no credit needed
     project.overlays = [Overlay(media=added["path"])]
     assert "Twemoji" in credits_text(project)
     texts = [TextClip(text="Hello", start=0.5)]
     edit = TimelineEdit(scenes=project.scenes, overlays=project.overlays, texts=texts)
     saved = apply_edit(project_store, "caps", edit)
     assert saved.texts[0].text == "Hello"
+
+
+def test_animated_stickers_loop_in_the_render(folder):
+    """An .apng sticker keeps playing its loop for as long as it is on screen."""
+    import shutil
+
+    from studio.api.timeline import STICKERS
+
+    shutil.copyfile(STICKERS / "live.apng", folder / "images" / "sticker-live.apng")
+    fitted = Visual(fit="fit")
+    on_top = Overlay(media="images/sticker-live.apng", start=0, duration=3, visual=fitted)
+    video = render(folder, overlays=[on_top])
+    corner = pixel(video, 1.5, 0.03, 0.5)
+    assert corner[0] > 200 and corner[1] < 60  # see-through around the badge: red shows
+
+    # the white dot blinks: frames differ (an animation, not one still picture)
+    def frame(second):
+        return subprocess.run(
+            ["ffmpeg", "-v", "error", "-ss", str(second), "-i", str(video), "-frames:v", "1",
+             "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+            capture_output=True, check=True,
+        ).stdout  # fmt: skip
+
+    frames = [frame(s) for s in (0.5, 0.8, 2.3, 2.6)]
+    assert len(set(frames)) >= 3
