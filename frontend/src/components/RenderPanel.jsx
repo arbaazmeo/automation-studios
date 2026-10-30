@@ -1,49 +1,23 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { usePreferredAspect } from "../aspect.js";
-import { api, niceSize, reportDiskFull } from "../api.js";
-import FolderPicker from "./FolderPicker.jsx";
-
-// The folder you last saved a video in is remembered (for every project)
-const FOLDER_KEY = "studio.exportFolder";
-const savedFolder = () => {
-  try {
-    return localStorage.getItem(FOLDER_KEY) || "";
-  } catch {
-    return "";
-  }
-};
-const rememberFolder = (folder) => {
-  try {
-    if (folder) localStorage.setItem(FOLDER_KEY, folder);
-    else localStorage.removeItem(FOLDER_KEY);
-  } catch {
-    // private window: just not remembered
-  }
-};
-
-const QUALITIES = {
-  preview: "Preview (480p, fast check)",
-  final: "Final (1080p)",
-};
+import { api } from "../api.js";
+import CoverEditor from "./CoverEditor.jsx";
+import ExportDialog from "./ExportDialog.jsx";
 
 // "slide-left" → "Slide left"
 const nice = (name) => name[0].toUpperCase() + name.slice(1).replaceAll("-", " ");
 
 export default function RenderPanel({ project, onChange }) {
   const [options, setOptions] = useState({ transitions: [], motions: [], fx: [], templates: [] });
-  const [aspect, setAspect] = usePreferredAspect(project);
-  const [quality, setQuality] = useState("preview");
-  const [status, setStatus] = useState(null);
+  const [aspect] = usePreferredAspect(project);
   const [renders, setRenders] = useState([]);
   const [error, setError] = useState("");
-  const [folder, setFolder] = useState(savedFolder); // "" = the project's renders folder
-  const [fileName, setFileName] = useState(""); // "" = automatic (video_16x9…)
-  const [info, setInfo] = useState(null);
-  const [picking, setPicking] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [editingCover, setEditingCover] = useState(false);
+  const [coverVersion, setCoverVersion] = useState(() => Date.now());
 
   const base = `/projects/${project.slug}`;
-  const running = status && ["queued", "running"].includes(status.state);
   // Every scene shares one transition/motion for now; show what scene 2 uses
   const transition = project.scenes[1]?.transition ?? project.scenes[0]?.transition ?? "fade";
   const motion = project.scenes[0]?.motion ?? "auto";
@@ -54,50 +28,13 @@ export default function RenderPanel({ project, onChange }) {
 
   useEffect(() => {
     api("/render-options").then(setOptions).catch((err) => setError(err.message));
-    api(`${base}/render`).then(setStatus).catch(() => {});
     loadRenders();
-  }, [base, loadRenders]);
-
-  // Where the video will go, the free space there and roughly what it needs
-  useEffect(() => {
-    const params = new URLSearchParams({ aspect, quality });
-    if (folder) params.set("folder", folder);
-    if (fileName) params.set("file_name", fileName);
-    const timer = setTimeout(() => api(`${base}/export-info?${params}`).then(setInfo).catch(() => setInfo(null)), 250);
-    return () => clearTimeout(timer);
-  }, [base, aspect, quality, folder, fileName, status?.state]);
-
-  function chooseFolder(next) {
-    setFolder(next);
-    rememberFolder(next);
-  }
-
-  // While rendering, ask the server for progress once a second
-  useEffect(() => {
-    if (!running) return undefined;
-    const timer = setInterval(async () => {
-      const next = await api(`${base}/render`).catch(() => null);
-      if (!next) return;
-      setStatus(next);
-      if (next.state === "done") loadRenders();
-      if (next.state === "error" && next.error_kind === "disk_full") reportDiskFull(next.error);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [running, base, loadRenders]);
+  }, [loadRenders]);
 
   async function setStyle(change) {
     setError("");
     try {
       onChange(await api(`${base}/style`, { method: "PATCH", body: change }));
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
-  async function startRender() {
-    setError("");
-    try {
-      setStatus(await api(`${base}/render`, { method: "POST", body: { aspect, quality, folder: folder || null, file_name: fileName || null } }));
     } catch (err) {
       setError(err.message);
     }
@@ -119,7 +56,6 @@ export default function RenderPanel({ project, onChange }) {
     setStyle({ fx });
   }
 
-  const percent = status?.total ? Math.round((100 * status.done) / status.total) : 0;
   const input = "rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none focus:border-sky-500";
   const latest = renders[0];
 
@@ -155,7 +91,7 @@ export default function RenderPanel({ project, onChange }) {
       </div>
 
       <h3 className="mt-5 text-sm font-semibold text-slate-300">Or choose each part yourself</h3>
-      <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-2 grid gap-3 sm:grid-cols-2">
         <label className="text-sm text-slate-400">
           Transition (all scenes)
           <select value={transition} onChange={(e) => setStyle({ transition: e.target.value })} className={`${input} mt-1 w-full`}>
@@ -172,26 +108,6 @@ export default function RenderPanel({ project, onChange }) {
             {options.motions.map((m) => (
               <option key={m} value={m}>
                 {m === "auto" ? "Auto mix" : nice(m)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-sm text-slate-400">
-          Format
-          <select value={aspect} onChange={(e) => setAspect(e.target.value)} className={`${input} mt-1 w-full`}>
-            {project.formats.map((f) => (
-              <option key={f} value={f}>
-                {f}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-sm text-slate-400">
-          Quality
-          <select value={quality} onChange={(e) => setQuality(e.target.value)} className={`${input} mt-1 w-full`}>
-            {Object.entries(QUALITIES).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
               </option>
             ))}
           </select>
@@ -215,102 +131,41 @@ export default function RenderPanel({ project, onChange }) {
         ))}
       </div>
 
-      <div className="mt-6 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
-        <h3 className="text-sm font-semibold text-slate-300">Export</h3>
-        <label className="mt-3 block text-xs text-slate-400" htmlFor="export-folder">
-          Save to
-        </label>
-        <div className="mt-1 flex flex-wrap gap-2">
-          <input
-            id="export-folder"
-            value={folder || info?.default_folder || ""}
-            onChange={(e) => setFolder(e.target.value)}
-            onBlur={(e) => chooseFolder(e.target.value === info?.default_folder ? "" : e.target.value.trim())}
-            spellCheck={false}
-            className={`${input} min-w-0 flex-1 font-mono text-xs`}
-            placeholder="C:\Users\you\Videos"
-          />
-          <button type="button" onClick={() => setPicking(true)} className="rounded-lg border border-slate-700 px-3 py-2 text-sm hover:border-slate-500">
-            📁 Browse…
-          </button>
-          {folder && (
-            <button type="button" onClick={() => chooseFolder("")} title="Back to the project's own renders folder" className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-400 hover:border-slate-500">
-              ↺ Default
-            </button>
-          )}
+      <div className="mt-6 flex flex-wrap items-center gap-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+        <button type="button" onClick={() => setEditingCover(true)} title="Edit cover" className="group relative w-28 shrink-0 overflow-hidden rounded-lg ring-1 ring-slate-700 hover:ring-cyan-400">
+          <img src={`/api${base}/cover.png?aspect=${encodeURIComponent(aspect)}&v=${coverVersion}`} alt="Cover" className="block w-full" />
+          <span className="absolute inset-x-0 bottom-0 bg-black/70 py-0.5 text-center text-[10px] font-semibold text-white">✎ Cover</span>
+        </button>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-semibold">Export</h3>
+          <p className="mt-0.5 text-xs text-slate-400">Choose the folder, resolution (up to 4K), bit rate, codec, format and frame rate; also the soundtrack, a GIF and the caption file.</p>
         </div>
-        <label className="mt-3 block text-xs text-slate-400" htmlFor="export-name">
-          File name
-        </label>
-        <div className="mt-1 flex items-center gap-2">
-          <input id="export-name" value={fileName} onChange={(e) => setFileName(e.target.value)} placeholder={info?.file_name?.replace(/\.mp4$/, "") ?? ""} className={`${input} min-w-0 flex-1 text-sm`} />
-          <span className="text-sm text-slate-500">.mp4</span>
-        </div>
-        {info && (
-          <p className={`mt-2 text-xs ${info.needed_bytes > info.free_bytes ? "text-red-400" : "text-slate-500"}`}>
-            Free on this drive: <b>{niceSize(info.free_bytes)}</b>
-            {info.needed_bytes > 0 && <> · this video needs about <b>{niceSize(info.needed_bytes)}</b></>}
-            {info.needed_bytes > info.free_bytes && " — not enough: choose a folder on another drive or free up space."}
-            {info.exists && info.needed_bytes <= info.free_bytes && <span className="text-amber-300"> · a video with this name is already there and will be replaced</span>}
-          </p>
-        )}
+        <button type="button" onClick={() => setExporting(true)} disabled={!project.audio} className="rounded-lg bg-gradient-to-r from-cyan-500 to-sky-500 px-6 py-2.5 font-semibold text-slate-950 hover:brightness-110 disabled:opacity-40">
+          ⇪ Export…
+        </button>
       </div>
-      {picking && (
-        <FolderPicker
-          start={folder || info?.default_folder}
-          onClose={() => setPicking(false)}
-          onPick={(path) => {
-            chooseFolder(path);
-            setPicking(false);
+      {!project.audio && <p className="mt-2 text-xs text-amber-300">Add a voiceover first.</p>}
+      {error && <p className="mt-3 text-sm text-red-400">{error}</p>}
+      {exporting && <ExportDialog project={project} coverVersion={coverVersion} onEditCover={() => setEditingCover(true)} onClose={() => setExporting(false)} onDone={loadRenders} />}
+      {editingCover && (
+        <CoverEditor
+          project={project}
+          aspect={aspect}
+          duration={project.video_duration ?? (project.voice_start ?? 0) + (project.audio_duration ?? 0)}
+          onClose={() => setEditingCover(false)}
+          onSaved={(saved) => {
+            onChange(saved);
+            setCoverVersion(Date.now());
+            setEditingCover(false);
           }}
         />
       )}
-
-      <button
-        onClick={startRender}
-        disabled={running || !project.audio}
-        className="mt-4 rounded-lg bg-fuchsia-600 px-5 py-2 font-medium hover:bg-fuchsia-500 disabled:opacity-40"
-      >
-        🎬 {running ? "Rendering…" : "Render"}
-      </button>
-      {!project.audio && <p className="mt-2 text-xs text-amber-300">Add a voiceover first.</p>}
-      {error && <p className="mt-3 text-sm text-red-400">{error}</p>}
-
-      {running && (
-        <div className="mt-4">
-          <div className="h-2 overflow-hidden rounded-full bg-slate-800">
-            <div className="h-full bg-fuchsia-500 transition-all" style={{ width: `${percent}%` }} />
-          </div>
-          <p className="mt-1 text-xs text-slate-400">
-            {status.state === "queued" ? "Waiting for another render to finish…" : `${percent}% · ${status.seconds}s`}
-          </p>
-        </div>
-      )}
-      {status?.state === "done" && (
-        <p className="mt-3 flex flex-wrap items-center gap-3 text-sm text-emerald-300">
-          <span>
-            ✓ Saved <span className="font-mono text-xs">{status.output_full ?? status.output}</span> in {status.seconds}s
-          </span>
-          {status.output_full && (
-            <button type="button" onClick={() => showInFolder(status.output_full)} className="rounded-lg border border-emerald-500/40 px-2.5 py-1 text-xs hover:bg-emerald-500/10">
-              📂 Show in folder
-            </button>
-          )}
-        </p>
-      )}
-      {status?.state === "error" &&
-        (status.error_kind === "disk_full" ? (
-          <p className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">
-            💾 {status.error} Choose another folder above (📁 Browse…) or delete old videos below, then render again.
-          </p>
-        ) : (
-          <p className="mt-3 whitespace-pre-wrap text-sm text-red-400">{status.error}</p>
-        ))}
 
       {latest && (
         <div className="mt-6">
           <video
             key={`${latest.path}${latest.modified}`}
+            poster={`/api${base}/cover.png?aspect=${encodeURIComponent(aspect)}&v=${coverVersion}`}
             controls
             src={latest.url || `/api${base}/files/${latest.path}?v=${latest.modified}`}
             className="max-h-[480px] w-full rounded-xl bg-black"

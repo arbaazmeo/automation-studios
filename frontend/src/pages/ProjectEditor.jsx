@@ -105,7 +105,6 @@ export default function ProjectEditor({ slug, step = "voice" }) {
             key={project.slug}
             project={project}
             onProjectChange={setProject}
-            onExport={() => goStep(STEPS.findIndex((s) => s.id === "export"))}
             nav={
               <nav className="flex gap-1">
                 {STEPS.map((s, i) => (

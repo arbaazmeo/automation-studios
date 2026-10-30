@@ -7,6 +7,8 @@ import { api, timecode, upload } from "../api.js";
 import { remember, store, usePreferredAspect } from "../aspect.js";
 import { createMixer, setVolume } from "./audioGraph.js";
 import Inspector from "./Inspector.jsx";
+import CoverEditor from "../components/CoverEditor.jsx";
+import ExportDialog from "../components/ExportDialog.jsx";
 import LevelMeter from "./LevelMeter.jsx";
 import MediaBin from "./MediaBin.jsx";
 import {
@@ -47,7 +49,7 @@ function mergeVisual(visual, changes) {
   return next;
 }
 
-export default function TimelineEditor({ project: initial, onProjectChange, nav, onExport }) {
+export default function TimelineEditor({ project: initial, onProjectChange, nav }) {
   const slug = initial.slug;
   const [project, setProject] = useState(initial);
   const [history, setHistory] = useState(null); // { past: [], present: doc, future: [] }
@@ -73,6 +75,9 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
   const [timelineHeight, setTimelineHeight] = useState(() => remember("timelineHeight", 300));
   const [showMedia, setShowMedia] = useState(() => remember("showMedia", true));
   const [save, setSave] = useState({ state: "saved", error: "" });
+  const [exporting, setExporting] = useState(false);
+  const [editingCover, setEditingCover] = useState(false);
+  const [coverVersion, setCoverVersion] = useState(() => Date.now());
   const [error, setError] = useState("");
   const hadWords = useRef(false);
   const voice = useRef(null);
@@ -515,7 +520,7 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
       <span title={save.error} className={`rounded-md px-2 py-1 text-xs ${save.state === "error" ? "bg-red-500/15 text-red-300" : save.state === "saved" ? "text-emerald-400" : "text-slate-400"}`}>
         {saveLabel}
       </span>
-      <button type="button" onClick={onExport} className="rounded-lg bg-gradient-to-r from-sky-500 to-indigo-500 px-4 py-1.5 text-sm font-semibold text-white shadow hover:brightness-110">
+      <button type="button" onClick={() => setExporting(true)} className="rounded-lg bg-gradient-to-r from-sky-500 to-indigo-500 px-4 py-1.5 text-sm font-semibold text-white shadow hover:brightness-110">
         ⇪ Export
       </button>
     </header>
@@ -737,6 +742,8 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
                 onToggleHidden={(track) => commit(toggleHidden(doc, track))}
                 heights={heights}
                 onResizeTrack={(track, h) => setHeights((all) => ({ ...all, [track]: h }))}
+                coverUrl={`/api/projects/${slug}/cover.png?aspect=${encodeURIComponent(aspect)}&v=${coverVersion}`}
+                onEditCover={() => setEditingCover(true)}
                 order={order}
                 onReorder={(track, to) => setOrder((o) => moveTrack(o, track, to))}
                 locked={locked}
@@ -749,6 +756,30 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav,
           <LevelMeter mixer={mixer.current} playing={playing} height="100%" />
         </div>
       </div>
+      {exporting && (
+        <ExportDialog
+          project={project}
+          busy={save.state !== "saved"}
+          coverVersion={coverVersion}
+          onEditCover={() => setEditingCover(true)}
+          onClose={() => setExporting(false)}
+        />
+      )}
+      {editingCover && (
+        <CoverEditor
+          project={project}
+          aspect={aspect}
+          duration={total}
+          playhead={time}
+          onClose={() => setEditingCover(false)}
+          onSaved={(saved) => {
+            setProject((p) => ({ ...p, cover: saved.cover }));
+            onProjectChange?.({ ...project, cover: saved.cover });
+            setCoverVersion(Date.now());
+            setEditingCover(false);
+          }}
+        />
+      )}
     </div>
   );
 }

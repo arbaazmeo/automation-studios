@@ -14,6 +14,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from studio.export import ExportSettings, run_export
 from studio.models import AspectRatio
 from studio.projects import ProjectStore
 from studio.render import Quality, render_project
@@ -34,6 +35,7 @@ class RenderStatus(BaseModel):
     error: str | None = None
     error_kind: Literal["disk_full", "other"] | None = None
     free_bytes: int | None = None  # with disk_full: what's left on that drive
+    outputs: dict[str, str] = {}  # export: {"video" | "audio" | "gif" | "captions": full path}
     seconds: float = 0.0  # how long it took / has taken so far
     finished_at: datetime | None = None
 
@@ -138,17 +140,59 @@ def _run(
                 finished_at=datetime.now(UTC),
             )
         except Exception as err:  # show any failure on the page instead of losing it
-            where = target.parent if target else store.folder(slug) / "renders"
-            if is_disk_full(err):
-                free = free_space(where)
-                _update(
-                    slug, state="error", error_kind="disk_full", free_bytes=free,
-                    error=f"The drive of {where} is full ({nice_size(free)} free), so the "
-                    "video could not be saved. Nothing half-finished was kept.",
-                    finished_at=datetime.now(UTC),
-                )  # fmt: skip
-            else:
-                _update(
-                    slug, state="error", error_kind="other", error=str(err),
-                    finished_at=datetime.now(UTC),
-                )  # fmt: skip
+            _failed(slug, err, target.parent if target else store.folder(slug) / "renders")
+
+
+def _failed(slug: str, err: Exception, where: Path) -> None:
+    if is_disk_full(err):
+        free = free_space(where)
+        _update(
+            slug, state="error", error_kind="disk_full", free_bytes=free,
+            error=f"The drive of {where} is full ({nice_size(free)} free), so the "
+            "video could not be saved. Nothing half-finished was kept.",
+            finished_at=datetime.now(UTC),
+        )  # fmt: skip
+    else:
+        _update(
+            slug, state="error", error_kind="other", error=str(err),
+            finished_at=datetime.now(UTC),
+        )  # fmt: skip
+
+
+def start_export(
+    store: ProjectStore, slug: str, settings: ExportSettings, folder: Path
+) -> RenderStatus:
+    """Export in the background (the export window): every ticked file into `folder`."""
+    with _lock:
+        current = _statuses.get(slug)
+        if current and current.state in ("queued", "running"):
+            raise RuntimeError("This project is already rendering")
+        _statuses[slug] = RenderStatus(state="queued", aspect=settings.aspect, folder=str(folder))
+    thread = threading.Thread(
+        target=_run_export, args=(store, slug, settings, folder), daemon=True, name=f"export-{slug}"
+    )
+    thread.start()
+    return get_status(slug)
+
+
+def _run_export(store: ProjectStore, slug: str, settings: ExportSettings, target: Path) -> None:
+    with _one_at_a_time:
+        began = time.monotonic()
+        _update(slug, state="running")
+
+        def progress(done: int, total: int) -> None:
+            _update(slug, done=done, total=total, seconds=round(time.monotonic() - began, 1))
+
+        try:
+            folder = store.folder(slug)
+            made = run_export(store.load(slug), folder, settings, target, on_progress=progress)
+            main = made.get("video") or next(iter(made.values()))
+            if "video" in made:
+                _remember_export(folder, made["video"])
+            _update(
+                slug, state="done", output=str(main.resolve()), output_full=str(main.resolve()),
+                folder=str(target), outputs={k: str(v.resolve()) for k, v in made.items()},
+                seconds=round(time.monotonic() - began, 1), finished_at=datetime.now(UTC),
+            )  # fmt: skip
+        except Exception as err:  # show any failure on the page instead of losing it
+            _failed(slug, err, target)

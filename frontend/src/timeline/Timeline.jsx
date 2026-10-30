@@ -68,7 +68,7 @@ export default function Timeline({
   doc, total, time, zoom, setZoom, durations, waves, selection, onSelect, onSeek, onDraft, onCommit, snapping, slug,
   captionsOn, voiceVolume, order, onReorder, locked, onLock, onDropMedia, height: areaHeight, cuts = [],
   effectNames = {}, onDropEffect, voiceStart = 0, voiceLength = total, hidden = [], onToggleHidden,
-  heights = {}, onResizeTrack,
+  heights = {}, onResizeTrack, coverUrl, onEditCover,
 }) {
   const scroller = useRef(null);
   const names = useRef(null);
@@ -583,7 +583,23 @@ export default function Timeline({
               >
                 <span className={`-ml-1 w-2 text-[10px] text-slate-700 ${first ? "group-hover:text-slate-300" : "invisible"}`}>⋮</span>
                 <span className="flex h-5 w-5 items-center justify-center rounded bg-slate-800 text-[11px] text-slate-300">{row.icon}</span>
-                <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                <span className={`min-w-0 flex-1 truncate ${row.kind === "picture" && coverUrl ? "sr-only" : ""}`}>{row.label}</span>
+                {row.kind === "picture" && coverUrl && (
+                  // the video's cover, like CapCut: click to change it
+                  <button
+                    type="button"
+                    onClick={onEditCover}
+                    draggable={false}
+                    onDragStart={(e) => e.preventDefault()}
+                    title="Edit the cover (the video's thumbnail)"
+                    className="group/cover relative mr-auto shrink-0 overflow-hidden rounded-md ring-1 ring-slate-600 hover:ring-cyan-400"
+                    style={{ height: Math.max(20, row.height - 10), width: Math.max(28, (row.height - 10) * 0.75) }}
+                  >
+                    <img src={coverUrl} alt="Cover" className="h-full w-full object-cover" />
+                    <span className="absolute inset-x-0 bottom-0 bg-black/70 text-center text-[9px] font-semibold leading-3 text-white">Cover</span>
+                    <span className="absolute inset-0 hidden items-center justify-center bg-black/50 text-xs text-white group-hover/cover:flex">✎</span>
+                  </button>
+                )}
                 {row.kind === "captions" && !captionsOn && <span className="rounded bg-slate-800 px-1 text-[9px] uppercase">off</span>}
                 {row.kind === "voice" && <span className="text-[10px] text-slate-500">{Math.round(voiceVolume * 100)}%</span>}
                 {first && (

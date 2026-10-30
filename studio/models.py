@@ -224,6 +224,17 @@ class TextClip(BaseModel):
     look: CaptionLook = Field(default_factory=CaptionLook, description="Changes to the template")
 
 
+class Cover(BaseModel):
+    """The video's cover (thumbnail): a moment of the video or a picture, with a title."""
+
+    source: Literal["frame", "image"] = "frame"
+    time: float = Field(0.0, ge=0, description="With 'frame': the moment of the video")
+    image: str | None = Field(None, description="With 'image': a picture in the project")
+    text: str = Field("", max_length=300, description="Title on the cover (new lines kept)")
+    template: str = "title"
+    look: CaptionLook = Field(default_factory=CaptionLook, description="Changes to the template")
+
+
 class Project(BaseModel):
     slug: str = Field(description="Folder name, e.g. why-ancient-humans-saw-colors")
     title: str
@@ -248,6 +259,7 @@ class Project(BaseModel):
     overlays: list[Overlay] = Field(default_factory=list, description="Pictures on top")
     effects: list[EffectClip] = Field(default_factory=list, description="Video effects")
     texts: list[TextClip] = Field(default_factory=list, description="Titles and labels")
+    cover: Cover = Field(default_factory=Cover)
 
     @field_validator("scenes")
     @classmethod

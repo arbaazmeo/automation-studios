@@ -414,7 +414,10 @@ def render_status(slug: str, store: Store) -> RenderStatus:
 def list_renders(slug: str, store: Store) -> list[RenderFile]:
     _load(store, slug)
     folder = store.folder(slug)
-    inside = [f for f in (folder / "renders").glob("*.mp4") if not f.name.endswith(".tmp.mp4")]
+    inside = [
+        f for f in (folder / "renders").glob("*")
+        if f.suffix in (".mp4", ".mov") and ".tmp." not in f.name
+    ]  # fmt: skip
     exports = recorded_exports(folder)
     files = sorted(inside + exports, key=lambda f: f.stat().st_mtime, reverse=True)
     out = []
@@ -447,7 +450,7 @@ def _render_file(store: ProjectStore, slug: str, path: str) -> Path:
     if given.is_absolute() and given in recorded_exports(folder):
         return given
     target = (folder / given).resolve()  # (an absolute `given` replaces the folder)
-    in_renders = target.is_relative_to(folder / "renders") and target.suffix == ".mp4"
+    in_renders = target.is_relative_to(folder / "renders") and target.suffix in (".mp4", ".mov")
     if in_renders and target.is_file():
         return target
     raise HTTPException(status_code=404, detail="Video not found")

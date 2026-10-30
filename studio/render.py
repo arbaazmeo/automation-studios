@@ -438,9 +438,10 @@ def _encoder_args(encoder: str, quality: Quality) -> list[str]:
 
 
 def piece_command(
-    plan: RenderPlan, piece: Piece, output: Path, encoder: str, quality: Quality
-) -> list[str]:
-    """The ffmpeg command line that renders one piece."""
+    plan: RenderPlan, piece: Piece, output: Path, encoder: str, quality: Quality,
+    video_args: list[str] | None = None,
+) -> list[str]:  # fmt: skip
+    """The ffmpeg command line that renders one piece (`video_args`: your own encoder)."""
     args = ["ffmpeg", "-y", "-v", "error"]
     chains = []
     for n, scene_index in enumerate(piece.scenes):
@@ -502,7 +503,7 @@ def piece_command(
     return args + [
         "-filter_complex", ";".join(chains), "-map", "[v]",
         "-frames:v", str(piece.frames), "-r", str(plan.fps),
-        *_encoder_args(encoder, quality), "-an", str(output),
+        *(video_args or _encoder_args(encoder, quality)), "-an", str(output),
     ]  # fmt: skip
 
 
@@ -528,11 +529,13 @@ def render_project(
     encoder: str | None = None,
     output: Path | None = None,
     caption_words: list | None = None,
+    video_args: list[str] | None = None,
 ) -> Path:
     """Render the project to renders/<quality>_<aspect>.mp4 and return its path.
 
-    `output` renders somewhere else (used for short previews); `caption_words`
-    uses these words instead of the project's captions/words.json.
+    `output` renders somewhere else (the export folder, short previews); `caption_words`
+    uses these words instead of the project's captions/words.json; `video_args` are
+    FFmpeg's video encoder options (the export window's codec and bit rate).
     """
     folder = folder.resolve()  # FFmpeg runs inside the work folder, so use full paths
     plan = plan_render(
@@ -556,7 +559,7 @@ def render_project(
 
     report()
     paths = [work / f"piece_{n:04d}.mp4" for n in range(len(plan.pieces))]
-    tmp_output = output.with_suffix(".tmp.mp4")
+    tmp_output = output.with_suffix(f".tmp{output.suffix}")
 
     show_captions = project.captions.enabled and "captions" not in project.hidden_tracks
     texts = [] if "text" in project.hidden_tracks else project.texts
@@ -593,7 +596,7 @@ def render_project(
         o.mask_file = make_mask(o.visual.mask, o.content[0] / o.content[1], work)
 
     def render_piece(n: int) -> None:
-        command = piece_command(plan, plan.pieces[n], paths[n], encoder, quality)
+        command = piece_command(plan, plan.pieces[n], paths[n], encoder, quality, video_args)
         _run_ffmpeg(command, cwd=work)
 
     try:
