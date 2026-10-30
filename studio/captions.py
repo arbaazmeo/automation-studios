@@ -30,6 +30,7 @@ from studio.caption_styles import (  # noqa: F401  (re-exported for older import
 )
 from studio.fonts import ass_size
 from studio.models import AspectRatio, CaptionLook, CaptionSettings, Project
+from studio.net import USER_AGENT
 from studio.projects import ProjectStore
 from studio.voice import Word
 
@@ -126,7 +127,7 @@ def words_from_groq(audio: Path, api_key: str, language: str | None = None) -> l
             try:
                 response = httpx.post(
                     GROQ_URL,
-                    headers={"Authorization": f"Bearer {api_key}"},
+                    headers={"Authorization": f"Bearer {api_key}", "User-Agent": USER_AGENT},
                     data=data,
                     files={"file": ("voice.mp3", f, "audio/mpeg")},
                     timeout=180,

@@ -14,6 +14,7 @@ from typing import Literal, Protocol
 from pydantic import BaseModel, Field, ValidationError
 
 from studio.config import settings
+from studio.net import USER_AGENT, error_detail
 
 WORDS_PER_SECOND = 2.5  # a calm narrator speaks about 150 words a minute
 
@@ -241,7 +242,8 @@ class Groq:
     def _post(self, body: dict) -> dict:
         request = urllib.request.Request(
             self.URL, data=json.dumps(body).encode(), method="POST",
-            headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}"},
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}",
+                     "User-Agent": USER_AGENT},
         )  # fmt: skip
         with urllib.request.urlopen(request, timeout=300) as response:
             return json.loads(response.read())
@@ -276,7 +278,7 @@ class Groq:
                         raise ScriptError(
                             "Groq didn't accept your API key: check it in Settings"
                         ) from None
-                    last = f"Groq error ({err.code})"
+                    last = f"Groq error ({err.code}): {error_detail(detail)}"
                     if err.code == 400 and json_schema:
                         continue  # this model can't do json_schema: try plain JSON
                     if err.code in (404, 413, 429) or "model" in detail:
@@ -309,17 +311,19 @@ class Gemini:
         }
         request = urllib.request.Request(
             self.URL.format(model=self.model), data=json.dumps(body).encode(), method="POST",
-            headers={"Content-Type": "application/json", "x-goog-api-key": self.api_key},
+            headers={"Content-Type": "application/json", "x-goog-api-key": self.api_key,
+                     "User-Agent": USER_AGENT},
         )  # fmt: skip
         try:
             with urllib.request.urlopen(request, timeout=300) as response:
                 data = json.loads(response.read())
         except urllib.error.HTTPError as err:
-            if err.code in (400, 401, 403) and b"API_KEY" in err.read():
+            detail = err.read()
+            if err.code in (400, 401, 403) and b"API_KEY" in detail:
                 raise ScriptError(
                     "Gemini didn't accept your API key: check it in Settings"
                 ) from None
-            raise ScriptError(f"Gemini error ({err.code})") from None
+            raise ScriptError(f"Gemini error ({err.code}): {error_detail(detail)}") from None
         except (urllib.error.URLError, TimeoutError):
             raise ScriptError("Can't reach Gemini: check your internet connection") from None
         try:

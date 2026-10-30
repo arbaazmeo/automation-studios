@@ -224,3 +224,30 @@ def test_api_write_ideas_score_and_project(client, monkeypatch):
     monkeypatch.setattr(script_writer, "providers", lambda: [])
     failed = http.post("/api/script/write", json={"topic": "Roman snacks"})
     assert failed.status_code == 400 and "API key" in failed.json()["detail"]
+
+
+def test_requests_say_who_they_are_and_errors_explain(monkeypatch):
+    """Cloudflare (in front of Groq, Pollinations...) answers 403 to Python's default
+    "Python-urllib" signature: every request names the app, and errors show why."""
+    import io
+    import urllib.error
+    import urllib.request
+
+    from studio.net import error_detail
+    from studio.script_writer import Groq
+
+    seen = []
+
+    def urlopen(request, timeout=None):
+        seen.append(request)
+        body = b'{"error": {"message": "Access denied. Please check your network settings."}}'
+        raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, io.BytesIO(body))
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    with pytest.raises(ScriptError, match="403.*Access denied"):
+        Groq("gq-test", "openai/gpt-oss-120b").ask("sys", "write", ScriptDraft)
+    assert seen[0].get_header("User-agent").startswith("AutomationStudios/")
+    assert error_detail(b"error code: 1010") == "error code: 1010"
+    assert (
+        error_detail('{"errors": [{"message": "Authentication error"}]}') == "Authentication error"
+    )

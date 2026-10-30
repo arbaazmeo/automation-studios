@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 
 from studio.config import settings
 from studio.models import AspectRatio, ImageLook, Project
+from studio.net import USER_AGENT, error_detail
 from studio.projects import ProjectStore
 
 API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -99,7 +100,8 @@ def call_gemini(model: str, body: dict) -> dict:
     """One generateContent request (replaced by a fake in the tests)."""
     request = urllib.request.Request(
         API.format(model=model), data=json.dumps(body).encode(), method="POST",
-        headers={"Content-Type": "application/json", "x-goog-api-key": settings.gemini_api_key},
+        headers={"Content-Type": "application/json", "x-goog-api-key": settings.gemini_api_key,
+                 "User-Agent": USER_AGENT},
     )  # fmt: skip
     try:
         with urllib.request.urlopen(request, timeout=180) as response:
@@ -114,7 +116,7 @@ def call_gemini(model: str, body: dict) -> dict:
             raise ImageError(
                 "Gemini's limit for now is reached: wait a minute and try again"
             ) from None
-        raise ImageError(f"Gemini error ({err.code})") from None
+        raise ImageError(f"Gemini error ({err.code}): {error_detail(detail)}") from None
     except (urllib.error.URLError, TimeoutError):
         raise ImageError("Can't reach Gemini: check your internet connection") from None
 
@@ -166,11 +168,12 @@ def fetch(request: urllib.request.Request, service: str) -> tuple[bytes, str]:
         with urllib.request.urlopen(request, timeout=180) as response:
             return response.read(), response.headers.get("Content-Type", "")
     except urllib.error.HTTPError as err:
-        if err.code in (401, 403):
+        detail = error_detail(err.read())
+        if err.code == 401:
             raise ImageError(f"{service} didn't accept your key: check it in Settings") from None
         if err.code == 429:
             raise ImageError(f"{service}'s free limit is used up for now") from None
-        raise ImageError(f"{service} error ({err.code})") from None
+        raise ImageError(f"{service} error ({err.code}): {detail}") from None
     except (urllib.error.URLError, TimeoutError):
         raise ImageError(f"Can't reach {service}: check your internet connection") from None
 
@@ -185,7 +188,7 @@ def _cloudflare(prompt: str, aspect: AspectRatio) -> tuple[bytes, str]:
     body = {"prompt": prompt[:2000], "width": w, "height": h, "num_steps": 8}
     request = urllib.request.Request(
         url, data=json.dumps(body).encode(), method="POST",
-        headers={"Content-Type": "application/json",
+        headers={"Content-Type": "application/json", "User-Agent": USER_AGENT,
                  "Authorization": f"Bearer {settings.cloudflare_api_key}"},
     )  # fmt: skip
     data, kind = fetch(request, "Cloudflare")
@@ -206,7 +209,8 @@ def _pollinations(prompt: str, aspect: AspectRatio) -> tuple[bytes, str]:
         f"https://image.pollinations.ai/prompt/{urllib.parse.quote(prompt[:900])}"
         f"?width={w}&height={h}&seed={seed}&nologo=true&model=flux"
     )
-    data, kind = fetch(urllib.request.Request(url), "Pollinations")
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    data, kind = fetch(request, "Pollinations")
     if not kind.startswith("image/") or len(data) < 1000:
         raise ImageError("Pollinations sent no picture back: try again")
     return data, kind
