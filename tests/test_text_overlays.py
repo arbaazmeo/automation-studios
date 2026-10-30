@@ -48,7 +48,7 @@ def white(**visual):
 def test_text_is_drawn_only_while_it_is_on(folder):
     label = TextClip(text="HI", start=1, duration=1, template="label", look=CaptionLook(size=200))
     video = render(folder, texts=[label])
-    r, g, b = pixel(video, 1.5)
+    r, g, b = pixel(video, 1.5, 0.5, 0.28)  # above the letters
     assert r > 200 and g > 170 and b < 80  # the yellow label box
     assert pixel(video, 0.5)[1] < 60 and pixel(video, 2.5)[1] < 60  # plain red around it
     hidden = render(folder, texts=[label], hidden_tracks=["text"])

@@ -28,6 +28,7 @@ from studio.caption_styles import (  # noqa: F401  (re-exported for older import
     URDU_FONT,
     CaptionStyle,
 )
+from studio.fonts import ass_size
 from studio.models import AspectRatio, CaptionLook, CaptionSettings, Project
 from studio.projects import ProjectStore
 from studio.voice import Word
@@ -348,7 +349,7 @@ ScaledBorderAndShadow: yes
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, \
 Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, \
 Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Cap,{style.font},{size},{primary},{secondary},{outline_c},{back_c},\
+Style: Cap,{style.font},{ass_size(size, style.font)},{primary},{secondary},{outline_c},{back_c},\
 {-1 if style.bold else 0},{-1 if style.italic else 0},0,0,100,100,{style.spacing * scale:.1f},0,\
 {border_style},{style.outline * scale:.1f},{style.shadow * scale:.1f},{alignment},{margin_h},\
 {margin_h},{margin_v},1
@@ -362,8 +363,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         t = []
         if gs.font != style.font:
             t.append(f"\\fn{gs.font}")
-        if gs.size != style.size:
-            t.append(f"\\fs{round(gs.size * scale)}")
+        if gs.size != style.size or gs.font != style.font:
+            t.append(f"\\fs{ass_size(gs.size * scale, gs.font)}")
         if gs.bold != style.bold:
             t.append(f"\\b{int(gs.bold)}")
         if gs.italic != style.italic:
@@ -443,8 +444,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 factor = max(factor, 1.25)
             if color and with_color:
                 t.append(f"\\1c{_ass_color(color)}")
-            if factor != 1:
-                t.append(f"\\fs{round(gs.size * scale * factor)}")
+            if factor != 1 or wl.font:  # (each font needs its own size: see fonts.py)
+                t.append(f"\\fs{ass_size(gs.size * scale * factor, wl.font or gs.font)}")
             if wl.bold or wl.emphasis:
                 t.append("\\b1")
             if wl.italic:
@@ -506,7 +507,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
         line = " ".join(w.text for w in group)
         font = URDU_FONT if _URDU.search(line) else HINDI_FONT if _HINDI.search(line) else None
-        lead = f"{{\\fn{font}}}" if font else ""
+        lead = f"{{\\fn{font}\\fs{ass_size(gs.size * scale, font)}}}" if font else ""
         # Show the caption until the next one starts (with a short hold after the last word)
         next_start = groups[n + 1][0].start if n + 1 < len(groups) else group[-1].end + 0.6
         line_end = min(group[-1].end + 0.4, next_start)

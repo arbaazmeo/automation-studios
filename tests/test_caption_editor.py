@@ -7,6 +7,7 @@ import pytest
 
 from studio.caption_styles import STYLES_BY_NAME
 from studio.captions import Line, build_ass, lines_to_words, load_words
+from studio.fonts import ass_size
 from studio.models import CaptionLook, CaptionSettings, WordLook
 from studio.timeline import TimelineEdit, apply_edit
 from studio.voice import Word
@@ -42,7 +43,9 @@ def test_changes_for_all_captions_go_into_the_style():
     ass = build(words(), font="Anton", size=100, color="#FF0000", outline=8)
     fields = style_line(ass).split(",")
     assert fields[1] == "Anton"
-    assert fields[2] == str(round(100 * 1.2))  # 16:9 draws 1.2× bigger
+    # 16:9 draws 1.2× bigger, and × Anton's line height so libass draws the letters as
+    # big as the browser preview (see studio/fonts.py)
+    assert fields[2] == str(ass_size(100 * 1.2, "Anton")) == "208"
     assert fields[3] == "&H000000FF"  # red, written backwards (BGR)
     assert fields[16] == "9.6"
 
@@ -52,7 +55,8 @@ def test_one_caption_restyled_leaves_the_others_alone():
     ass = build(words(None, None, red, red))
     first, second = events(ass)[:2], events(ass)[2:]
     assert all("\\fnBangers" not in e and "&H000000FF" not in e for e in first)
-    assert all("\\fnBangers" in e and "\\1c&H000000FF" in e and "\\fs108" in e for e in second)
+    size = f"\\fs{ass_size(108, 'Bangers')}"  # 90 × 1.2, corrected for libass (fonts.py)
+    assert all("\\fnBangers" in e and "\\1c&H000000FF" in e and size in e for e in second)
 
 
 def test_word_emphasis():
@@ -141,3 +145,17 @@ def test_colours_are_checked():
     with pytest.raises(ValueError):
         CaptionLook(color="red")
     assert CaptionLook(color="#ff00ff80").color == "#ff00ff80"
+
+
+def test_export_text_is_as_big_as_the_preview():
+    """libass fits a font's whole line height into its size, the browser only the
+    letters: sizes are corrected per font so the export matches the editor."""
+    from studio.fonts import font_ratio
+    from studio.render import FONTS_DIR
+
+    names, ratio = font_ratio(FONTS_DIR / "Poppins-Bold.ttf")
+    assert "poppins" in names and round(ratio, 3) == 1.762
+    assert ass_size(60, "Poppins") == 106 and ass_size(60, "poppins black") == 106
+    assert ass_size(60, "Some Unknown Font") == 60  # unknown fonts: unchanged
+    urdu = build([Word(text="سلام", start=0, end=1)], style="classic")
+    assert "\\fnNoto Nastaliq Urdu\\fs" in events(urdu)[0]

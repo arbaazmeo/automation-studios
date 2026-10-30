@@ -7,6 +7,7 @@ subtitle style, so one can have a box and the next can glow.
 
 from studio.caption_styles import CaptionStyle
 from studio.captions import _ass_color, _ass_time, _loop_tags, merge_look
+from studio.fonts import ass_size
 from studio.models import AspectRatio, TextClip
 
 
@@ -88,7 +89,7 @@ def text_parts(
         else:
             border, edge, back = 1, _ass_color(s.outline_color), "&H80000000"
         styles.append(
-            f"Style: {name},{s.font},{round(s.size * scale)},{_ass_color(s.color)},"
+            f"Style: {name},{s.font},{ass_size(s.size * scale, s.font)},{_ass_color(s.color)},"
             f"{_ass_color(s.highlight)},{edge},{back},{-1 if s.bold else 0},"
             f"{-1 if s.italic else 0},0,0,100,100,{s.spacing * scale:.1f},0,{border},"
             f"{s.outline * scale:.1f},{s.shadow * scale:.1f},5,0,0,0,1"

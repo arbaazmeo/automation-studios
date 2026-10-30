@@ -11,7 +11,6 @@ import urllib.error
 import urllib.request
 from typing import Literal, Protocol
 
-import anthropic
 from pydantic import BaseModel, Field, ValidationError
 
 from studio.config import settings
@@ -187,10 +186,18 @@ class Claude:
     name = "Claude"
 
     def __init__(self, api_key: str, model: str):
+        try:
+            import anthropic  # loaded only when needed: the rest of the app works without it
+        except ImportError:
+            raise ScriptError(
+                "The Claude package is missing: run  pip install -r requirements.txt"
+            ) from None
+        self.anthropic = anthropic
         self.client = anthropic.Anthropic(api_key=api_key, max_retries=2)
         self.model = model
 
     def ask(self, system: str, prompt: str, schema: type[BaseModel]) -> BaseModel:
+        anthropic = self.anthropic
         try:
             response = self.client.beta.messages.parse(
                 model=self.model,
@@ -263,7 +270,10 @@ def providers() -> list[Provider]:
     """The services that are set up, in the order they're tried."""
     found: list[Provider] = []
     if settings.anthropic_api_key:
-        found.append(Claude(settings.anthropic_api_key, settings.claude_model))
+        try:
+            found.append(Claude(settings.anthropic_api_key, settings.claude_model))
+        except ScriptError:
+            pass  # the package isn't installed: Gemini (if set up) still works
     if settings.gemini_api_key:
         found.append(Gemini(settings.gemini_api_key, settings.gemini_model))
     return found
