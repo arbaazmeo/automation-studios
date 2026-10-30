@@ -23,6 +23,7 @@ class StudioStatus(BaseModel):
     services: list[str]  # tried in this order
     free_only: bool
     model: str
+    seconds_per_picture: float | None = None  # when the first service is slow on purpose
 
 
 class SceneCard(BaseModel):
@@ -67,8 +68,10 @@ def _fail(err: ImageError) -> HTTPException:
 @router.get("/image-studio/status")
 def status() -> StudioStatus:
     chain = studio.services()
+    slow = chain and chain[0] == "Pollinations" and not settings.pollinations_api_key
     return StudioStatus(ready=bool(chain), services=chain, free_only=settings.free_only,
-                        model=settings.image_model)  # fmt: skip
+                        model=settings.image_model,
+                        seconds_per_picture=studio.FREE_GAP if slow else None)  # fmt: skip
 
 
 # ---------------------------------------------------------------- library

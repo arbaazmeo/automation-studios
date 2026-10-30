@@ -224,8 +224,15 @@ export default function ImageStudio({ slug }) {
       {status && status.services[0] === "Pollinations" && (
         <div className="mb-6">
           <Notice tone="info">
-            Drawing with <b>Pollinations</b> (free, no account; slower). For faster free pictures add a free <b>Cloudflare</b> token, or a{" "}
-            <b>Gemini</b> key for the best pictures with your reference images, on the{" "}
+            {status.seconds_per_picture ? (
+              <>
+                Drawing with <b>Pollinations</b> for free: it allows <b>one picture every {Math.round(status.seconds_per_picture)} seconds</b>, so the app waits
+                its turn (13 scenes ≈ 10 minutes; leave it running). For faster free pictures add a free <b>Cloudflare</b> token, or a free{" "}
+                <b>Pollinations key</b> (enter.pollinations.ai), on the{" "}
+              </>
+            ) : (
+              <>Drawing with <b>Pollinations</b>. For faster free pictures add a free <b>Cloudflare</b> token on the </>
+            )}
             <a href={href("/settings")} className="underline">
               Settings page
             </a>

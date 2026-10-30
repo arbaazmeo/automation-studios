@@ -10,7 +10,9 @@ you approve one per scene (it becomes the scene's picture), or let "Make all" do
 import base64
 import json
 import mimetypes
+import re
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -178,18 +180,42 @@ def _gemini(parts: list[dict], aspect: AspectRatio) -> tuple[bytes, str]:
 SIZES = {"16:9": (1344, 768), "9:16": (768, 1344), "1:1": (1024, 1024)}
 
 
+class ServiceError(ImageError):
+    """A service answered with an error (`code`); `wait` = seconds it asks us to wait."""
+
+    def __init__(self, message: str, code: int, wait: float | None = None):
+        super().__init__(message)
+        self.code, self.wait = code, wait
+
+
+def retry_after(detail: str, headers) -> float | None:
+    """How long a busy service asks us to wait ("Retry after 45s" or a Retry-After header)."""
+    found = re.search(r"retry after (\d+(?:\.\d+)?)\s*s", detail, re.IGNORECASE)
+    if found:
+        return float(found.group(1))
+    try:
+        return float(headers.get("Retry-After")) if headers and headers.get("Retry-After") else None
+    except (TypeError, ValueError):
+        return None
+
+
 def fetch(request: urllib.request.Request, service: str) -> tuple[bytes, str]:
     """Download an answer: (bytes, content type). Replaced by a fake in the tests."""
     try:
         with urllib.request.urlopen(request, timeout=180) as response:
             return response.read(), response.headers.get("Content-Type", "")
     except urllib.error.HTTPError as err:
-        detail = error_detail(err.read())
+        detail = error_detail(err.read(), limit=300)
+        wait = retry_after(detail, err.headers)
         if err.code == 401:
-            raise ImageError(f"{service} didn't accept your key: check it in Settings") from None
+            raise ServiceError(
+                f"{service} didn't accept your key: check it in Settings", 401
+            ) from None
+        if err.code in (402, 429, 503) and wait is not None:
+            raise ServiceError(f"{service} is busy: {detail}", err.code, wait) from None
         if err.code == 429:
-            raise ImageError(f"{service}'s free limit is used up for now") from None
-        raise ImageError(f"{service} error ({err.code}): {detail}") from None
+            raise ServiceError(f"{service}'s free limit is used up for now", 429) from None
+        raise ServiceError(f"{service} error ({err.code}): {detail}", err.code) from None
     except (urllib.error.URLError, TimeoutError):
         raise ImageError(f"Can't reach {service}: check your internet connection") from None
 
@@ -217,11 +243,11 @@ def _cloudflare(prompt: str, aspect: AspectRatio) -> tuple[bytes, str]:
         raise ImageError("Cloudflare sent no picture back: try again") from None
 
 
-POLLINATIONS = [
-    # (address, needs a key?) — the newer address first, the older one as a backup
-    ("https://gen.pollinations.ai/image/{prompt}", True),
-    ("https://image.pollinations.ai/prompt/{prompt}", False),
-]
+POLLINATIONS_KEYED = "https://gen.pollinations.ai/image/{prompt}"  # needs a (free) key
+POLLINATIONS_FREE = "https://image.pollinations.ai/prompt/{prompt}"  # no key: 1 picture / 45 s
+FREE_GAP = 46.0  # seconds between pictures without a key
+_pollinations_turn = threading.Lock()  # one Pollinations picture at a time
+_pollinations_last = [0.0]
 
 
 def short_prompt(words: str, limit: int = 600) -> str:
@@ -231,26 +257,44 @@ def short_prompt(words: str, limit: int = 600) -> str:
 
 
 def _pollinations(prompt: str, aspect: AspectRatio) -> tuple[bytes, str]:
-    """Pollinations.ai: free (a key from enter.pollinations.ai is optional)."""
+    """Pollinations.ai: free. Without a key it allows one picture every 45 seconds per
+    computer, so pictures wait their turn (and wait again when it says "retry after")."""
     w, h = SIZES[aspect]
-    seed = uuid.uuid4().int % 1_000_000
     text = urllib.parse.quote(short_prompt(prompt), safe="")
-    query = f"?width={w}&height={h}&seed={seed}&nologo=true&model=flux"
-    errors = []
-    for address, wants_key in POLLINATIONS:
-        headers = {"User-Agent": USER_AGENT}
-        if settings.pollinations_api_key and wants_key:
-            headers["Authorization"] = f"Bearer {settings.pollinations_api_key}"
-        url = address.format(prompt=text) + query
-        try:
-            data, kind = fetch(urllib.request.Request(url, headers=headers), "Pollinations")
-        except ImageError as err:
-            errors.append(str(err))
-            continue
-        if kind.startswith("image/") and len(data) >= 1000:
-            return data, kind
-        errors.append("Pollinations sent no picture back")
-    raise ImageError(" / ".join(dict.fromkeys(errors)) or "Pollinations sent no picture back")
+    keyed = bool(settings.pollinations_api_key)
+    address = POLLINATIONS_KEYED if keyed else POLLINATIONS_FREE
+    headers = {"User-Agent": USER_AGENT}
+    if keyed:
+        headers["Authorization"] = f"Bearer {settings.pollinations_api_key}"
+    with _pollinations_turn:
+        for attempt in range(4):
+            if not keyed:  # keep the free pace
+                pause = _pollinations_last[0] + FREE_GAP - time.monotonic()
+                if pause > 0:
+                    sleep(pause)
+            seed = uuid.uuid4().int % 1_000_000
+            url = (
+                address.format(prompt=text)
+                + f"?width={w}&height={h}&seed={seed}&nologo=true&model=flux"
+            )
+            try:
+                data, kind = fetch(urllib.request.Request(url, headers=headers), "Pollinations")
+            except ServiceError as err:
+                _pollinations_last[0] = time.monotonic()
+                if err.wait is None or attempt == 3:
+                    raise
+                sleep(min(err.wait + 1, 120))  # it told us how long: wait, then try again
+                continue
+            _pollinations_last[0] = time.monotonic()
+            if kind.startswith("image/") and len(data) >= 1000:
+                return data, kind
+            raise ImageError("Pollinations sent no picture back: try again")
+    raise ImageError("Pollinations is busy: try again in a few minutes")
+
+
+def sleep(seconds: float) -> None:
+    """(Replaced in the tests, so they don't really wait.)"""
+    time.sleep(seconds)
 
 
 def services(needs_picture_input: bool = False) -> list[str]:

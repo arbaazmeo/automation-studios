@@ -50,6 +50,7 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(image_studio, "call_gemini", fake)
     monkeypatch.setattr(settings, "free_only", False)
     monkeypatch.setattr(settings, "cloudflare_api_key", "")
+    monkeypatch.setattr(image_studio, "sleep", lambda seconds: None)  # never really wait
     monkeypatch.setattr(image_studio, "fetch", lambda request, service: (_ for _ in ()).throw(
         image_studio.ImageError(f"{service} offline in tests")))  # fmt: skip
     store = ProjectStore(tmp_path / "projects")
@@ -199,6 +200,7 @@ def test_free_services(setup, monkeypatch):
     monkeypatch.setattr(settings, "free_only", True)
     monkeypatch.setattr(settings, "cloudflare_api_key", "cf-token")
     monkeypatch.setattr(settings, "cloudflare_account_id", "acc123")
+    monkeypatch.setattr(image_studio, "sleep", lambda seconds: None)
     status = http.get("/api/image-studio/status").json()
     assert status["services"] == ["Cloudflare", "Pollinations"] and status["free_only"]
 
@@ -235,3 +237,27 @@ def test_gemini_without_picture_allowance_says_so(setup):
     )
     assert quota_message(free_tier) == NO_QUOTA and "billing" in NO_QUOTA
     assert "wait a minute" in quota_message('{"error": {"message": "Resource exhausted"}}')
+
+
+def test_pollinations_waits_its_turn(setup, monkeypatch):
+    """Without a key Pollinations allows 1 picture / 45 s per computer and answers 402
+    "Retry after 45s": the app waits that long and tries again, instead of failing."""
+    http, store, fake = setup
+    monkeypatch.setattr(settings, "free_only", True)
+    monkeypatch.setattr(settings, "pollinations_api_key", "")
+    waited, answers = [], iter(["busy", "ok", "ok"])
+
+    def busy_then_ok(request, service):
+        if next(answers) == "busy":
+            raise image_studio.ServiceError("Pollinations is busy", 402, wait=45.0)
+        return tiny_png() * 50, "image/png"
+
+    monkeypatch.setattr(image_studio, "fetch", busy_then_ok)
+    monkeypatch.setattr(image_studio, "sleep", waited.append)
+    assert http.get("/api/image-studio/status").json()["seconds_per_picture"] == 46
+    first = http.post("/api/projects/pictures/image-studio/generate", json={"index": 0})
+    assert first.status_code == 200, first.text
+    assert 46 in waited  # waited what it asked (+1 s), then got the picture
+    http.post("/api/projects/pictures/image-studio/generate", json={"index": 1})
+    assert waited[-1] > 40  # and kept the free pace before the next picture
+    assert image_studio.retry_after("Free limit reached. Retry after 44s, or get a key", None) == 44
