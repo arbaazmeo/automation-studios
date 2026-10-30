@@ -15,10 +15,11 @@ import {
   addOverlay, completeOrder, resetCaptionLook, sceneSpans, setCaptionLook, setWordLook,
   addEffect, deleteEffect, sceneAt, setTransition, splitEffect, updateEffect, moveVoice, toggleHidden,
   addText, deleteText, setTextLook, splitText, updateText, deleteClip, deleteLine, deleteOverlay, deleteScene, freeLane, freeLayer, fromProject,
-  clipLength, moveTrack, setLineText, splitClip, splitLine, splitOverlay, splitScene, toPayload, updateClip, updateOverlay, updateScene,
+  applyTheme, clearTheme, setStyle, clipLength, moveTrack, setLineText, splitClip, splitLine, splitOverlay, splitScene, toPayload, updateClip, updateOverlay, updateScene,
 } from "./model.js";
 import { PLATFORMS } from "./PlatformOverlay.jsx";
 import PreviewPlayer from "./PreviewPlayer.jsx";
+import ThemePanel from "./ThemePanel.jsx";
 import Timeline, { HEAD } from "./Timeline.jsx";
 import { OVERLAY_VISUAL } from "./visual.js";
 
@@ -76,6 +77,10 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav 
   const [showMedia, setShowMedia] = useState(() => remember("showMedia", true));
   const [save, setSave] = useState({ state: "saved", error: "" });
   const [exporting, setExporting] = useState(false);
+  const [styling, setStyling] = useState(false); // the Style & theme panel (before exporting)
+  useEffect(() => {
+    if (selection) setStyling(false); // clicked something on the timeline: show its settings
+  }, [selection]);
   const [editingCover, setEditingCover] = useState(false);
   const [coverVersion, setCoverVersion] = useState(() => Date.now());
   const [error, setError] = useState("");
@@ -520,7 +525,11 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav 
       <span title={save.error} className={`rounded-md px-2 py-1 text-xs ${save.state === "error" ? "bg-red-500/15 text-red-300" : save.state === "saved" ? "text-emerald-400" : "text-slate-400"}`}>
         {saveLabel}
       </span>
-      <button type="button" onClick={() => setExporting(true)} className="rounded-lg bg-gradient-to-r from-sky-500 to-indigo-500 px-4 py-1.5 text-sm font-semibold text-white shadow hover:brightness-110">
+      <button type="button" onClick={() => setStyling((on) => !on)} title="Style & theme: one-click looks for the whole video" className={`rounded-lg border px-3 py-1.5 text-sm ${styling ? "border-fuchsia-500 bg-fuchsia-500/15 text-fuchsia-200" : "border-slate-700 text-slate-300 hover:border-slate-500"}`}>
+        🎨 Style
+      </button>
+      {/* first the style & theme step (with the live player), then the export settings */}
+      <button type="button" onClick={() => (styling ? setExporting(true) : setStyling(true))} className="rounded-lg bg-gradient-to-r from-sky-500 to-indigo-500 px-4 py-1.5 text-sm font-semibold text-white shadow hover:brightness-110">
         ⇪ Export
       </button>
     </header>
@@ -657,6 +666,18 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav 
           <audio ref={voice} src={`/api/projects/${slug}/files/${project.audio}`} preload="auto" crossOrigin="anonymous" onLoadedMetadata={(e) => (e.currentTarget.currentTime = Math.max(0, time - voiceStart))} />
         </section>
         <aside className="editor-scroll w-[340px] shrink-0 overflow-y-auto border-l border-slate-800 bg-slate-900/60 p-4">
+          {styling ? (
+            <ThemePanel
+              doc={doc}
+              options={options}
+              captionStyles={styles}
+              onTheme={(theme) => commit(applyTheme(doc, theme))}
+              onStyle={(changes) => commit(setStyle(doc, changes))}
+              onClear={() => commit(clearTheme(doc))}
+              onNext={() => setExporting(true)}
+              onClose={() => setStyling(false)}
+            />
+          ) : (
           <Inspector
             selection={selection}
             doc={doc}
@@ -669,6 +690,7 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav 
             captionKit={{ styles, fonts, textStyles, scope: captionScope, setScope: setCaptionScope }}
             effectCatalog={effectCatalog}
           />
+          )}
         </aside>
       </div>
 

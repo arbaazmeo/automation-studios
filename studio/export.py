@@ -17,6 +17,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from studio.cancel import NEVER, CancelToken
 from studio.captions import build_srt, group_words
 from studio.cover import make_cover
 from studio.media import MediaError
@@ -241,8 +242,8 @@ def captions_text(words: list[Word], kind: str) -> str:
     return "WEBVTT\n\n" + "\n\n".join(cues) + "\n"
 
 
-def _run(args: list[str], what: str) -> None:
-    result = subprocess.run(args, capture_output=True, text=True, check=False)
+def _run(args: list[str], what: str, cancel: CancelToken = NEVER) -> None:
+    result = cancel.run(args)
     if result.returncode != 0:
         lines = "\n".join(result.stderr.strip().splitlines()[-6:])
         raise MediaError(f"FFmpeg failed ({what}):\n{lines}")
@@ -256,8 +257,9 @@ def only_main(args: list[str]) -> list[str]:
 
 
 def _finish_video(
-    raw: Path, target: Path, v: VideoExport, cover: Path | None, at_start: bool
-) -> None:
+    raw: Path, target: Path, v: VideoExport, cover: Path | None, at_start: bool,
+    cancel: CancelToken = NEVER,
+) -> None:  # fmt: skip
     """The finished video from the rendered one: the cover on its first frames, the exact
     frame rate (29.97 / 59.94), another codec or container, and the cover as thumbnail."""
     needs_encode = at_start and cover or v.fps in FRACTIONAL or v.codec != "h264"
@@ -287,7 +289,7 @@ def _finish_video(
         args += ["-map", "1:v", "-c:v:1", "mjpeg", "-disposition:v:1", "attached_pic"]
     args += ["-movflags", "+faststart", str(tmp)]
     try:
-        _run(args, "finishing the video")
+        _run(args, "finishing the video", cancel)
         os.replace(tmp, target)
     finally:
         tmp.unlink(missing_ok=True)
@@ -296,6 +298,7 @@ def _finish_video(
 def run_export(
     project: Project, folder: Path, settings: ExportSettings, target: Path,
     on_progress: Callable[[int, int], None] | None = None, encoder: str | None = None,
+    cancel: CancelToken = NEVER,
 ) -> dict[str, Path]:  # fmt: skip
     """Make every ticked file in `target` (a folder). Returns {kind: file}."""
     folder = folder.resolve()
@@ -327,7 +330,7 @@ def run_export(
             raw = work / f"raw{video.suffix if video else '.mp4'}"
             render_project(
                 project, folder, settings.aspect, "final", on_progress=progress,
-                size=size, fps=render_fps, encoder=encoder, output=raw,
+                size=size, fps=render_fps, encoder=encoder, output=raw, cancel=cancel,
                 video_args=encoder_args(v) if direct else
                 ["-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p"],
             )  # fmt: skip
@@ -339,7 +342,7 @@ def run_export(
                     )
                 except (ValueError, MediaError):
                     cover = None  # no cover possible (e.g. its picture was deleted): skip it
-                _finish_video(raw, video, v, cover, settings.cover_at_start)
+                _finish_video(raw, video, v, cover, settings.cover_at_start, cancel)
                 made["video"] = video
             if "gif" in files:
                 short = GIF_SHORT_SIDE[settings.gif.resolution]
@@ -348,18 +351,20 @@ def run_export(
                     ["ffmpeg", "-y", "-v", "error", "-i", str(raw), "-filter_complex",
                      f"fps=12,{scale}:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];"
                      "[b][p]paletteuse=dither=bayer:bayer_scale=4",
-                     "-loop", "0", str(files["gif"])],
-                    "making the GIF",
+                     "-loop", "0", str(work / "out.gif")],
+                    "making the GIF", cancel,
                 )  # fmt: skip
+                os.replace(work / "out.gif", files["gif"])  # only finished files reach the folder
                 made["gif"] = files["gif"]
         if "audio" in files:
             ext, codec = AUDIO[settings.audio.format]
             inputs, graph, out = build_mix(project, folder, seconds, first_input=0)
             _run(
                 ["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", graph, "-map", out,
-                 "-t", f"{seconds:.3f}", *codec, str(files["audio"])],
-                "making the soundtrack",
+                 "-t", f"{seconds:.3f}", *codec, str(work / f"out{ext}")],
+                "making the soundtrack", cancel,
             )  # fmt: skip
+            os.replace(work / f"out{ext}", files["audio"])
             made["audio"] = files["audio"]
         if "captions" in files:
             words_file = folder / "captions" / "words.json"

@@ -236,39 +236,69 @@ def fx_filter(names: list[str]) -> str | None:
 
 
 class Template(BaseModel):
-    """A ready-made style: one transition, one camera motion and some FX."""
+    """A ready-made style (a theme): transition, camera motion, colour FX and captions."""
 
     name: str
     description: str
     transition: str
     motion: str
     fx: list[str]
+    caption_style: str | None = None  # None: keep the captions as they are
+    category: str = "Story"
+    colors: list[str] = ["#334155", "#0f172a"]  # the theme card's colours
+
+
+def _t(name, description, category, colors, transition, motion, fx, captions=None):
+    return Template(
+        name=name, description=description, category=category, colors=colors,
+        transition=transition, motion=motion, fx=fx, caption_style=captions,
+    )  # fmt: skip
 
 
 TEMPLATES = [
-    Template(name="documentary", description="Calm, warm and classic",
-             transition="fade", motion="ken-burns", fx=["warm", "vignette", "grain"]),
-    Template(name="bedtime-story", description="Soft, glowing and slow",
-             transition="fade-slow", motion="slow-zoom", fx=["dreamy", "warm", "vignette"]),
-    Template(name="horror", description="Dark, shaky and grainy",
-             transition="fade-black", motion="shake",
-             fx=["horror", "heavy-grain", "strong-vignette"]),
-    Template(name="old-history", description="Like an old film reel",
-             transition="fade", motion="auto", fx=["old-film"]),
-    Template(name="cinematic", description="Movie look with black bars",
-             transition="fade-black", motion="auto", fx=["teal-orange", "letterbox", "grain"]),
-    Template(name="energetic-shorts", description="Punchy zooms for Shorts/Reels",
-             transition="zoom-in", motion="zoom-in-fast", fx=["vivid", "sharpen"]),
-    Template(name="clean-explainer", description="Simple and modern",
-             transition="slide-left", motion="slow-zoom", fx=[]),
-    Template(name="retro-vhs", description="80s tape look",
-             transition="pixelize", motion="drift", fx=["vhs", "grain"]),
-    Template(name="noir", description="Black and white detective style",
-             transition="fade", motion="slow-zoom", fx=["black-white", "strong-vignette", "grain"]),
-    Template(name="nature", description="Bright colours, gentle pans",
-             transition="smooth-left", motion="pan-right", fx=["vivid", "golden-hour"]),
-    Template(name="mystery", description="Moody and slowly drifting",
-             transition="circle-close", motion="drift", fx=["dark-moody", "vignette", "cool"]),
-    Template(name="kids", description="Bright and bouncy",
-             transition="circle-open", motion="pulse", fx=["vivid", "soft-glow"]),
+    # ------------------------------------------------------------ Story
+    _t("documentary", "Calm, warm and classic", "Story", ["#d97706", "#451a03"],
+       "fade", "ken-burns", ["warm", "vignette", "grain"], "classic-fade"),
+    _t("bedtime-story", "Soft, glowing and slow", "Story", ["#f9a8d4", "#312e81"],
+       "fade-slow", "slow-zoom", ["dreamy", "warm", "vignette"], "karaoke-pink"),
+    _t("old-history", "Like an old film reel", "Story", ["#a8763e", "#292524"],
+       "fade", "auto", ["old-film"], "typewriter"),
+    _t("mystery", "Moody and slowly drifting", "Story", ["#1e3a8a", "#020617"],
+       "circle-close", "drift", ["dark-moody", "vignette", "cool"], "highlight-purple"),
+    _t("true-crime", "Cold, tense and gritty", "Story", ["#64748b", "#0f172a"],
+       "fade-black", "slow-zoom", ["cool", "dark-moody", "grain", "strong-vignette"],
+       "highlight-red"),
+    _t("horror", "Dark, shaky and grainy", "Story", ["#7f1d1d", "#0a0a0a"],
+       "fade-black", "shake", ["horror", "heavy-grain", "strong-vignette"], "highlight-red"),
+    # ------------------------------------------------------------ Cinematic
+    _t("cinematic", "Movie look with black bars", "Cinematic", ["#0d9488", "#ea580c"],
+       "fade-black", "auto", ["teal-orange", "letterbox", "grain"], "netflix"),
+    _t("noir", "Black and white detective style", "Cinematic", ["#e5e5e5", "#171717"],
+       "fade", "slow-zoom", ["black-white", "strong-vignette", "grain"], "classic"),
+    _t("luxury", "Golden, rich and elegant", "Cinematic", ["#facc15", "#1c1917"],
+       "fade-slow", "slow-zoom", ["golden-hour", "soft-glow", "vignette"], "gold-glow"),
+    _t("travel", "Sunny colours, gentle pans", "Cinematic", ["#38bdf8", "#f59e0b"],
+       "smooth-left", "pan-right", ["vivid", "golden-hour"], "highlight-yellow"),
+    _t("nature", "Bright colours, gentle pans", "Cinematic", ["#22c55e", "#14532d"],
+       "smooth-left", "pan-right", ["vivid", "golden-hour"], "classic-fade"),
+    # ------------------------------------------------------------ Shorts & social
+    _t("energetic-shorts", "Punchy zooms for Shorts/Reels", "Shorts", ["#facc15", "#dc2626"],
+       "zoom-in", "zoom-in-fast", ["vivid", "sharpen"], "punchy"),
+    _t("viral", "Bold words, fast cuts, Shorts style", "Shorts", ["#22c55e", "#111827"],
+       "cut", "zoom-in-fast", ["vivid", "sharpen"], "viral-bold"),
+    _t("motivation", "Big words, deep contrast", "Shorts", ["#f97316", "#0c0a09"],
+       "fade-black", "slow-zoom", ["dark-moody", "sharpen", "vignette"], "spotlight"),
+    _t("podcast-clip", "Clean with a highlighted word", "Shorts", ["#7c3aed", "#1e1b4b"],
+       "fade-fast", "slow-zoom", ["vivid"], "spotlight-purple"),
+    _t("gaming", "Neon, glitchy and loud", "Shorts", ["#06b6d4", "#a21caf"],
+       "glitch", "pulse", ["vivid", "sharpen"], "gaming"),
+    # ------------------------------------------------------------ Clean & fun
+    _t("clean-explainer", "Simple and modern", "Clean", ["#e2e8f0", "#3b82f6"],
+       "slide-left", "slow-zoom", [], "highlight-box"),
+    _t("tech", "Cool blue, sharp and modern", "Clean", ["#3b82f6", "#020617"],
+       "smooth-left", "slow-zoom", ["cool", "sharpen"], "highlight-green"),
+    _t("retro-vhs", "80s tape look", "Clean", ["#ec4899", "#4338ca"],
+       "pixelize", "drift", ["vhs", "grain"], "retro"),
+    _t("kids", "Bright and bouncy", "Clean", ["#f472b6", "#facc15"],
+       "circle-open", "pulse", ["vivid", "soft-glow"], "kids-bounce"),
 ]  # fmt: skip

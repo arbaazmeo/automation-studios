@@ -86,6 +86,7 @@ class StyleRequest(BaseModel):
     transition: str | None = Field(None, description="Transition for every scene")
     motion: str | None = Field(None, description="Camera motion for every scene")
     fx: list[str] | None = Field(None, description="Atmosphere FX for the whole video")
+    captions: bool = Field(True, description="A template also sets its caption style")
 
 
 class SceneStyleRequest(BaseModel):
@@ -322,6 +323,8 @@ def update_style(slug: str, body: StyleRequest, store: Store) -> Project:
         motion = motion or template.motion
         fx = template.fx if fx is None else fx
         project.style_preset = template.name
+        if template.caption_style and body.captions:
+            project.captions.style = template.caption_style
     _check_style(transition, motion, fx)
 
     changes = {k: v for k, v in {"transition": transition, "motion": motion}.items() if v}

@@ -14,13 +14,14 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from studio.cancel import Cancelled, CancelToken
 from studio.export import ExportSettings, run_export
 from studio.models import AspectRatio
 from studio.projects import ProjectStore
 from studio.render import Quality, render_project
 from studio.storage import free_space, is_disk_full, nice_size
 
-State = Literal["idle", "queued", "running", "done", "error"]
+State = Literal["idle", "queued", "running", "done", "error", "cancelled"]
 
 
 class RenderStatus(BaseModel):
@@ -45,6 +46,28 @@ _lock = threading.Lock()
 _one_at_a_time = threading.Semaphore(1)
 
 
+_tokens: dict[str, CancelToken] = {}  # how to stop each project's running job
+
+
+def cancel_job(slug: str) -> RenderStatus:
+    """Stop the project's render / export (FFmpeg is stopped at once)."""
+    with _lock:
+        token = _tokens.get(slug)
+        current = _statuses.get(slug)
+        busy = current and current.state in ("queued", "running")
+    if token and busy:
+        token.cancel()
+        if current.state == "queued":  # it never started: it ends right away
+            _update(slug, state="cancelled", error=str(Cancelled()), finished_at=datetime.now(UTC))
+    return get_status(slug)
+
+
+def _starting(slug: str) -> CancelToken:
+    """A new job for `slug` (called with _lock held)."""
+    _tokens[slug] = token = CancelToken()
+    return token
+
+
 def get_status(slug: str) -> RenderStatus:
     with _lock:
         return _statuses.get(slug, RenderStatus()).model_copy()
@@ -66,13 +89,17 @@ def start_render(
         current = _statuses.get(slug)
         if current and current.state in ("queued", "running"):
             raise RuntimeError("This project is already rendering")
+        token = _starting(slug)
         _statuses[slug] = RenderStatus(
             state="queued", aspect=aspect, quality=quality,
             folder=str(output.parent) if output else None,
         )  # fmt: skip
 
     thread = threading.Thread(
-        target=_run, args=(store, slug, aspect, quality, output), daemon=True, name=f"render-{slug}"
+        target=_run,
+        args=(store, slug, aspect, quality, output, token),
+        daemon=True,
+        name=f"render-{slug}",
     )
     thread.start()
     return get_status(slug)
@@ -111,9 +138,12 @@ def _remember_export(folder: Path, output: Path) -> None:
 
 
 def _run(
-    store: ProjectStore, slug: str, aspect: AspectRatio, quality: Quality, target: Path | None
-) -> None:
+    store: ProjectStore, slug: str, aspect: AspectRatio, quality: Quality, target: Path | None,
+    token: CancelToken,
+) -> None:  # fmt: skip
     with _one_at_a_time:  # wait for any other project's render to finish
+        if token.cancelled:
+            return
         began = time.monotonic()
         _update(slug, state="running")
 
@@ -124,8 +154,9 @@ def _run(
             project = store.load(slug)
             folder = store.folder(slug)
             output = render_project(
-                project, folder, aspect, quality, on_progress=progress, output=target
-            )
+                project, folder, aspect, quality, on_progress=progress, output=target,
+                cancel=token,
+            )  # fmt: skip
             _remember_export(folder, output)
             inside = output.resolve().is_relative_to(folder.resolve())
             _update(
@@ -144,7 +175,9 @@ def _run(
 
 
 def _failed(slug: str, err: Exception, where: Path) -> None:
-    if is_disk_full(err):
+    if isinstance(err, Cancelled):
+        _update(slug, state="cancelled", error=str(err), finished_at=datetime.now(UTC))
+    elif is_disk_full(err):
         free = free_space(where)
         _update(
             slug, state="error", error_kind="disk_full", free_bytes=free,
@@ -167,16 +200,24 @@ def start_export(
         current = _statuses.get(slug)
         if current and current.state in ("queued", "running"):
             raise RuntimeError("This project is already rendering")
+        token = _starting(slug)
         _statuses[slug] = RenderStatus(state="queued", aspect=settings.aspect, folder=str(folder))
     thread = threading.Thread(
-        target=_run_export, args=(store, slug, settings, folder), daemon=True, name=f"export-{slug}"
+        target=_run_export,
+        args=(store, slug, settings, folder, token),
+        daemon=True,
+        name=f"export-{slug}",
     )
     thread.start()
     return get_status(slug)
 
 
-def _run_export(store: ProjectStore, slug: str, settings: ExportSettings, target: Path) -> None:
+def _run_export(
+    store: ProjectStore, slug: str, settings: ExportSettings, target: Path, token: CancelToken
+) -> None:
     with _one_at_a_time:
+        if token.cancelled:
+            return
         began = time.monotonic()
         _update(slug, state="running")
 
@@ -185,7 +226,9 @@ def _run_export(store: ProjectStore, slug: str, settings: ExportSettings, target
 
         try:
             folder = store.folder(slug)
-            made = run_export(store.load(slug), folder, settings, target, on_progress=progress)
+            made = run_export(
+                store.load(slug), folder, settings, target, on_progress=progress, cancel=token
+            )
             main = made.get("video") or next(iter(made.values()))
             if "video" in made:
                 _remember_export(folder, made["video"])

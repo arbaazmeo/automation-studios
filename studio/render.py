@@ -14,13 +14,13 @@ How it works, in three steps:
 
 import os
 import shutil
-import subprocess
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
+from studio.cancel import NEVER, CancelToken
 from studio.captions import CAPTION_STYLES, build_ass, caption_file
 from studio.effects import AUTO_MOTIONS, MOTIONS, fx_filter, motion_exprs, xfade_name
 from studio.masks import apply_mask, make_mask
@@ -507,8 +507,8 @@ def piece_command(
     ]  # fmt: skip
 
 
-def _run_ffmpeg(args: list[str], cwd: Path | None = None) -> None:
-    result = subprocess.run(args, capture_output=True, text=True, check=False, cwd=cwd)
+def _run_ffmpeg(args: list[str], cwd: Path | None = None, cancel: CancelToken = NEVER) -> None:
+    result = cancel.run(args, cwd=cwd)
     if result.returncode != 0:
         lines = "\n".join(result.stderr.strip().splitlines()[-6:])
         raise MediaError(f"FFmpeg failed:\n{lines}")
@@ -530,6 +530,7 @@ def render_project(
     output: Path | None = None,
     caption_words: list | None = None,
     video_args: list[str] | None = None,
+    cancel: CancelToken = NEVER,
 ) -> Path:
     """Render the project to renders/<quality>_<aspect>.mp4 and return its path.
 
@@ -597,7 +598,7 @@ def render_project(
 
     def render_piece(n: int) -> None:
         command = piece_command(plan, plan.pieces[n], paths[n], encoder, quality, video_args)
-        _run_ffmpeg(command, cwd=work)
+        _run_ffmpeg(command, cwd=work, cancel=cancel)
 
     try:
         # Two pieces at a time keeps a 4-core laptop busy without running out of memory
@@ -623,7 +624,8 @@ def render_project(
                 "-c:a", "aac", "-b:a", "192k",
                 "-t", f"{total_seconds:.3f}",
                 "-movflags", "+faststart", str(tmp_output),
-            ]
+            ],
+            cancel=cancel,
         )  # fmt: skip
         os.replace(tmp_output, output)
         credits = credits_text(project)

@@ -93,7 +93,9 @@ export default function ExportDialog({ project, onClose, onEditCover, coverVersi
   }, [s]);
   useEffect(() => {
     api("/export-options").then((o) => setCodecs(o.codecs)).catch(() => {});
-  }, []);
+    // an export still running (the window was closed): show its progress again
+    api(`/projects/${slug}/render`).then((now) => ["queued", "running"].includes(now.state) && setStatus(now)).catch(() => {});
+  }, [slug]);
   useEffect(() => {
     const timer = setTimeout(() => api(`/projects/${slug}/export/estimate`, { method: "POST", body: settings }).then(setEstimate).catch(() => {}), 200);
     return () => clearTimeout(timer);
@@ -115,6 +117,14 @@ export default function ExportDialog({ project, onClose, onEditCover, coverVersi
     return () => clearInterval(timer);
   }, [running, slug, onDone]);
 
+  async function stop() {
+    try {
+      setStatus(await api(`/projects/${slug}/render/cancel`, { method: "POST" }));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   async function start() {
     setError("");
     try {
@@ -133,11 +143,11 @@ export default function ExportDialog({ project, onClose, onEditCover, coverVersi
   const tall = aspect === "9:16";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && !running && onClose()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-label="Export" className="flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-slate-700 bg-[#1f1f22] text-slate-100 shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
           <h2 className="text-sm font-semibold">Export – {name || "video"}</h2>
-          <button type="button" onClick={onClose} disabled={running} className="rounded px-2 text-lg text-slate-400 hover:bg-slate-800 hover:text-white disabled:opacity-30" aria-label="Close">
+          <button type="button" onClick={onClose} title={running ? "Close: the export keeps going in the background" : "Close"} className="rounded px-2 text-lg text-slate-400 hover:bg-slate-800 hover:text-white" aria-label="Close">
             ✕
           </button>
         </div>
@@ -278,7 +288,10 @@ export default function ExportDialog({ project, onClose, onEditCover, coverVersi
                 <div className="h-2 overflow-hidden rounded-full bg-slate-800">
                   <div className="h-full bg-cyan-500 transition-all" style={{ width: `${percent}%` }} />
                 </div>
-                <p className="mt-1 text-xs text-slate-400">{status.state === "queued" ? "Waiting for another export to finish…" : `Exporting… ${percent}% · ${status.seconds}s`}</p>
+                <p className="mt-1 text-xs text-slate-400">
+                  {status.state === "queued" ? "Waiting for another export to finish…" : `Exporting… ${percent}% · ${status.seconds}s`}
+                  <span className="text-slate-500"> · you can close this window: it keeps exporting</span>
+                </p>
               </>
             )}
             {status.state === "done" && (
@@ -297,6 +310,7 @@ export default function ExportDialog({ project, onClose, onEditCover, coverVersi
               </div>
             )}
             {status.state === "error" && <p className="whitespace-pre-wrap text-red-400">{status.error}</p>}
+            {status.state === "cancelled" && <p className="text-amber-300">⏹ {status.error}</p>}
           </div>
         )}
 
@@ -313,11 +327,17 @@ export default function ExportDialog({ project, onClose, onEditCover, coverVersi
           <div className="ml-auto flex items-center gap-2">
             {error && <span className="max-w-xs truncate text-xs text-red-400" title={error}>{error}</span>}
             {busy && <span className="text-xs text-slate-400">Saving your edits…</span>}
-            <button type="button" onClick={start} disabled={running || busy || nothing || !project.audio} className="rounded-md bg-cyan-500 px-6 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-40">
-              {running ? "Exporting…" : "Export"}
-            </button>
-            <button type="button" onClick={onClose} disabled={running} className="rounded-md bg-slate-700 px-5 py-2 text-sm font-medium hover:bg-slate-600 disabled:opacity-40">
-              {status?.state === "done" ? "Close" : "Cancel"}
+            {running ? (
+              <button type="button" onClick={stop} className="rounded-md bg-red-600 px-5 py-2 text-sm font-semibold text-white hover:bg-red-500">
+                ⏹ Stop export
+              </button>
+            ) : (
+              <button type="button" onClick={start} disabled={busy || nothing || !project.audio} className="rounded-md bg-cyan-500 px-6 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-40">
+                {status?.state === "done" ? "Export again" : "Export"}
+              </button>
+            )}
+            <button type="button" onClick={onClose} title={running ? "The export keeps going in the background" : undefined} className="rounded-md bg-slate-700 px-5 py-2 text-sm font-medium hover:bg-slate-600">
+              {running ? "Hide" : status?.state === "done" ? "Close" : "Cancel"}
             </button>
           </div>
         </div>

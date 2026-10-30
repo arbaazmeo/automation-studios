@@ -23,7 +23,7 @@ def client(media_project):
 def wait(client):
     for _ in range(400):
         status = client.get("/api/projects/media/render").json()
-        if status["state"] in ("done", "error"):
+        if status["state"] in ("done", "error", "cancelled"):
             return status
         time.sleep(0.25)
     raise AssertionError("export did not finish")
@@ -143,3 +143,61 @@ def test_audio_only_captions_and_checks(client, media_project, tmp_path):
     )
     assert bad_cover.status_code == 400
     assert client.get("/api/projects/media/copyright").json() == []  # no music or stickers yet
+
+
+def test_stopping_an_export(client, tmp_path, monkeypatch):
+    """Stop export: FFmpeg is stopped, the job ends as "cancelled" and nothing is left."""
+    from studio import cancel as cancel_module
+
+    real_run = cancel_module.CancelToken.run
+
+    def slow_run(self, args, cwd=None):  # every FFmpeg takes a while, so we can stop it
+        if args[0] == "ffmpeg":
+            args = ["sleep", "30"]
+        return real_run(self, args, cwd)
+
+    monkeypatch.setattr(cancel_module.CancelToken, "run", slow_run)
+    out = tmp_path / "out"
+    settings = {"name": "stopped", "folder": str(out), "video": {"resolution": "480p"}}
+    assert client.post("/api/projects/media/export", json=settings).status_code == 202
+    for _ in range(40):
+        if client.get("/api/projects/media/render").json()["state"] == "running":
+            break
+        time.sleep(0.05)
+    started = time.monotonic()
+    client.post("/api/projects/media/render/cancel")
+    status = wait(client)
+    assert status["state"] == "cancelled" and "stopped" in status["error"]
+    assert time.monotonic() - started < 5  # stopped at once, not after the 30 s
+    assert list(out.iterdir()) == []  # no half-made video, no work folder
+    # nothing running: cancelling again is harmless
+    assert client.post("/api/projects/media/render/cancel").json()["state"] == "cancelled"
+
+
+def test_themes(client, media_project):
+    from studio.caption_styles import STYLES_BY_NAME
+    from studio.effects import FX, MOTIONS, TEMPLATES, available_transitions
+    from studio.timeline import TimelineEdit, TimelineError, apply_edit
+
+    assert len(TEMPLATES) >= 20 and len({t.category for t in TEMPLATES}) >= 4
+    for t in TEMPLATES:  # every theme only uses things that exist
+        assert t.transition in available_transitions() and t.motion in MOTIONS
+        assert all(f in FX for f in t.fx) and t.caption_style in STYLES_BY_NAME
+        assert len(t.colors) == 2
+
+    themed = client.patch("/api/projects/media/style", json={"template": "cinematic"}).json()
+    assert themed["captions"]["style"] == "netflix" and "letterbox" in themed["fx"]
+    kept = client.patch("/api/projects/media/style", json={"template": "viral", "captions": False})
+    assert kept.json()["captions"]["style"] == "netflix"
+
+    # the editor saves a theme with the timeline (undoable there)
+    project = media_project.load("media")
+    edit = TimelineEdit(scenes=project.scenes, fx=["vivid", "grain"], style_preset="travel")
+    saved = apply_edit(media_project, "media", edit)
+    assert saved.fx == ["vivid", "grain"] and saved.style_preset == "travel"
+    cleared = apply_edit(
+        media_project, "media", TimelineEdit(scenes=project.scenes, style_preset="")
+    )
+    assert cleared.style_preset is None and cleared.fx == ["vivid", "grain"]
+    with pytest.raises(TimelineError, match="Unknown FX"):
+        apply_edit(media_project, "media", TimelineEdit(scenes=project.scenes, fx=["glitter"]))

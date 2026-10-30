@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from studio.caption_styles import STYLES_BY_NAME
 from studio.captions import load_words, save_words
-from studio.effects import MOTIONS, TRANSITIONS
+from studio.effects import FX, MOTIONS, TRANSITIONS
 from studio.media import MediaError, probe_duration
 from studio.models import (
     AudioClip,
@@ -56,6 +56,8 @@ class TimelineEdit(BaseModel):
     captions: CaptionSettings | None = Field(None, description="None = leave them alone")
     voice_start: float | None = Field(None, ge=0, le=3600)
     hidden_tracks: list[TrackName] | None = None
+    fx: list[str] | None = Field(None, description="Colour look / FX of the whole video")
+    style_preset: str | None = Field(None, description="The theme in use ('' = none)")
 
 
 def _inside(folder: Path, relative: str) -> bool:
@@ -108,6 +110,9 @@ def apply_edit(store: ProjectStore, slug: str, edit: TimelineEdit) -> Project:
         if not _inside(folder, clip.path):
             raise TimelineError(f"The sound '{clip.name or clip.path}' isn't in this project")
 
+    unknown_fx = [name for name in edit.fx or [] if name not in FX]
+    if unknown_fx:
+        raise TimelineError(f"Unknown FX: {', '.join(unknown_fx)}")
     if edit.captions and edit.captions.style not in STYLES_BY_NAME:
         raise TimelineError(f"Unknown caption style '{edit.captions.style}'")
 
@@ -122,6 +127,10 @@ def apply_edit(store: ProjectStore, slug: str, edit: TimelineEdit) -> Project:
                 "texts": [t.model_dump() for t in texts],
                 "captions": (edit.captions or project.captions).model_dump(),
                 "voice_start": voice_start,
+                "fx": project.fx if edit.fx is None else edit.fx,
+                "style_preset": project.style_preset
+                if edit.style_preset is None
+                else edit.style_preset or None,
                 "hidden_tracks": project.hidden_tracks
                 if edit.hidden_tracks is None
                 else sorted(set(edit.hidden_tracks)),

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { setVolume } from "./audioGraph.js";
 import ChromaCanvas from "./ChromaCanvas.jsx";
-import { effectLook } from "./effectPreview.jsx";
+import { atmosphereLook, effectLook } from "./effectPreview.jsx";
 import { maskStyle, overlayMotion } from "./maskShape.js";
 import { clipLength, flattenWords, sceneSpans } from "./model.js";
 import PlatformOverlay from "./PlatformOverlay.jsx";
@@ -426,6 +426,7 @@ export default function PreviewPlayer({ project, doc, time, playing, aspect, sty
     .sort((a, b) => a.layer - b.layer || a.start - b.start);
   const activeEffects = hidden.includes("effects") ? [] : (doc.effects ?? []).filter((e) => time >= e.start - 0.002 && time < e.start + e.duration);
   const fxLook = effectLook(activeEffects, time, frame.width, frame.height);
+  const look = atmosphereLook(doc.fx ?? project.fx, time); // the theme's colour look
   const captions = doc.captions ?? project.captions;
   const style = styles.find((s) => s.name === captions.style) ?? styles[0];
   const selectedWords = useMemo(() => new Set(doc.lines.find((l) => l.id === selectedLine)?.words ?? []), [doc.lines, selectedLine]);
@@ -439,7 +440,7 @@ export default function PreviewPlayer({ project, doc, time, playing, aspect, sty
           </svg>
         )}
         {/* pictures + overlays, with the video effects on top (captions stay clean, as in the render) */}
-        <div className="absolute inset-0 overflow-hidden" style={{ filter: fxLook.filter, transform: fxLook.transform, isolation: "isolate" }}>
+        <div className="absolute inset-0 overflow-hidden" style={{ filter: `${look.filter} ${fxLook.filter === "none" ? "" : fxLook.filter}`.trim() || "none", transform: fxLook.transform, isolation: "isolate" }}>
         {!hidden.includes("picture") && layers.map((l) => {
           const scene = doc.scenes[l.index];
           return (
@@ -472,6 +473,7 @@ export default function PreviewPlayer({ project, doc, time, playing, aspect, sty
             frame={frame}
           />
         ))}
+          {look.layers}
           {fxLook.layers}
         </div>
         {captions.enabled && !hidden.includes("captions") && style && words.length > 0 && (

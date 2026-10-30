@@ -463,3 +463,42 @@ export function effectLook(effects, time, width, height = (width * 9) / 16) {
   if (noise) layers.push(<NoiseLayer key="noise" opacity={noise} />);
   return { filter: filters.join(" ") || "none", transform: transforms.join(" ") || "none", layers, defs };
 }
+
+// The whole-video colour looks (a theme's FX, studio/effects.py FX), close enough to judge
+// in the player; the export uses the exact FFmpeg versions.
+export function atmosphereLook(names = [], time = 0) {
+  const filters = [];
+  const layers = [];
+  let noise = 0;
+  const tint = (color, opacity, mode = "soft-light") => layers.push(layer({ background: color, opacity, mixBlendMode: mode }, `atm-${color}-${layers.length}`));
+  const vignette = (strength) => layers.push(layer({ background: `radial-gradient(ellipse at center, transparent ${strength > 0.6 ? 45 : 58}%, rgba(0,0,0,${strength}) 100%)` }, `atm-vig-${layers.length}`));
+  for (const name of names) {
+    switch (name) {
+      case "grain": noise = Math.max(noise, 0.1); break;
+      case "heavy-grain": noise = Math.max(noise, 0.22); break;
+      case "vignette": vignette(0.5); break;
+      case "strong-vignette": vignette(0.75); break;
+      case "flicker": filters.push(`brightness(${1 + 0.025 * Math.sin(2 * Math.PI * time * 7)})`); break;
+      case "letterbox": layers.push(layer({ background: "linear-gradient(black 10%, transparent 10%, transparent 90%, black 90%)" }, "atm-bars")); break;
+      case "sharpen": filters.push("contrast(1.05)"); break;
+      case "soft-glow": filters.push("brightness(1.05) saturate(1.08)"); break;
+      case "dreamy": filters.push("brightness(1.1) contrast(0.9) saturate(1.1)"); break;
+      case "vhs": filters.push("saturate(1.25)"); noise = Math.max(noise, 0.1); break;
+      case "warm": tint("#ff9a3c", 0.22); break;
+      case "cool": tint("#3c8dff", 0.22); break;
+      case "teal-orange": filters.push("contrast(1.08)"); tint("linear-gradient(135deg, #1aa6a6, #ff8a3c)", 0.28); break;
+      case "golden-hour": filters.push("sepia(0.25) saturate(1.2)"); tint("#ffb347", 0.18); break;
+      case "night": filters.push("brightness(0.88) saturate(0.8)"); tint("#2747a8", 0.3); break;
+      case "sepia": filters.push("sepia(1)"); break;
+      case "black-white": filters.push("grayscale(1)"); break;
+      case "faded": filters.push("contrast(0.85) saturate(0.8) brightness(1.03)"); break;
+      case "vivid": filters.push("saturate(1.35) contrast(1.08)"); break;
+      case "dark-moody": filters.push("brightness(0.9) contrast(1.15) saturate(0.75)"); break;
+      case "horror": filters.push("saturate(0.3) contrast(1.25) brightness(0.95)"); break;
+      case "old-film": filters.push(`sepia(1) brightness(${1 + 0.03 * Math.sin(2 * Math.PI * time * 6)})`); vignette(0.6); noise = Math.max(noise, 0.18); break;
+      default: break;
+    }
+  }
+  if (noise) layers.push(<NoiseLayer key="atm-noise" opacity={noise} />);
+  return { filter: filters.join(" "), layers };
+}

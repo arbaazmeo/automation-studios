@@ -7,7 +7,7 @@ import {
   addOverlay, completeOrder, deleteOverlay, freeLayer, moveOverlay, moveTrack, splitOverlay,
   trimOverlayEnd, trimOverlayStart, cleanLook, resetCaptionLook, setCaptionLook, setWordLook,
   addEffect, deleteEffect, moveEffect, setTransition, splitEffect, trimEffectEnd, trimEffectStart,
-  freeLane, settleLane, moveVoice, toggleHidden, addText, moveText, setTextLook, splitText, trimTextEnd, trimTextStart,
+  applyTheme, clearTheme, setStyle, freeLane, settleLane, moveVoice, toggleHidden, addText, moveText, setTextLook, splitText, trimTextEnd, trimTextStart,
 } from "./model.js";
 
 const TOTAL = 10;
@@ -144,7 +144,7 @@ describe("snapping and saving", () => {
   it("round-trips a project", () => {
     const project = { scenes: [scene(0, "a")], audio_clips: [clip()], voice_volume: 0.9 };
     const d = fromProject(project, [word("Hi", 0, 0.5)]);
-    expect(toPayload(d, true)).toEqual({ scenes: project.scenes, audio_clips: project.audio_clips, overlays: [], effects: [], texts: [], words: [word("Hi", 0, 0.5)], voice_volume: 0.9, captions: null, voice_start: 0, hidden_tracks: [] });
+    expect(toPayload(d, true)).toEqual({ scenes: project.scenes, audio_clips: project.audio_clips, overlays: [], effects: [], texts: [], words: [word("Hi", 0, 0.5)], voice_volume: 0.9, captions: null, voice_start: 0, hidden_tracks: [], fx: [], style_preset: "" });
     expect(toPayload(d, false).words).toBeNull();
   });
 });
@@ -328,5 +328,32 @@ describe("stacking at the same time", () => {
     const len = (c) => c.duration || 10; // the music file is 10 s long
     expect(settleLane({ clips }, "clips", "n", len).clips[2].lane).toBe(1);
     expect(freeLane(clips.filter((c) => c.kind === "sfx"), 0, 5)).toBe(1);
+  });
+});
+
+describe("themes", () => {
+  const doc = {
+    scenes: [{ start: 0, transition: "fade", motion: "auto" }, { start: 2, transition: "fade", motion: "auto" }],
+    captions: { enabled: true, style: "classic" },
+    fx: [],
+    stylePreset: "",
+  };
+  const theme = { name: "cinematic", transition: "fade-black", motion: "drift", fx: ["teal-orange", "letterbox"], caption_style: "netflix" };
+
+  it("sets the whole look at once and is saved with the timeline", () => {
+    const themed = applyTheme(doc, theme);
+    expect(themed.scenes.map((s) => s.transition)).toEqual(["fade-black", "fade-black"]);
+    expect(themed.scenes[1].motion).toBe("drift");
+    expect(themed.captions.style).toBe("netflix");
+    expect(toPayload(themed, false)).toMatchObject({ fx: ["teal-orange", "letterbox"], style_preset: "cinematic" });
+    expect(doc.fx).toEqual([]); // the old doc is untouched (undo works)
+  });
+
+  it("fine-tunes and clears", () => {
+    const tuned = setStyle(applyTheme(doc, theme), { fx: ["vivid"], motion: "pulse", captionStyle: "punchy" });
+    expect(tuned.fx).toEqual(["vivid"]);
+    expect(tuned.scenes[0]).toMatchObject({ motion: "pulse", transition: "fade-black" });
+    expect(tuned.captions.style).toBe("punchy");
+    expect(clearTheme(tuned)).toMatchObject({ fx: [], stylePreset: "" });
   });
 });

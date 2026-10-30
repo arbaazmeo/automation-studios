@@ -260,6 +260,8 @@ export function fromProject(project, words) {
     captions: structuredClone(project.captions),
     voiceStart: project.voice_start ?? 0,
     hidden: [...(project.hidden_tracks ?? [])],
+    fx: [...(project.fx ?? [])],
+    stylePreset: project.style_preset ?? "",
   };
 }
 
@@ -275,6 +277,8 @@ export function toPayload(doc, includeWords) {
     captions: doc.captions ?? null,
     voice_start: doc.voiceStart ?? 0,
     hidden_tracks: doc.hidden ?? [],
+    fx: doc.fx ?? null,
+    style_preset: doc.stylePreset ?? null,
   };
 }
 
@@ -593,4 +597,33 @@ export function settleLane(doc, group, id, len = ownLength) {
     }
   }
   return doc;
+}
+
+// ------------------------------------------------------------------ style & themes
+
+// A theme sets the whole video's look at once: transition and camera motion for every
+// scene, the colour look (FX) and the caption style (same as PATCH /style with a template).
+export function applyTheme(doc, theme) {
+  return {
+    ...doc,
+    scenes: doc.scenes.map((s) => ({ ...s, transition: theme.transition, motion: theme.motion })),
+    fx: [...theme.fx],
+    stylePreset: theme.name,
+    captions: theme.caption_style && doc.captions ? { ...doc.captions, style: theme.caption_style } : doc.captions,
+  };
+}
+
+// Fine-tuning after (or without) a theme: { fx, transition, motion, captionStyle }
+export function setStyle(doc, { fx, transition, motion, captionStyle }) {
+  let next = { ...doc };
+  if (fx) next.fx = fx;
+  if (transition || motion) {
+    next.scenes = doc.scenes.map((s) => ({ ...s, ...(transition ? { transition } : {}), ...(motion ? { motion } : {}) }));
+  }
+  if (captionStyle && doc.captions) next.captions = { ...doc.captions, style: captionStyle };
+  return next;
+}
+
+export function clearTheme(doc) {
+  return { ...doc, fx: [], stylePreset: "" };
 }

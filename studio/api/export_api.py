@@ -20,7 +20,7 @@ from studio.export import (
 from studio.media import MediaError
 from studio.models import AspectRatio, Cover, Project
 from studio.render import RenderError, plan_render
-from studio.render_jobs import RenderStatus, start_export
+from studio.render_jobs import RenderStatus, cancel_job, start_export
 from studio.storage import (
     ExportFolderError,
     NotEnoughSpace,
@@ -103,6 +103,13 @@ def export(slug: str, settings: ExportSettings, store: Store) -> RenderStatus:
         raise HTTPException(status_code=507, detail=str(err)) from None
     except RuntimeError as err:
         raise HTTPException(status_code=409, detail=str(err)) from None
+
+
+@router.post("/projects/{slug}/render/cancel")
+def cancel(slug: str, store: Store) -> RenderStatus:
+    """Stop the export (or render) that is running; its half-made files are deleted."""
+    _load(store, slug)
+    return cancel_job(slug)
 
 
 @router.get("/projects/{slug}/copyright")

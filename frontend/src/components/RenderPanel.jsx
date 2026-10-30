@@ -72,7 +72,7 @@ export default function RenderPanel({ project, onChange }) {
         own transition and motion in the scenes table above.
       </p>
 
-      <h3 className="mt-5 text-sm font-semibold text-slate-300">Style templates</h3>
+      <h3 className="mt-5 text-sm font-semibold text-slate-300">Themes (colours, transitions, motion and captions in one click)</h3>
       <div className="mt-2 grid gap-2 sm:grid-cols-3 lg:grid-cols-4">
         {options.templates.map((t) => (
           <button
@@ -84,8 +84,10 @@ export default function RenderPanel({ project, onChange }) {
                 : "border-slate-800 hover:border-slate-600"
             }`}
           >
+            <div className="mb-2 h-6 rounded-md" style={{ background: `linear-gradient(135deg, ${t.colors?.[0] ?? "#334155"}, ${t.colors?.[1] ?? "#0f172a"})` }} />
             <div className="text-sm font-medium">{nice(t.name)}</div>
             <div className="text-xs text-slate-500">{t.description}</div>
+            {t.caption_style && <div className="mt-1 text-[10px] text-slate-600">Captions: {nice(t.caption_style)}</div>}
           </button>
         ))}
       </div>
