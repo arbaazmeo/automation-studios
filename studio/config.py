@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     youtube_api_key: str = ""
     elevenlabs_api_key: str = ""  # voice cloning and voice design
 
+    # AI script writer: Claude first, Gemini when Claude isn't set up or fails
+    claude_model: str = Field("claude-opus-5-5", validation_alias="STUDIO_CLAUDE_MODEL")
+    gemini_model: str = Field("gemini-2.5-flash", validation_alias="STUDIO_GEMINI_MODEL")
+
 
 def ffmpeg_found() -> bool:
     """True if the ffmpeg program can be found on this computer."""
@@ -39,7 +43,7 @@ KNOWN_NAMES = {
     "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY", "YOUTUBE_API_KEY",
     "ELEVENLABS_API_KEY",
     "STUDIO_HOST", "STUDIO_PORT", "STUDIO_PROJECTS_DIR", "STUDIO_CACHE_DIR",
-    "STUDIO_VIDEO_ENCODER",
+    "STUDIO_VIDEO_ENCODER", "STUDIO_CLAUDE_MODEL", "STUDIO_GEMINI_MODEL",
 }  # fmt: skip
 
 

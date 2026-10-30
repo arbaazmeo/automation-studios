@@ -1,0 +1,324 @@
+"""AI Script Writer: a topic (and maybe a reference script) becomes a video script.
+
+The script comes back as timed scenes, each with its narration and a prompt for its
+picture, plus a title, description, tags, thumbnail text and a "viral score" from a
+fixed rubric. Claude writes it; Gemini is the backup when Claude isn't set up or fails.
+Both are asked for JSON that matches the models below, so the result is checked.
+"""
+
+import json
+import urllib.error
+import urllib.request
+from typing import Literal, Protocol
+
+import anthropic
+from pydantic import BaseModel, Field, ValidationError
+
+from studio.config import settings
+
+WORDS_PER_SECOND = 2.5  # a calm narrator speaks about 150 words a minute
+
+
+class ScriptError(Exception):
+    """The script couldn't be written (no key, the service refused, bad answer...)."""
+
+
+# ---------------------------------------------------------------- what we ask for
+
+
+class ScriptScene(BaseModel):
+    narration: str = Field(description="Exactly what the narrator says, nothing else")
+    image_prompt: str = Field(description="English description of the picture to make")
+    seconds: float = Field(description="Roughly how long this scene is on screen")
+
+
+class ScoreItem(BaseModel):
+    name: str
+    score: int = Field(description="0-10")
+    note: str = Field(description="One short sentence: why this score")
+
+
+class ViralScore(BaseModel):
+    total: int = 0  # 0-100, worked out here from the breakdown
+    verdict: str = Field(description="One sentence: how likely this is to do well and why")
+    breakdown: list[ScoreItem]
+    improvements: list[str] = Field(description="2-4 concrete changes that would raise it")
+
+
+class ScriptDraft(BaseModel):
+    title: str
+    hook: str = Field(description="The opening line, also the first scene's first sentence")
+    scenes: list[ScriptScene]
+    description: str = Field(description="YouTube description, 2-4 short paragraphs")
+    tags: list[str]
+    thumbnail_text: str = Field(description="2-4 punchy words for the thumbnail / cover")
+    score: ViralScore
+
+
+class TopicIdea(BaseModel):
+    title: str
+    angle: str = Field(description="What makes this take fresh, one sentence")
+    hook: str = Field(description="A first line that makes people keep watching")
+    score: int = Field(description="0-100 chance this does well, from the rubric")
+    why: str = Field(description="One sentence: why it could work")
+
+
+class IdeaList(BaseModel):
+    ideas: list[TopicIdea]
+
+
+# ---------------------------------------------------------------- what you give
+
+
+class ScriptRequest(BaseModel):
+    topic: str = Field(min_length=3, max_length=500)
+    reference: str = Field(
+        "", max_length=40_000, description="A script or transcript to learn from"
+    )
+    language: str = Field("English", max_length=40)
+    tone: str = Field("engaging", max_length=80)
+    seconds: int = Field(60, ge=15, le=900)
+    format: Literal["short", "long"] = "short"
+    audience: str = Field("", max_length=200)
+    notes: str = Field("", max_length=2000, description="Anything else the writer should know")
+
+
+class IdeasRequest(BaseModel):
+    niche: str = Field(min_length=2, max_length=300)
+    language: str = Field("English", max_length=40)
+    format: Literal["short", "long"] = "short"
+    count: int = Field(8, ge=3, le=15)
+
+
+class ScoreRequest(BaseModel):
+    title: str = Field(max_length=300)
+    scenes: list[ScriptScene] = Field(min_length=1)
+    format: Literal["short", "long"] = "short"
+
+
+# ---------------------------------------------------------------- the prompts
+
+RUBRIC = """Score with this rubric, each 0-10 (be honest, most scripts land 5-8):
+1. Hook: do the first 3 seconds make people stay?
+2. Curiosity: does it open questions and pay them off later?
+3. Pacing: no slow parts, every scene earns its place?
+4. Clarity: easy to follow for someone who knows nothing?
+5. Emotion: surprise, awe, fear, humour or warmth?
+6. Payoff: a satisfying ending or call to action?
+Use exactly these six names in the breakdown."""
+
+SYSTEM = f"""You write scripts for faceless YouTube videos and Shorts: a narrator over
+AI-made pictures. You write for the ear: short sentences, concrete details, no filler.
+
+Rules for every script:
+- Narration is only what the narrator says: no stage directions, no "[music]", no
+  scene labels, no emojis.
+- The first scene opens with the hook. Shorts end with a payoff or a question that
+  makes people comment; long videos can end with a short call to action.
+- About {WORDS_PER_SECOND} spoken words per second: a scene's seconds must fit its words.
+- Shorts: scenes of 3-6 seconds. Long videos: scenes of 6-12 seconds.
+- image_prompt is always in English, even when the narration isn't: one vivid,
+  concrete picture (subject, setting, lighting, mood, camera angle), no text in the
+  picture. Keep recurring characters and places described the same way every time.
+- If a reference script is given, learn its structure, pacing and voice; never copy
+  its sentences.
+
+{RUBRIC}"""
+
+
+def _length_hint(seconds: int, kind: str) -> str:
+    words = round(seconds * WORDS_PER_SECOND)
+    scene = 4.5 if kind == "short" else 9
+    return (
+        f"Target length: about {seconds} seconds, so about {words} words of narration "
+        f"in about {max(3, round(seconds / scene))} scenes."
+    )
+
+
+def script_prompt(r: ScriptRequest) -> str:
+    parts = [
+        f"Write a {'YouTube Short / Reel' if r.format == 'short' else 'YouTube video'} script.",
+        f"Topic: {r.topic}",
+        f"Language of the narration, title, description and tags: {r.language}",
+        f"Tone: {r.tone}",
+        _length_hint(r.seconds, r.format),
+    ]
+    if r.audience:
+        parts.append(f"Audience: {r.audience}")
+    if r.notes:
+        parts.append(f"Also: {r.notes}")
+    if r.reference.strip():
+        parts.append(
+            "Reference script (learn from it, don't copy):\n"
+            f"<reference>\n{r.reference.strip()}\n</reference>"
+        )
+    parts.append("Then score the script with the rubric and suggest improvements.")
+    return "\n".join(parts)
+
+
+def ideas_prompt(r: IdeasRequest) -> str:
+    kind = "YouTube Shorts / Reels" if r.format == "short" else "long YouTube videos"
+    return (
+        f"Suggest {r.count} video ideas for {kind} in this niche: {r.niche}\n"
+        f"Language: {r.language}. Mix proven formats (myths, rankings, 'what if', hidden "
+        "history, mistakes, surprising facts) with fresh angles. Score each 0-100 with "
+        "the rubric (judge the idea's potential hook, curiosity and emotion). Best first."
+    )
+
+
+def score_prompt(r: ScoreRequest) -> str:
+    lines = "\n".join(f"{i + 1}. ({s.seconds:.0f}s) {s.narration}" for i, s in enumerate(r.scenes))
+    return (
+        f"Score this {'Short' if r.format == 'short' else 'video'} script with the rubric "
+        f"and suggest improvements.\nTitle: {r.title}\nScenes:\n{lines}"
+    )
+
+
+# ---------------------------------------------------------------- the providers
+
+
+class Provider(Protocol):
+    name: str
+
+    def ask(self, system: str, prompt: str, schema: type[BaseModel]) -> BaseModel: ...
+
+
+class Claude:
+    name = "Claude"
+
+    def __init__(self, api_key: str, model: str):
+        self.client = anthropic.Anthropic(api_key=api_key, max_retries=2)
+        self.model = model
+
+    def ask(self, system: str, prompt: str, schema: type[BaseModel]) -> BaseModel:
+        try:
+            response = self.client.beta.messages.parse(
+                model=self.model,
+                max_tokens=16000,
+                system=system,
+                messages=[{"role": "user", "content": prompt}],
+                output_format=schema,
+                thinking={"type": "adaptive"},
+                output_config={"effort": "medium"},
+                # if a safety check declines, the API retries on a suitable model itself
+                betas=["server-side-fallback-2026-07-01"],
+                fallbacks="default",
+            )
+        except anthropic.AuthenticationError:
+            raise ScriptError("Claude didn't accept your API key: check it in Settings") from None
+        except anthropic.PermissionDeniedError:
+            raise ScriptError("Your Claude API key can't use this model") from None
+        except anthropic.RateLimitError:
+            raise ScriptError("Claude is busy (rate limit): try again in a minute") from None
+        except anthropic.APIConnectionError:
+            raise ScriptError("Can't reach Claude: check your internet connection") from None
+        except anthropic.APIStatusError as err:
+            raise ScriptError(f"Claude error ({err.status_code}): {err.message}") from None
+        if response.stop_reason == "refusal":
+            raise ScriptError("Claude declined this topic. Try wording it differently.")
+        if response.stop_reason == "max_tokens" or response.parsed_output is None:
+            raise ScriptError("The script came back incomplete: try a shorter length")
+        return response.parsed_output
+
+
+class Gemini:
+    name = "Gemini"
+    URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
+    def __init__(self, api_key: str, model: str):
+        self.api_key, self.model = api_key, model
+
+    def ask(self, system: str, prompt: str, schema: type[BaseModel]) -> BaseModel:
+        body = {
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "responseJsonSchema": schema.model_json_schema(),
+            },
+        }
+        request = urllib.request.Request(
+            self.URL.format(model=self.model), data=json.dumps(body).encode(), method="POST",
+            headers={"Content-Type": "application/json", "x-goog-api-key": self.api_key},
+        )  # fmt: skip
+        try:
+            with urllib.request.urlopen(request, timeout=300) as response:
+                data = json.loads(response.read())
+        except urllib.error.HTTPError as err:
+            if err.code in (400, 401, 403) and b"API_KEY" in err.read():
+                raise ScriptError(
+                    "Gemini didn't accept your API key: check it in Settings"
+                ) from None
+            raise ScriptError(f"Gemini error ({err.code})") from None
+        except (urllib.error.URLError, TimeoutError):
+            raise ScriptError("Can't reach Gemini: check your internet connection") from None
+        try:
+            text = data["candidates"][0]["content"]["parts"][0]["text"]
+            return schema.model_validate_json(text)
+        except (KeyError, IndexError, ValidationError):
+            raise ScriptError("Gemini's answer wasn't a usable script: try again") from None
+
+
+def providers() -> list[Provider]:
+    """The services that are set up, in the order they're tried."""
+    found: list[Provider] = []
+    if settings.anthropic_api_key:
+        found.append(Claude(settings.anthropic_api_key, settings.claude_model))
+    if settings.gemini_api_key:
+        found.append(Gemini(settings.gemini_api_key, settings.gemini_model))
+    return found
+
+
+def _ask(system: str, prompt: str, schema: type[BaseModel]) -> tuple[BaseModel, str]:
+    chain = providers()
+    if not chain:
+        raise ScriptError(
+            "Add your Claude (Anthropic) or Gemini API key on the Settings page first"
+        )
+    errors = []
+    for provider in chain:
+        try:
+            return provider.ask(system, prompt, schema), provider.name
+        except ScriptError as err:
+            errors.append(f"{provider.name}: {err}")
+    raise ScriptError(" · ".join(errors))
+
+
+# ---------------------------------------------------------------- the jobs
+
+
+def _finish_score(score: ViralScore) -> ViralScore:
+    """Clamp the numbers and work out the total ourselves (the same way every time)."""
+    for item in score.breakdown:
+        item.score = max(0, min(10, item.score))
+    if score.breakdown:
+        score.total = round(
+            sum(i.score for i in score.breakdown) / (10 * len(score.breakdown)) * 100
+        )
+    return score
+
+
+def write_script(request: ScriptRequest) -> tuple[ScriptDraft, str]:
+    draft, used = _ask(SYSTEM, script_prompt(request), ScriptDraft)
+    draft.scenes = [s for s in draft.scenes if s.narration.strip()]
+    if not draft.scenes:
+        raise ScriptError("The script came back empty: try again")
+    for scene in draft.scenes:  # never shorter than the words need
+        words = len(scene.narration.split())
+        scene.seconds = round(max(scene.seconds, words / WORDS_PER_SECOND, 1.5), 1)
+    draft.tags = [t.strip().lstrip("#") for t in draft.tags if t.strip()][:20]
+    draft.score = _finish_score(draft.score)
+    return draft, used
+
+
+def suggest_ideas(request: IdeasRequest) -> tuple[IdeaList, str]:
+    ideas, used = _ask(SYSTEM, ideas_prompt(request), IdeaList)
+    for idea in ideas.ideas:
+        idea.score = max(0, min(100, idea.score))
+    ideas.ideas.sort(key=lambda i: i.score, reverse=True)
+    return ideas, used
+
+
+def score_script(request: ScoreRequest) -> tuple[ViralScore, str]:
+    score, used = _ask(SYSTEM, score_prompt(request), ViralScore)
+    return _finish_score(score), used

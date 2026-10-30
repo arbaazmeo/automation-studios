@@ -4,6 +4,7 @@ import Shell from "./layout/Shell.jsx";
 import ComingSoon from "./pages/ComingSoon.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import ProjectEditor from "./pages/ProjectEditor.jsx";
+import ScriptWriter from "./pages/ScriptWriter.jsx";
 import Projects from "./pages/Projects.jsx";
 import Settings from "./pages/Settings.jsx";
 import SoundLibrary from "./pages/SoundLibrary.jsx";
@@ -34,6 +35,7 @@ export default function App() {
   else if (page === "projects") content = <Projects />;
   else if (page === "voice-lab") content = <VoiceLab tab={rest[0]} health={health} />;
   else if (page === "sounds") content = <SoundLibrary />;
+  else if (page === "script-writer") content = <ScriptWriter key={rest[0] ?? ""} target={rest[0]} />;
   else if (page === "settings") content = <Settings health={health} />;
   else if (page === "soon") content = <ComingSoon tool={rest[0]} />;
   else content = <Dashboard health={health} />;

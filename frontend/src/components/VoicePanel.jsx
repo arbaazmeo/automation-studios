@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { api, formatTime, upload } from "../api.js";
 import VoiceBrowser, { VoiceRow, loadVoices } from "./VoiceBrowser.jsx";
+import { href } from "../router.js";
 import { Modal } from "./ui.jsx";
 
 const SPEEDS = ["-20%", "-10%", "+0%", "+10%", "+20%"];
@@ -117,7 +118,12 @@ export default function VoicePanel({ project, onChange }) {
         <span className="text-xs text-slate-500">MP3, WAV, M4A… Then add images below and set their times.</span>
       </div>
 
-      <h3 className="mt-6 text-sm font-semibold text-slate-300">Or generate one from a script</h3>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-slate-300">Or generate one from a script</h3>
+        <a href={href(`/script-writer/${project.slug}`)} className="rounded-lg bg-gradient-to-r from-fuchsia-600 to-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:brightness-110">
+          ✨ Write it with AI
+        </a>
+      </div>
       <p className="mt-1 text-sm text-slate-400">
         Write the narration. <b>Each paragraph becomes one scene</b> (or each line, if there are no empty
         lines). Scene 1 gets image 1, scene 2 gets image 2, and so on.

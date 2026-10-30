@@ -293,12 +293,16 @@ templates, names or artwork.
 - ✅ **Speed** for video clips and video scenes (0.25× – 4×)
 - Later: keyframes (animate any setting over time), more sticker packs, GIF stickers
 
-### Phase 11 — AI Script Writer
-- Provider layer (Claude primary, Gemini secondary)
-- Inputs: topic, reference scripts or competitor video, target length/word count, tone, language
-- Output: scenes JSON (narration + timing + image prompt) + title/description/tags
-- Topic Ideas, Viral Score (rubric-based)
-- **Done when:** a topic becomes a ready-to-render project
+### Phase 11 — AI Script Writer ✅
+- ✅ Provider layer: Claude first (structured output, adaptive thinking, refusal fallback),
+  Gemini as backup when Claude isn't set up or fails
+- ✅ Inputs: topic, a reference script or competitor transcript (pasted), length, format
+  (Short / long), tone, language, audience, extra notes
+- ✅ Output: scenes (narration + seconds + picture prompt), title, description, tags,
+  thumbnail text; everything editable
+- ✅ Topic ideas for a niche, scored; Viral Score from a fixed six-part rubric, rescore after edits
+- ✅ One click turns the script into a project (scenes with prompts, cover text, publish info)
+- ➡ Fetching a competitor's video transcript from a YouTube link moves to Phase 14
 
 ### Phase 12 — Image Studio (Whisk-style)
 - Combine a **subject**, a **scene** and a **style** reference image into new images, the way
