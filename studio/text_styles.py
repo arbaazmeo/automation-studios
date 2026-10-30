@@ -6,7 +6,7 @@ subtitle style, so one can have a box and the next can glow.
 """
 
 from studio.caption_styles import CaptionStyle
-from studio.captions import _ass_color, _ass_time, _loop_tags, merge_look
+from studio.captions import _ass_color, _ass_time, _loop_tags, glow_layer, merge_look
 from studio.fonts import ass_size
 from studio.models import AspectRatio, TextClip
 
@@ -102,8 +102,6 @@ def text_parts(
         fade_out = 250 if x["anim_out"] == "fade" else 0
         if fade_in or fade_out:
             tags += f"\\fad({fade_in},{fade_out})"
-        if s.glow:
-            tags += f"\\blur{max(1, round(3 * scale))}"
         if x["anim_in"] == "pop":
             tags += "\\fscx50\\fscy50\\t(0,140,\\fscx110\\fscy110)\\t(140,240,\\fscx100\\fscy100)"
         if x["anim_in"] == "zoom":
@@ -121,7 +119,13 @@ def text_parts(
             tags += f"\\pos({ax},{ay})"
         start, end = _ass_time(clip.start), _ass_time(clip.start + clip.duration)
         text = _escape(clip.text, s.uppercase)
-        events.append(f"Dialogue: 1,{start},{end},{name},,0,0,0,,{{{tags}}}{text}")
+        line = f"{{{tags}}}{text}"
+        if s.glow:  # a soft halo under the sharp letters (see captions.glow_layer)
+            events.append(
+                f"Dialogue: 2,{start},{end},{name},,0,0,0,,{glow_layer(line, s.highlight, scale)}"
+            )
+        # titles go above the captions (layers 0-1)
+        events.append(f"Dialogue: 3,{start},{end},{name},,0,0,0,,{line}")
     return styles, events
 
 

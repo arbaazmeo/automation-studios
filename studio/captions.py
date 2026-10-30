@@ -264,6 +264,24 @@ def key_word_of(group: list[Word]) -> Word | None:
     return numbers[0] if numbers else max(important, key=lambda w: len(w.text))
 
 
+def glow_layer(text: str, color: str, scale: float) -> str:
+    """A soft coloured halo drawn under `text` (its own subtitle event, one layer down).
+
+    libass's \\blur also softens the letters' own edges (and the letters themselves
+    when there's no outline), which made glowing captions blurry. So the glow is a
+    separate copy: letters invisible, a thick outline in the glow colour, blurred,
+    while the real letters on top stay sharp, as in the editor's preview. Its tags
+    close every override block, so word colours or resets inside can't undo it.
+    """
+    tags = (
+        f"\\1a&HFF&\\3c{_ass_color(color)}\\3a&H30&\\bord{max(2, round(4 * scale))}"
+        f"\\shad0\\blur{max(2, round(9 * scale))}"
+    )
+    if not text.startswith("{"):
+        text = "{}" + text
+    return re.sub(r"\}", tags.replace("\\", "\\\\") + "}", text)
+
+
 def merge_look(style: CaptionStyle, look: CaptionLook | None) -> CaptionStyle:
     """A style with your changes on top (only the values you changed)."""
     if not look:
@@ -381,8 +399,6 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             t.append(f"\\bord{gs.outline * scale:.1f}")
         if gs.shadow != style.shadow:
             t.append(f"\\shad{gs.shadow * scale:.1f}")
-        if gs.glow:
-            t.append(f"\\blur{max(1, round(3 * scale))}")
         return "".join(t)
 
     # small → a bit too big → normal, fading in
@@ -425,10 +441,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 f"\\1c{_ass_color(gs.word_box_text)}"
             )
         elif gs.glow:
-            # light letters with a coloured glow around them stay readable
-            spoken = (
-                f"\\1c&H00FFFFFF&\\3c{highlight}\\bord{max(2, round(gs.outline * 1.6 * scale))}"
-            )
+            spoken = "\\1c&H00FFFFFF&"  # white letters: the glow layer underneath colours them
         else:
             spoken = f"\\1c{highlight}"
 
@@ -487,9 +500,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             elif free:
                 tags += f"\\an5\\pos({ax},{ay})"
             prefix = "{" + tags + "}" if tags else ""
-            events.append(
-                f"Dialogue: 0,{_ass_time(start)},{_ass_time(end)},Cap,,0,0,0,,{prefix}{text}"
-            )
+            when = f"{_ass_time(start)},{_ass_time(end)}"
+            if gs.glow:  # the glow on its own layer under the sharp letters
+                glow = glow_layer(prefix + text, gs.highlight, scale)
+                events.append(f"Dialogue: 0,{when},Cap,,0,0,0,,{glow}")
+            events.append(f"Dialogue: 1,{when},Cap,,0,0,0,,{prefix}{text}")
 
         cased = upper if not (look and look.uppercase is not None) else look.uppercase
         tokens = [_clean(w.text, cased) for w in group]

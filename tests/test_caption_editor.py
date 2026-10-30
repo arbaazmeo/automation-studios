@@ -159,3 +159,13 @@ def test_export_text_is_as_big_as_the_preview():
     assert ass_size(60, "Some Unknown Font") == 60  # unknown fonts: unchanged
     urdu = build([Word(text="سلام", start=0, end=1)], style="classic")
     assert "\\fnNoto Nastaliq Urdu\\fs" in events(urdu)[0]
+
+
+def test_glow_never_blurs_the_letters():
+    """Glow is a blurred copy on the layer below; the real letters carry no blur."""
+    ass = build(words(), style="glow-green", outline=0)
+    glow = [e for e in events(ass) if e.startswith("Dialogue: 0,")]
+    sharp = [e for e in events(ass) if e.startswith("Dialogue: 1,")]
+    assert glow and len(glow) == len(sharp)
+    assert all("\\blur" in e and "\\1a&HFF&" in e for e in glow)  # invisible letters, halo
+    assert not any("\\blur" in e for e in sharp)
