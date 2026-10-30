@@ -113,12 +113,28 @@ def call_gemini(model: str, body: dict) -> dict:
         if err.code in (400, 401, 403) and "API_KEY" in detail:
             raise ImageError("Gemini didn't accept your API key: check it in Settings") from None
         if err.code == 429:
-            raise ImageError(
-                "Gemini's limit for now is reached: wait a minute and try again"
-            ) from None
+            raise ImageError(quota_message(detail)) from None
         raise ImageError(f"Gemini error ({err.code}): {error_detail(detail)}") from None
     except (urllib.error.URLError, TimeoutError):
         raise ImageError("Can't reach Gemini: check your internet connection") from None
+
+
+NO_QUOTA = (
+    "Your Gemini API key has no allowance for picture models. Google's free API tier "
+    "doesn't include them, and the Gemini app's Pro plan doesn't pay for the API: turn on "
+    "billing for this key in Google AI Studio (Dashboard → Billing), or switch on Free "
+    "mode on the Settings page to draw with Cloudflare / Pollinations instead."
+)
+
+
+def quota_message(detail: str) -> str:
+    """A 429 from Gemini: "no allowance at all" (free tier) or "too fast, wait"."""
+    text = detail.lower()
+    if "limit: 0" in text or "free_tier" in text or "freetier" in text:
+        return NO_QUOTA
+    return (
+        f"Gemini's limit for now is reached: wait a minute and try again ({error_detail(detail)})"
+    )
 
 
 class ModelMissing(ImageError):
@@ -201,19 +217,40 @@ def _cloudflare(prompt: str, aspect: AspectRatio) -> tuple[bytes, str]:
         raise ImageError("Cloudflare sent no picture back: try again") from None
 
 
+POLLINATIONS = [
+    # (address, needs a key?) — the newer address first, the older one as a backup
+    ("https://gen.pollinations.ai/image/{prompt}", True),
+    ("https://image.pollinations.ai/prompt/{prompt}", False),
+]
+
+
+def short_prompt(words: str, limit: int = 600) -> str:
+    """One line, no slashes: free services take the prompt inside the web address."""
+    text = " ".join(words.replace("/", " ").replace("\n", ". ").split())
+    return text[:limit]
+
+
 def _pollinations(prompt: str, aspect: AspectRatio) -> tuple[bytes, str]:
-    """Pollinations.ai: free, no account at all (slower, best effort)."""
+    """Pollinations.ai: free (a key from enter.pollinations.ai is optional)."""
     w, h = SIZES[aspect]
     seed = uuid.uuid4().int % 1_000_000
-    url = (
-        f"https://image.pollinations.ai/prompt/{urllib.parse.quote(prompt[:900])}"
-        f"?width={w}&height={h}&seed={seed}&nologo=true&model=flux"
-    )
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    data, kind = fetch(request, "Pollinations")
-    if not kind.startswith("image/") or len(data) < 1000:
-        raise ImageError("Pollinations sent no picture back: try again")
-    return data, kind
+    text = urllib.parse.quote(short_prompt(prompt), safe="")
+    query = f"?width={w}&height={h}&seed={seed}&nologo=true&model=flux"
+    errors = []
+    for address, wants_key in POLLINATIONS:
+        headers = {"User-Agent": USER_AGENT}
+        if settings.pollinations_api_key and wants_key:
+            headers["Authorization"] = f"Bearer {settings.pollinations_api_key}"
+        url = address.format(prompt=text) + query
+        try:
+            data, kind = fetch(urllib.request.Request(url, headers=headers), "Pollinations")
+        except ImageError as err:
+            errors.append(str(err))
+            continue
+        if kind.startswith("image/") and len(data) >= 1000:
+            return data, kind
+        errors.append("Pollinations sent no picture back")
+    raise ImageError(" / ".join(dict.fromkeys(errors)) or "Pollinations sent no picture back")
 
 
 def services(needs_picture_input: bool = False) -> list[str]:

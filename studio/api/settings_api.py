@@ -23,6 +23,7 @@ KEYS = {
     "youtube": "YOUTUBE_API_KEY",
     "cloudflare": "CLOUDFLARE_API_KEY",
     "cloudflare_account": "CLOUDFLARE_ACCOUNT_ID",
+    "pollinations": "POLLINATIONS_API_KEY",
 }
 SETTING = {"cloudflare_account": "cloudflare_account_id"}  # the rest: <name>_api_key
 
@@ -37,6 +38,7 @@ class KeyChanges(BaseModel):
     youtube: str | None = Field(None, max_length=300)
     cloudflare: str | None = Field(None, max_length=300)
     cloudflare_account: str | None = Field(None, max_length=100)
+    pollinations: str | None = Field(None, max_length=300)
 
 
 class FreeMode(BaseModel):

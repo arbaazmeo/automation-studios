@@ -222,3 +222,16 @@ def test_free_services(setup, monkeypatch):
     )
     assert approved.status_code == 200 and restyle.status_code == 400
     assert "free mode" in restyle.json()["detail"]
+
+
+def test_gemini_without_picture_allowance_says_so(setup):
+    """A key on Gemini's free tier gets "limit: 0" for picture models: say what to do,
+    not "wait a minute"."""
+    from studio.image_studio import NO_QUOTA, quota_message
+
+    free_tier = (
+        '{"error": {"code": 429, "message": "Quota exceeded for metric: '
+        'generate_content_free_tier_requests, limit: 0"}}'
+    )
+    assert quota_message(free_tier) == NO_QUOTA and "billing" in NO_QUOTA
+    assert "wait a minute" in quota_message('{"error": {"message": "Resource exhausted"}}')

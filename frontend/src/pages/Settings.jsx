@@ -7,9 +7,10 @@ import { Badge, Button, Card, Notice, PageHeader, input, useTask } from "../comp
 
 const KEYS = [
   { id: "groq", name: "Groq", use: "FREE: script writer + captions for imported voiceovers", link: "https://console.groq.com/keys", free: true },
-  { id: "gemini", name: "Google Gemini", use: "FREE tier: script writer backup. Paid: Image Studio's best pictures", link: "https://aistudio.google.com/apikey", free: true },
+  { id: "gemini", name: "Google Gemini", use: "FREE tier: script writer backup. Pictures need billing turned on in AI Studio (the Gemini app's Pro plan doesn't cover the API)", link: "https://aistudio.google.com/apikey", free: true },
   { id: "cloudflare", name: "Cloudflare API token", use: "FREE daily AI pictures (Workers AI). Create a token with “Workers AI” permission", link: "https://dash.cloudflare.com/profile/api-tokens", free: true },
   { id: "cloudflare_account", name: "Cloudflare account ID", use: "Shown on your Cloudflare dashboard's right side (Account ID)", link: "https://dash.cloudflare.com/", free: true },
+  { id: "pollinations", name: "Pollinations key (optional)", use: "FREE pictures work without it; a free key gives higher limits", link: "https://enter.pollinations.ai", free: true },
   { id: "anthropic", name: "Claude (Anthropic)", use: "Paid: the best script writer (off in free mode)", link: "https://console.anthropic.com/settings/keys" },
   { id: "elevenlabs", name: "ElevenLabs", use: "Voice cloning and voice design", link: "https://elevenlabs.io/app/settings/api-keys" },
   { id: "youtube", name: "YouTube Data API", use: "Competitor research and publishing", link: "https://console.cloud.google.com/apis/library/youtube.googleapis.com" },
