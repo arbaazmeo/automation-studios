@@ -1,6 +1,7 @@
 """The web server. The React interface (and you, in the browser) talk to these endpoints."""
 
 import json
+import mimetypes
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -16,6 +17,10 @@ from studio.video_effects import VIDEO_EFFECTS
 
 # The built React app (created by "npm run build" inside frontend/)
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+# Windows reads file types from the registry, which often doesn't know .apng:
+# without this the animated stickers would be sent as "application/octet-stream"
+mimetypes.add_type("image/apng", ".apng")
 
 app = FastAPI(title="Automation Studios", version=__version__)
 app.include_router(projects.router)
