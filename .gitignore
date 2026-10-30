@@ -14,6 +14,7 @@ frontend/dist/
 
 # Generated media and local data (can be huge, belongs to you, not to git)
 projects/
+library/
 .cache/
 *.mp4
 *.mp3

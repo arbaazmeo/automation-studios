@@ -1,0 +1,325 @@
+"""Image Studio: a picture for every scene, in one consistent look (Whisk-style).
+
+You keep characters, places and art styles in a library as reference pictures. A
+project's "look" picks some: up to 3 characters, a setting and a style, plus the style
+in words. Every scene is then drawn by Gemini's image model from its picture prompt
+with those references, so the whole video looks like one piece. Candidates are kept;
+you approve one per scene (it becomes the scene's picture), or let "Make all" do it.
+"""
+
+import base64
+import json
+import mimetypes
+import threading
+import urllib.error
+import urllib.request
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from studio.config import settings
+from studio.models import AspectRatio, ImageLook, Project
+from studio.projects import ProjectStore
+
+API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+BACKUP_MODEL = "gemini-2.5-flash-image"  # when the account can't use the newer model
+AI_FOLDER = "images/ai"
+PICTURE_TYPES = {".png", ".jpg", ".jpeg", ".webp"}
+KIND = Literal["subject", "scene", "style"]
+
+
+class ImageError(Exception):
+    """A picture couldn't be made (no key, refused, network...)."""
+
+
+# ---------------------------------------------------------------- the library
+
+
+class Reference(BaseModel):
+    id: str
+    kind: KIND
+    name: str = Field(max_length=80)
+    notes: str = Field("", max_length=500, description="What matters about it, in words")
+    file: str  # inside the library's refs folder
+
+
+def library() -> Path:
+    folder = settings.library_dir
+    (folder / "refs").mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def load_refs() -> list[Reference]:
+    index = library() / "refs.json"
+    if not index.is_file():
+        return []
+    return [Reference(**r) for r in json.loads(index.read_text("utf-8"))]
+
+
+def _save_refs(refs: list[Reference]) -> None:
+    data = json.dumps([r.model_dump() for r in refs], indent=1, ensure_ascii=False)
+    (library() / "refs.json").write_text(data, "utf-8")
+
+
+def add_ref(kind: KIND, name: str, notes: str, data: bytes, suffix: str) -> Reference:
+    suffix = suffix.lower()
+    if suffix not in PICTURE_TYPES:
+        raise ImageError("Use a PNG, JPG or WEBP picture")
+    if len(data) > 15_000_000:
+        raise ImageError("That picture is too big (15 MB at most)")
+    ref = Reference(id=uuid.uuid4().hex[:10], kind=kind, name=name.strip() or kind, notes=notes,
+                    file=f"{uuid.uuid4().hex[:12]}{suffix}")  # fmt: skip
+    (library() / "refs" / ref.file).write_bytes(data)
+    _save_refs([*load_refs(), ref])
+    return ref
+
+
+def delete_ref(ref_id: str) -> None:
+    refs = load_refs()
+    gone = [r for r in refs if r.id == ref_id]
+    if not gone:
+        raise ImageError("No such reference")
+    (library() / "refs" / gone[0].file).unlink(missing_ok=True)
+    _save_refs([r for r in refs if r.id != ref_id])
+
+
+# ---------------------------------------------------------------- talking to Gemini
+
+
+def _image_part(path: Path) -> dict:
+    mime = mimetypes.guess_type(path.name)[0] or "image/png"
+    return {"inlineData": {"mimeType": mime, "data": base64.b64encode(path.read_bytes()).decode()}}
+
+
+def call_gemini(model: str, body: dict) -> dict:
+    """One generateContent request (replaced by a fake in the tests)."""
+    request = urllib.request.Request(
+        API.format(model=model), data=json.dumps(body).encode(), method="POST",
+        headers={"Content-Type": "application/json", "x-goog-api-key": settings.gemini_api_key},
+    )  # fmt: skip
+    try:
+        with urllib.request.urlopen(request, timeout=180) as response:
+            return json.loads(response.read())
+    except urllib.error.HTTPError as err:
+        detail = err.read().decode("utf-8", "replace")
+        if err.code == 404:
+            raise ModelMissing(detail) from None
+        if err.code in (400, 401, 403) and "API_KEY" in detail:
+            raise ImageError("Gemini didn't accept your API key: check it in Settings") from None
+        if err.code == 429:
+            raise ImageError(
+                "Gemini's limit for now is reached: wait a minute and try again"
+            ) from None
+        raise ImageError(f"Gemini error ({err.code})") from None
+    except (urllib.error.URLError, TimeoutError):
+        raise ImageError("Can't reach Gemini: check your internet connection") from None
+
+
+class ModelMissing(ImageError):
+    pass
+
+
+def _picture_from(answer: dict) -> tuple[bytes, str]:
+    """The image in Gemini's answer, or a plain-words reason why there isn't one."""
+    blocked = answer.get("promptFeedback", {}).get("blockReason")
+    if blocked:
+        raise ImageError("Gemini refused this prompt (safety). Try describing it differently.")
+    for candidate in answer.get("candidates", []):
+        for part in candidate.get("content", {}).get("parts", []):
+            data = part.get("inlineData") or part.get("inline_data")
+            if data and data.get("data"):
+                return base64.b64decode(data["data"]), data.get("mimeType", "image/png")
+        reason = candidate.get("finishReason", "")
+        if "SAFETY" in reason or "PROHIBITED" in reason:
+            raise ImageError("Gemini refused this picture (safety). Try a different prompt.")
+    raise ImageError("Gemini sent no picture back: try again")
+
+
+def draw(parts: list[dict], aspect: AspectRatio) -> tuple[bytes, str]:
+    if not settings.gemini_api_key:
+        raise ImageError("Add your Gemini API key on the Settings page first")
+    body = {
+        "contents": [{"role": "user", "parts": parts}],
+        "generationConfig": {
+            "responseModalities": ["IMAGE"],
+            "imageConfig": {"aspectRatio": aspect},
+        },
+    }
+    try:
+        return _picture_from(call_gemini(settings.image_model, body))
+    except ModelMissing:
+        if settings.image_model == BACKUP_MODEL:
+            raise ImageError(f"Gemini doesn't know the model {BACKUP_MODEL}") from None
+        return _picture_from(call_gemini(BACKUP_MODEL, body))
+
+
+# ---------------------------------------------------------------- one scene
+
+
+def scene_prompt(project: Project, index: int) -> str:
+    scene = project.scenes[index]
+    return scene.image_prompt.strip() or f"An illustration of: {scene.text.strip()}"
+
+
+def build_parts(look: ImageLook, prompt: str, current: Path | None = None) -> list[dict]:
+    """References first (each labelled), then what to draw."""
+    refs = {r.id: r for r in load_refs()}
+    folder = library() / "refs"
+    parts: list[dict] = []
+    rules = []
+    for ref_id in look.subjects:
+        if ref := refs.get(ref_id):
+            parts += [
+                {"text": f"Character reference '{ref.name}'. {ref.notes}"},
+                _image_part(folder / ref.file),
+            ]
+            rules.append(
+                f"'{ref.name}' must look exactly like its reference (face, hair, clothes, colours)."
+            )
+    if look.scene and (ref := refs.get(look.scene)):
+        parts += [
+            {"text": f"Setting reference '{ref.name}'. {ref.notes}"},
+            _image_part(folder / ref.file),
+        ]
+        rules.append("Set it in the place shown by the setting reference.")
+    if look.style and (ref := refs.get(look.style)):
+        parts += [
+            {"text": f"Style reference '{ref.name}'. {ref.notes}"},
+            _image_part(folder / ref.file),
+        ]
+        rules.append(
+            "Copy only the art style, colours and lighting of the style reference, not its content."
+        )
+    if current:
+        parts += [{"text": "The current picture of this scene, to redraw:"}, _image_part(current)]
+        rules.append("Redraw the current picture (same content and layout) in the style asked for.")
+    style = f"\nStyle: {look.style_text.strip()}" if look.style_text.strip() else ""
+    parts.append({
+        "text": (
+            "Make one picture for a scene of a video.\n"
+            f"Scene: {prompt}{style}\n"
+            + "".join(f"- {r}\n" for r in rules)
+            + "- No text, letters, captions, logos, watermarks or borders in the picture.\n"
+            "- Fill the whole frame; cinematic, detailed, sharp."
+        )
+    })  # fmt: skip
+    return parts
+
+
+def candidates(folder: Path, index: int) -> list[str]:
+    """Pictures made for scene `index` so far (paths inside the project), newest first."""
+    ai = folder / AI_FOLDER
+    found = sorted(
+        ai.glob(f"scene-{index + 1:03d}-*"), key=lambda p: p.stat().st_mtime, reverse=True
+    )
+    return [p.relative_to(folder).as_posix() for p in found if p.suffix in PICTURE_TYPES]
+
+
+def generate(
+    store: ProjectStore, slug: str, index: int, count: int = 1, restyle: bool = False,
+    aspect: AspectRatio | None = None,
+) -> list[str]:  # fmt: skip
+    """Make `count` pictures for one scene; returns their paths (also kept as candidates)."""
+    project = store.load(slug)
+    if not 0 <= index < len(project.scenes):
+        raise ImageError(f"There is no scene {index + 1}")
+    folder = store.folder(slug)
+    current = None
+    if restyle:
+        media = project.scenes[index].media
+        if not media or Path(media).suffix.lower() not in PICTURE_TYPES:
+            raise ImageError("This scene has no picture to restyle yet")
+        current = folder / media
+    parts = build_parts(project.image_look, scene_prompt(project, index), current)
+    (folder / AI_FOLDER).mkdir(parents=True, exist_ok=True)
+    made = []
+    for _ in range(max(1, min(4, count))):
+        data, mime = draw(parts, aspect or project.formats[0])
+        ext = mimetypes.guess_extension(mime) or ".png"
+        ext = ".jpg" if ext in (".jpe", ".jpeg") else ext
+        path = folder / AI_FOLDER / f"scene-{index + 1:03d}-{uuid.uuid4().hex[:6]}{ext}"
+        path.write_bytes(data)
+        made.append(path.relative_to(folder).as_posix())
+    return made
+
+
+def approve(store: ProjectStore, slug: str, index: int, path: str) -> Project:
+    project = store.load(slug)
+    folder = store.folder(slug).resolve()
+    target = (folder / path).resolve()
+    if not 0 <= index < len(project.scenes):
+        raise ImageError(f"There is no scene {index + 1}")
+    if not target.is_relative_to(folder / AI_FOLDER) or not target.is_file():
+        raise ImageError("That picture isn't one of this project's AI pictures")
+    project.scenes[index].media = path
+    store.save(project)
+    return project
+
+
+# ---------------------------------------------------------------- "Make all"
+
+
+class BulkStatus(BaseModel):
+    state: Literal["idle", "running", "done", "cancelled", "error"] = "idle"
+    done: int = 0
+    total: int = 0
+    failed: list[str] = []  # "Scene 4: reason"
+
+
+_bulk: dict[str, BulkStatus] = {}
+_stop: dict[str, threading.Event] = {}
+_lock = threading.Lock()
+
+
+def bulk_status(slug: str) -> BulkStatus:
+    with _lock:
+        return _bulk.get(slug, BulkStatus()).model_copy()
+
+
+def cancel_bulk(slug: str) -> BulkStatus:
+    if slug in _stop:
+        _stop[slug].set()
+    return bulk_status(slug)
+
+
+def start_bulk(store: ProjectStore, slug: str, only_missing: bool = True) -> BulkStatus:
+    """Draw (and approve) a picture for every scene, two at a time, in the background."""
+    project = store.load(slug)
+    todo = [i for i, s in enumerate(project.scenes) if not (only_missing and s.media)]
+    with _lock:
+        if _bulk.get(slug) and _bulk[slug].state == "running":
+            raise ImageError("Pictures are already being made for this project")
+        _bulk[slug] = BulkStatus(state="running", total=len(todo))
+        _stop[slug] = stop = threading.Event()
+
+    def one(index: int) -> None:
+        if stop.is_set():
+            return
+        try:
+            made = generate(store, slug, index)
+            with _lock:  # one save at a time
+                approve(store, slug, index, made[0])
+        except ImageError as err:
+            with _lock:
+                _bulk[slug].failed.append(f"Scene {index + 1}: {err}")
+        with _lock:
+            _bulk[slug].done += 1
+
+    def run() -> None:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            list(pool.map(one, todo))
+        with _lock:
+            status = _bulk[slug]
+            status.state = (
+                "cancelled"
+                if stop.is_set()
+                else "error"
+                if status.failed and len(status.failed) == status.total
+                else "done"
+            )
+
+    threading.Thread(target=run, daemon=True, name=f"images-{slug}").start()
+    return bulk_status(slug)

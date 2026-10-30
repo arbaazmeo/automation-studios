@@ -304,14 +304,16 @@ templates, names or artwork.
 - ✅ One click turns the script into a project (scenes with prompts, cover text, publish info)
 - ➡ Fetching a competitor's video transcript from a YouTube link moves to Phase 14
 
-### Phase 12 — Image Studio (Whisk-style)
-- Combine a **subject**, a **scene** and a **style** reference image into new images, the way
-  Google's Whisk does, built on the **official Gemini image API** (no copying of Whisk itself)
-- Saved styles and characters for consistency across a whole video; reroll, approve, bulk
-  generate every scene, ZIP download
-- **Done when:** a whole project's scene images are generated in one click, in one style
-- Also here: **AI expand** (outpainting), **AI remove** (erase an object), **AI stylize**
-  for pictures, through the same image API
+### Phase 12 — Image Studio (Whisk-style) ✅
+- ✅ A library of reference pictures (characters, settings, art styles) with notes,
+  shared by every project
+- ✅ A project's "look": up to 3 characters + a setting + a style + the style in words;
+  every scene is drawn with it by Gemini's image model (`gemini-3.1-flash-image`,
+  falling back to `gemini-2.5-flash-image`), in the project's shape
+- ✅ Per scene: edit the prompt, draw 1/2/4 candidates, pick one, restyle the current
+  picture (AI stylize); "Draw all missing" / "Redraw every scene" in the background with
+  progress and Stop; ZIP download
+- ➡ AI expand (outpainting) and AI remove need a mask editor: moved to Phase 16
 
 ### Phase 13 — Batch & Autopilot
 - Job queue stored in SQLite: line up many renders/voiceovers, live progress, cancel, retry

@@ -235,6 +235,15 @@ class Cover(BaseModel):
     look: CaptionLook = Field(default_factory=CaptionLook, description="Changes to the template")
 
 
+class ImageLook(BaseModel):
+    """How the Image Studio draws this project's pictures (references from the library)."""
+
+    subjects: list[str] = Field(default_factory=list, max_length=3, description="Characters")
+    scene: str | None = Field(None, description="A place / setting reference")
+    style: str | None = Field(None, description="An art style reference")
+    style_text: str = Field("", max_length=1000, description="The style in words")
+
+
 class Project(BaseModel):
     slug: str = Field(description="Folder name, e.g. why-ancient-humans-saw-colors")
     title: str
@@ -260,6 +269,7 @@ class Project(BaseModel):
     effects: list[EffectClip] = Field(default_factory=list, description="Video effects")
     texts: list[TextClip] = Field(default_factory=list, description="Titles and labels")
     cover: Cover = Field(default_factory=Cover)
+    image_look: ImageLook = Field(default_factory=ImageLook)
 
     @field_validator("scenes")
     @classmethod

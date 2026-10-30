@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     # AI script writer: Claude first, Gemini when Claude isn't set up or fails
     claude_model: str = Field("claude-opus-5-5", validation_alias="STUDIO_CLAUDE_MODEL")
     gemini_model: str = Field("gemini-2.5-flash", validation_alias="STUDIO_GEMINI_MODEL")
+    # Image Studio: Gemini's image model, and where saved characters / styles live
+    image_model: str = Field("gemini-3.1-flash-image", validation_alias="STUDIO_IMAGE_MODEL")
+    library_dir: Path = Field(Path("library"), validation_alias="STUDIO_LIBRARY_DIR")
 
 
 def ffmpeg_found() -> bool:
@@ -44,6 +47,7 @@ KNOWN_NAMES = {
     "ELEVENLABS_API_KEY",
     "STUDIO_HOST", "STUDIO_PORT", "STUDIO_PROJECTS_DIR", "STUDIO_CACHE_DIR",
     "STUDIO_VIDEO_ENCODER", "STUDIO_CLAUDE_MODEL", "STUDIO_GEMINI_MODEL",
+    "STUDIO_IMAGE_MODEL", "STUDIO_LIBRARY_DIR",
 }  # fmt: skip
 
 

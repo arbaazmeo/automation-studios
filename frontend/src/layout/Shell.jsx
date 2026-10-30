@@ -13,7 +13,7 @@ export const NAV = [
   { id: "sounds", label: "Sound Library", icon: "♫" },
   { section: "AI tools" },
   { id: "script-writer", label: "Script Writer", icon: "✎" },
-  { id: "soon/image-studio", label: "Image Studio", icon: "▣", soon: true },
+  { id: "image-studio", label: "Image Studio", icon: "▣" },
   { id: "soon/autopilot", label: "Batch & Autopilot", icon: "⟳", soon: true },
   { id: "soon/competitors", label: "Competitor Intel", icon: "◎", soon: true },
   { id: "soon/publishing", label: "Publishing", icon: "⇪", soon: true },

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 
 import { api, upload } from "../api.js";
+import { href } from "../router.js";
 
 const TIMINGS = {
   auto: "Automatic",
@@ -51,7 +52,12 @@ export default function MediaPanel({ project, onChange }) {
 
   return (
     <section className="mt-8 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
-      <h2 className="font-semibold">Images</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">Images</h2>
+        <a href={href(`/image-studio/${project.slug}`)} className="rounded-lg bg-gradient-to-r from-fuchsia-600 to-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:brightness-110">
+          ✨ Draw them with AI (Image Studio)
+        </a>
+      </div>
       <p className="mt-1 text-sm text-slate-400">
         Add the pictures (or short video clips) for your scenes. Any names work. Fix the exact times in the scenes table
         below.

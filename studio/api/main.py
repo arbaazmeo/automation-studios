@@ -12,6 +12,7 @@ from studio.api import (
     audio,
     captions,
     export_api,
+    image_api,
     projects,
     script_api,
     settings_api,
@@ -42,6 +43,7 @@ app.include_router(timeline.router)
 app.include_router(system.router)
 app.include_router(export_api.router)
 app.include_router(script_api.router)
+app.include_router(image_api.router)
 
 
 @app.get("/api/health")
