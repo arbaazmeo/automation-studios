@@ -219,16 +219,17 @@ export default function ImageStudio({ slug }) {
         eyebrow="AI tools"
         title="▣ Image Studio"
         subtitle="A picture for every scene, all in one look: your characters, your setting, your art style."
-        actions={status && (status.ready ? <Badge tone="green">Gemini ✓</Badge> : <Badge tone="amber">No Gemini key yet</Badge>)}
+        actions={status && <>{status.free_only && <Badge tone="green">💸 Free mode</Badge>}{status.services.map((s, i) => <Badge key={s} tone={i ? "sky" : "green"}>{i ? `${s} backup` : `${s} ✓`}</Badge>)}</>}
       />
-      {status && !status.ready && (
+      {status && status.services[0] === "Pollinations" && (
         <div className="mb-6">
-          <Notice tone="warn">
-            Add your <b>Gemini</b> API key on the{" "}
+          <Notice tone="info">
+            Drawing with <b>Pollinations</b> (free, no account; slower). For faster free pictures add a free <b>Cloudflare</b> token, or a{" "}
+            <b>Gemini</b> key for the best pictures with your reference images, on the{" "}
             <a href={href("/settings")} className="underline">
               Settings page
-            </a>{" "}
-            to draw pictures. Each picture is charged to your Google account.
+            </a>
+            .
           </Notice>
         </div>
       )}

@@ -228,6 +228,69 @@ class Claude:
         return response.parsed_output
 
 
+class Groq:
+    """Groq's free tier: open models (OpenAI's gpt-oss, Llama) over an OpenAI-style API."""
+
+    name = "Groq"
+    URL = "https://api.groq.com/openai/v1/chat/completions"
+    BACKUP_MODEL = "llama-3.3-70b-versatile"  # has its own free limits
+
+    def __init__(self, api_key: str, model: str):
+        self.api_key, self.model = api_key, model
+
+    def _post(self, body: dict) -> dict:
+        request = urllib.request.Request(
+            self.URL, data=json.dumps(body).encode(), method="POST",
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}"},
+        )  # fmt: skip
+        with urllib.request.urlopen(request, timeout=300) as response:
+            return json.loads(response.read())
+
+    def _once(
+        self, model: str, system: str, prompt: str, schema: type[BaseModel], json_schema: bool
+    ):
+        shape = schema.model_json_schema()
+        instructions = f"{system}\n\nAnswer with JSON only, matching this JSON schema:\n"
+        exact = {"type": "json_schema", "json_schema": {"name": schema.__name__, "schema": shape}}
+        body = {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": instructions + json.dumps(shape)},
+                {"role": "user", "content": prompt},
+            ],
+            "response_format": exact if json_schema else {"type": "json_object"},
+            "max_completion_tokens": 16000,
+        }
+        data = self._post(body)
+        return schema.model_validate_json(data["choices"][0]["message"]["content"])
+
+    def ask(self, system: str, prompt: str, schema: type[BaseModel]) -> BaseModel:
+        last = "no answer"
+        for model in dict.fromkeys([self.model, self.BACKUP_MODEL]):
+            for json_schema in (True, False):  # exact schema if the model can, else plain JSON
+                try:
+                    return self._once(model, system, prompt, schema, json_schema)
+                except urllib.error.HTTPError as err:
+                    detail = err.read().decode("utf-8", "replace")
+                    if err.code == 401:
+                        raise ScriptError(
+                            "Groq didn't accept your API key: check it in Settings"
+                        ) from None
+                    last = f"Groq error ({err.code})"
+                    if err.code == 400 and json_schema:
+                        continue  # this model can't do json_schema: try plain JSON
+                    if err.code in (404, 413, 429) or "model" in detail:
+                        break  # this model is unavailable or its free limit is used up: next one
+                    raise ScriptError(last) from None
+                except (urllib.error.URLError, TimeoutError):
+                    raise ScriptError("Can't reach Groq: check your internet connection") from None
+                except (ValidationError, KeyError, IndexError, json.JSONDecodeError):
+                    last = "Groq's answer wasn't a usable script"
+        if "429" in last:
+            last = "Groq's free limit is used up for now: try again later"
+        raise ScriptError(last)
+
+
 class Gemini:
     name = "Gemini"
     URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -269,12 +332,14 @@ class Gemini:
 def providers() -> list[Provider]:
     """The services that are set up, in the order they're tried."""
     found: list[Provider] = []
-    if settings.anthropic_api_key:
+    if settings.anthropic_api_key and not settings.free_only:  # Claude is paid
         try:
             found.append(Claude(settings.anthropic_api_key, settings.claude_model))
         except ScriptError:
             pass  # the package isn't installed: Gemini (if set up) still works
-    if settings.gemini_api_key:
+    if settings.groq_api_key:  # free tier
+        found.append(Groq(settings.groq_api_key, settings.groq_model))
+    if settings.gemini_api_key:  # free tier for text (within its daily limits)
         found.append(Gemini(settings.gemini_api_key, settings.gemini_model))
     return found
 

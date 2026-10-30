@@ -21,7 +21,10 @@ KEYS = {
     "groq": "GROQ_API_KEY",
     "elevenlabs": "ELEVENLABS_API_KEY",
     "youtube": "YOUTUBE_API_KEY",
+    "cloudflare": "CLOUDFLARE_API_KEY",
+    "cloudflare_account": "CLOUDFLARE_ACCOUNT_ID",
 }
+SETTING = {"cloudflare_account": "cloudflare_account_id"}  # the rest: <name>_api_key
 
 
 class KeyChanges(BaseModel):
@@ -32,10 +35,32 @@ class KeyChanges(BaseModel):
     groq: str | None = Field(None, max_length=300)
     elevenlabs: str | None = Field(None, max_length=300)
     youtube: str | None = Field(None, max_length=300)
+    cloudflare: str | None = Field(None, max_length=300)
+    cloudflare_account: str | None = Field(None, max_length=100)
+
+
+class FreeMode(BaseModel):
+    free_only: bool
 
 
 def key_status() -> dict[str, bool]:
-    return {short: bool(getattr(settings, f"{short}_api_key")) for short in KEYS}
+    return {
+        short: bool(getattr(settings, SETTING.get(short, f"{short}_api_key"))) for short in KEYS
+    }
+
+
+def write_env(changes: dict[str, str]) -> None:
+    """Set these NAME=value lines in .env (keeping everything else as it is)."""
+    lines = ENV_FILE.read_text("utf-8-sig").splitlines() if ENV_FILE.is_file() else []
+    done = set()
+    for i, line in enumerate(lines):
+        name = line.split("=", 1)[0].strip().upper()
+        if "=" in line and name in changes and not line.lstrip().startswith("#"):
+            lines[i] = f"{name}={changes[name]}"
+            done.add(name)
+    lines += [f"{name}={value}" for name, value in changes.items() if name not in done]
+    ENV_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    reload_settings()
 
 
 @router.get("/keys")
@@ -51,14 +76,18 @@ def set_keys(body: KeyChanges) -> dict[str, bool]:
     for name, value in changes.items():
         if re.search(r"\s", value):
             raise HTTPException(status_code=400, detail=f"{name} can't contain spaces")
-    lines = ENV_FILE.read_text("utf-8-sig").splitlines() if ENV_FILE.is_file() else []
-    done = set()
-    for i, line in enumerate(lines):
-        name = line.split("=", 1)[0].strip().upper()
-        if "=" in line and name in changes and not line.lstrip().startswith("#"):
-            lines[i] = f"{name}={changes[name]}"
-            done.add(name)
-    lines += [f"{name}={value}" for name, value in changes.items() if name not in done]
-    ENV_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    reload_settings()
+    write_env(changes)
     return key_status()
+
+
+@router.get("/free-mode")
+def get_free_mode() -> FreeMode:
+    reload_settings()
+    return FreeMode(free_only=settings.free_only)
+
+
+@router.put("/free-mode")
+def set_free_mode(body: FreeMode) -> FreeMode:
+    """Free mode: the AI tools only use free services (never charged)."""
+    write_env({"STUDIO_FREE_ONLY": "true" if body.free_only else "false"})
+    return FreeMode(free_only=settings.free_only)

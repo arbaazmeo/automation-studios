@@ -12,6 +12,7 @@ import json
 import mimetypes
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -138,9 +139,7 @@ def _picture_from(answer: dict) -> tuple[bytes, str]:
     raise ImageError("Gemini sent no picture back: try again")
 
 
-def draw(parts: list[dict], aspect: AspectRatio) -> tuple[bytes, str]:
-    if not settings.gemini_api_key:
-        raise ImageError("Add your Gemini API key on the Settings page first")
+def _gemini(parts: list[dict], aspect: AspectRatio) -> tuple[bytes, str]:
     body = {
         "contents": [{"role": "user", "parts": parts}],
         "generationConfig": {
@@ -154,6 +153,99 @@ def draw(parts: list[dict], aspect: AspectRatio) -> tuple[bytes, str]:
         if settings.image_model == BACKUP_MODEL:
             raise ImageError(f"Gemini doesn't know the model {BACKUP_MODEL}") from None
         return _picture_from(call_gemini(BACKUP_MODEL, body))
+
+
+# Free picture services. They draw from words only (no reference pictures), so the
+# references' names and notes go into the prompt instead.
+SIZES = {"16:9": (1344, 768), "9:16": (768, 1344), "1:1": (1024, 1024)}
+
+
+def fetch(request: urllib.request.Request, service: str) -> tuple[bytes, str]:
+    """Download an answer: (bytes, content type). Replaced by a fake in the tests."""
+    try:
+        with urllib.request.urlopen(request, timeout=180) as response:
+            return response.read(), response.headers.get("Content-Type", "")
+    except urllib.error.HTTPError as err:
+        if err.code in (401, 403):
+            raise ImageError(f"{service} didn't accept your key: check it in Settings") from None
+        if err.code == 429:
+            raise ImageError(f"{service}'s free limit is used up for now") from None
+        raise ImageError(f"{service} error ({err.code})") from None
+    except (urllib.error.URLError, TimeoutError):
+        raise ImageError(f"Can't reach {service}: check your internet connection") from None
+
+
+def _cloudflare(prompt: str, aspect: AspectRatio) -> tuple[bytes, str]:
+    """Cloudflare Workers AI (FLUX schnell): a free daily allowance with a free account."""
+    w, h = SIZES[aspect]
+    url = (
+        f"https://api.cloudflare.com/client/v4/accounts/{settings.cloudflare_account_id}"
+        f"/ai/run/{settings.cloudflare_image_model}"
+    )
+    body = {"prompt": prompt[:2000], "width": w, "height": h, "num_steps": 8}
+    request = urllib.request.Request(
+        url, data=json.dumps(body).encode(), method="POST",
+        headers={"Content-Type": "application/json",
+                 "Authorization": f"Bearer {settings.cloudflare_api_key}"},
+    )  # fmt: skip
+    data, kind = fetch(request, "Cloudflare")
+    if kind.startswith("image/"):  # some models send the picture itself
+        return data, kind
+    try:
+        answer = json.loads(data)
+        return base64.b64decode(answer["result"]["image"]), "image/jpeg"
+    except (ValueError, KeyError, TypeError):
+        raise ImageError("Cloudflare sent no picture back: try again") from None
+
+
+def _pollinations(prompt: str, aspect: AspectRatio) -> tuple[bytes, str]:
+    """Pollinations.ai: free, no account at all (slower, best effort)."""
+    w, h = SIZES[aspect]
+    seed = uuid.uuid4().int % 1_000_000
+    url = (
+        f"https://image.pollinations.ai/prompt/{urllib.parse.quote(prompt[:900])}"
+        f"?width={w}&height={h}&seed={seed}&nologo=true&model=flux"
+    )
+    data, kind = fetch(urllib.request.Request(url), "Pollinations")
+    if not kind.startswith("image/") or len(data) < 1000:
+        raise ImageError("Pollinations sent no picture back: try again")
+    return data, kind
+
+
+def services(needs_picture_input: bool = False) -> list[str]:
+    """The picture services to try, in order. Free mode never uses Gemini's paid model."""
+    found = []
+    if settings.gemini_api_key and not settings.free_only:
+        found.append("Gemini")
+    if not needs_picture_input:
+        if settings.cloudflare_api_key and settings.cloudflare_account_id:
+            found.append("Cloudflare")
+        found.append("Pollinations")  # needs nothing, always there as the last try
+    return found
+
+
+def draw(
+    parts: list[dict], aspect: AspectRatio, needs_picture_input: bool = False
+) -> tuple[bytes, str]:
+    """Draw with the first service that works; the others are tried if one fails."""
+    chain = services(needs_picture_input)
+    if not chain:
+        raise ImageError(
+            "Restyling a picture needs Gemini's image model (paid): it's off in free mode"
+            if settings.free_only else "Add your Gemini API key on the Settings page first"
+        )  # fmt: skip
+    words = "\n".join(p["text"] for p in parts if "text" in p)
+    errors = []
+    for service in chain:
+        try:
+            if service == "Gemini":
+                return _gemini(parts, aspect)
+            if service == "Cloudflare":
+                return _cloudflare(words, aspect)
+            return _pollinations(words, aspect)
+        except ImageError as err:
+            errors.append(f"{service}: {err}")
+    raise ImageError(" · ".join(errors))
 
 
 # ---------------------------------------------------------------- one scene
@@ -237,7 +329,7 @@ def generate(
     (folder / AI_FOLDER).mkdir(parents=True, exist_ok=True)
     made = []
     for _ in range(max(1, min(4, count))):
-        data, mime = draw(parts, aspect or project.formats[0])
+        data, mime = draw(parts, aspect or project.formats[0], needs_picture_input=restyle)
         ext = mimetypes.guess_extension(mime) or ".png"
         ext = ".jpg" if ext in (".jpe", ".jpeg") else ext
         path = folder / AI_FOLDER / f"scene-{index + 1:03d}-{uuid.uuid4().hex[:6]}{ext}"

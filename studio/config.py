@@ -28,10 +28,20 @@ class Settings(BaseSettings):
     groq_api_key: str = ""
     youtube_api_key: str = ""
     elevenlabs_api_key: str = ""  # voice cloning and voice design
+    cloudflare_api_key: str = ""  # an API token: free AI pictures (Workers AI)
+    cloudflare_account_id: str = ""
+
+    # Free mode: only ever use free services (Groq, Gemini's free tier, Cloudflare,
+    # Pollinations), never paid ones like Claude or Gemini's image model
+    free_only: bool = Field(False, validation_alias="STUDIO_FREE_ONLY")
 
     # AI script writer: Claude first, Gemini when Claude isn't set up or fails
     claude_model: str = Field("claude-opus-5-5", validation_alias="STUDIO_CLAUDE_MODEL")
     gemini_model: str = Field("gemini-2.5-flash", validation_alias="STUDIO_GEMINI_MODEL")
+    groq_model: str = Field("openai/gpt-oss-120b", validation_alias="STUDIO_GROQ_MODEL")
+    cloudflare_image_model: str = Field(
+        "@cf/black-forest-labs/flux-1-schnell", validation_alias="STUDIO_CLOUDFLARE_IMAGE_MODEL"
+    )
     # Image Studio: Gemini's image model, and where saved characters / styles live
     image_model: str = Field("gemini-3.1-flash-image", validation_alias="STUDIO_IMAGE_MODEL")
     library_dir: Path = Field(Path("library"), validation_alias="STUDIO_LIBRARY_DIR")
@@ -44,7 +54,8 @@ def ffmpeg_found() -> bool:
 
 KNOWN_NAMES = {
     "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY", "YOUTUBE_API_KEY",
-    "ELEVENLABS_API_KEY",
+    "ELEVENLABS_API_KEY", "CLOUDFLARE_API_KEY", "CLOUDFLARE_ACCOUNT_ID", "STUDIO_FREE_ONLY",
+    "STUDIO_GROQ_MODEL", "STUDIO_CLOUDFLARE_IMAGE_MODEL",
     "STUDIO_HOST", "STUDIO_PORT", "STUDIO_PROJECTS_DIR", "STUDIO_CACHE_DIR",
     "STUDIO_VIDEO_ENCODER", "STUDIO_CLAUDE_MODEL", "STUDIO_GEMINI_MODEL",
     "STUDIO_IMAGE_MODEL", "STUDIO_LIBRARY_DIR",

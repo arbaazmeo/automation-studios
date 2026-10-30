@@ -101,9 +101,50 @@ def test_gemini_is_the_backup(monkeypatch):
 def test_which_services_are_set_up(monkeypatch):
     monkeypatch.setattr(settings, "anthropic_api_key", "sk-test")
     monkeypatch.setattr(settings, "gemini_api_key", "g-test")
-    assert [p.name for p in script_writer.providers()] == ["Claude", "Gemini"]
-    monkeypatch.setattr(settings, "anthropic_api_key", "")
+    monkeypatch.setattr(settings, "groq_api_key", "gq-test")
+    monkeypatch.setattr(settings, "free_only", False)
+    assert [p.name for p in script_writer.providers()] == ["Claude", "Groq", "Gemini"]
+    monkeypatch.setattr(settings, "free_only", True)  # free mode: never the paid Claude
+    assert [p.name for p in script_writer.providers()] == ["Groq", "Gemini"]
+    monkeypatch.setattr(settings, "groq_api_key", "")
     assert [p.name for p in script_writer.providers()] == ["Gemini"]
+
+
+def test_groq_free_writer(monkeypatch):
+    """Groq: exact JSON schema when the model can, plain JSON mode otherwise; on a used-up
+    free limit (429) the backup model is tried."""
+    import io
+    import urllib.error
+
+    from studio.script_writer import Groq
+
+    calls = []
+
+    def post(body):
+        calls.append((body["model"], body["response_format"]["type"]))
+        if body["model"] == "openai/gpt-oss-120b":
+            raise urllib.error.HTTPError("u", 429, "limit", {}, io.BytesIO(b"rate limit"))
+        if body["response_format"]["type"] == "json_schema":
+            raise urllib.error.HTTPError(
+                "u", 400, "bad", {}, io.BytesIO(b"json_schema unsupported")
+            )
+        return {"choices": [{"message": {"content": draft().model_dump_json()}}]}
+
+    groq = Groq("gq-test", "openai/gpt-oss-120b")
+    monkeypatch.setattr(groq, "_post", post)
+    assert groq.ask("sys", "write", ScriptDraft).title == "The Snack Rome Loved"
+    assert calls == [
+        ("openai/gpt-oss-120b", "json_schema"),
+        ("llama-3.3-70b-versatile", "json_schema"),
+        ("llama-3.3-70b-versatile", "json_object"),
+    ]
+
+    def bad_key(body):
+        raise urllib.error.HTTPError("u", 401, "no", {}, io.BytesIO(b"invalid api key"))
+
+    monkeypatch.setattr(groq, "_post", bad_key)
+    with pytest.raises(ScriptError, match="API key"):
+        groq.ask("sys", "write", ScriptDraft)
 
 
 def test_claude_request(monkeypatch):

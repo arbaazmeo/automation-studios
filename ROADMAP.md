@@ -315,6 +315,14 @@ templates, names or artwork.
   progress and Stop; ZIP download
 - ➡ AI expand (outpainting) and AI remove need a mask editor: moved to Phase 16
 
+### Free mode ✅ (added after Phase 12)
+- ✅ One switch on the Settings page: the AI tools only use free services, never paid ones
+- ✅ Script Writer: Groq (free: gpt-oss-120b, then Llama 3.3 70B) → Gemini free tier;
+  Claude only when free mode is off
+- ✅ Image Studio: Cloudflare Workers AI (FLUX schnell, free daily allowance) →
+  Pollinations (no account); Gemini's image model only when free mode is off
+- ✅ Each service falls back to the next when busy, out of free quota or unreachable
+
 ### Phase 13 — Batch & Autopilot
 - Job queue stored in SQLite: line up many renders/voiceovers, live progress, cancel, retry
 - Folder of scripts/topics → queued videos, resume after crash
@@ -342,6 +350,16 @@ templates, names or artwork.
 ### Phase 18 — Going public (later)
 - User accounts and sign-in, subscription plans and billing, usage limits per plan
 - Hosting the app online (today it runs on your own computer)
+
+### Phase 19 — Mobile app (after the desktop app sells)
+- First: a phone "remote" for the desktop app (start Autopilot, follow progress,
+  download videos) — about 1-2 weeks, almost free
+- Then: a cloud version (the Python engine on a server) with an Android app built in
+  React Native / Expo (one codebase for Android and iPhone), Play Store first ($25 once),
+  App Store later ($99 a year, needs a Mac); about 2-3 months for the Shorts flow,
+  2-3 more for a full touch editor
+- Reuses the AI logic, caption styles, templates, effects, stickers and the timeline
+  model; the screens are redesigned for touch
 
 ---
 

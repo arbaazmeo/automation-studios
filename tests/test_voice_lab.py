@@ -256,14 +256,15 @@ def test_pitch_is_saved_and_checked(tmp_path):
 def test_keys_are_saved_to_env_but_never_shown(client, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     # keys set in Windows' own environment variables would also count as "set"
-    for name in settings_api.KEYS.values():
+    for name in [*settings_api.KEYS.values(), "STUDIO_FREE_ONLY"]:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(settings_api, "ENV_FILE", tmp_path / ".env")
     (tmp_path / ".env").write_text("# my notes\nGROQ_API_KEY=old\nSTUDIO_PORT=7870\n", "utf-8")
     try:
         status = client.put("/api/settings/keys", json={"groq": "gsk_new", "elevenlabs": "el_1"})
         assert status.json() == {"anthropic": False, "gemini": False, "groq": True,
-                                 "elevenlabs": True, "youtube": False}  # fmt: skip
+                                 "elevenlabs": True, "youtube": False, "cloudflare": False,
+                                 "cloudflare_account": False}  # fmt: skip
         assert "gsk_new" not in status.text
         text = (tmp_path / ".env").read_text("utf-8")
         assert "GROQ_API_KEY=gsk_new" in text and "ELEVENLABS_API_KEY=el_1" in text
@@ -271,6 +272,15 @@ def test_keys_are_saved_to_env_but_never_shown(client, tmp_path, monkeypatch):
         assert client.put("/api/settings/keys", json={"groq": "a b"}).status_code == 400
         cleared = client.put("/api/settings/keys", json={"groq": "", "elevenlabs": ""}).json()
         assert cleared["groq"] is False
+        both = {"cloudflare": "cf_t", "cloudflare_account": "acc"}
+        cf = client.put("/api/settings/keys", json=both)
+        assert cf.json()["cloudflare"] and cf.json()["cloudflare_account"]
+        # free mode: one switch, saved in .env too
+        assert client.get("/api/settings/free-mode").json() == {"free_only": False}
+        assert client.put("/api/settings/free-mode", json={"free_only": True}).json()["free_only"]
+        assert "STUDIO_FREE_ONLY=true" in (tmp_path / ".env").read_text("utf-8")
     finally:
         (tmp_path / ".env").unlink()
         settings.groq_api_key = ""
+        settings.free_only = False
+        settings.cloudflare_api_key = settings.cloudflare_account_id = ""

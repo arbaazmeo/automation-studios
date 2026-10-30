@@ -207,7 +207,7 @@ export default function ScriptWriter({ target }) {
       {status && !ready && (
         <div className="mb-6">
           <Notice tone="warn">
-            Add your <b>Claude (Anthropic)</b> API key — and optionally a <b>Gemini</b> key as backup — on the{" "}
+            Add a free <b>Groq</b> key (no card needed) — or Gemini (free tier) or Claude (paid) — on the{" "}
             <a href={href("/settings")} className="underline">
               Settings page
             </a>

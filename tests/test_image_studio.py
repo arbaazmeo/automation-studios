@@ -48,6 +48,10 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "gemini_api_key", "g-test")
     fake = FakeGemini()
     monkeypatch.setattr(image_studio, "call_gemini", fake)
+    monkeypatch.setattr(settings, "free_only", False)
+    monkeypatch.setattr(settings, "cloudflare_api_key", "")
+    monkeypatch.setattr(image_studio, "fetch", lambda request, service: (_ for _ in ()).throw(
+        image_studio.ImageError(f"{service} offline in tests")))  # fmt: skip
     store = ProjectStore(tmp_path / "projects")
     project = store.create("Pictures", ["9:16"])
     project.scenes = [
@@ -161,12 +165,8 @@ def test_refusals_and_backup_model(setup, monkeypatch):
     assert [m for m, _ in fake.calls[-2:]] == [settings.image_model, image_studio.BACKUP_MODEL]
 
     monkeypatch.setattr(settings, "gemini_api_key", "")
-    assert (
-        "Gemini API key"
-        in http.post("/api/projects/pictures/image-studio/generate", json={"index": 0}).json()[
-            "detail"
-        ]
-    )
+    failed = http.post("/api/projects/pictures/image-studio/generate", json={"index": 0})
+    assert failed.status_code == 400 and "Pollinations" in failed.json()["detail"]
 
 
 def test_make_all(setup):
@@ -182,3 +182,43 @@ def test_make_all(setup):
     assert all(s.media for s in store.load("pictures").scenes)
     # everything has a picture now: nothing left to do
     assert http.post("/api/projects/pictures/image-studio/bulk", json={}).json()["total"] == 0
+
+
+def test_free_services(setup, monkeypatch):
+    """Free mode never uses Gemini's paid picture model: Cloudflare, then Pollinations."""
+    http, store, fake = setup
+    sent = []
+
+    def free_fetch(request, service):
+        sent.append((service, request.full_url, request.data))
+        if service == "Cloudflare":
+            raise image_studio.ImageError("free limit used up")
+        return tiny_png("purple") * 50, "image/png"  # (big enough to count as a picture)
+
+    monkeypatch.setattr(image_studio, "fetch", free_fetch)
+    monkeypatch.setattr(settings, "free_only", True)
+    monkeypatch.setattr(settings, "cloudflare_api_key", "cf-token")
+    monkeypatch.setattr(settings, "cloudflare_account_id", "acc123")
+    status = http.get("/api/image-studio/status").json()
+    assert status["services"] == ["Cloudflare", "Pollinations"] and status["free_only"]
+
+    made = http.post("/api/projects/pictures/image-studio/generate", json={"index": 0})
+    assert made.status_code == 200, made.text
+    assert fake.calls == []  # Gemini never asked
+    (cf, cf_url, cf_body), (pol, pol_url, _) = sent
+    assert (
+        cf == "Cloudflare"
+        and "/accounts/acc123/ai/run/@cf/black-forest-labs/flux-1-schnell" in cf_url
+    )
+    assert b'"width": 768' in cf_body and b'"height": 1344' in cf_body  # 9:16
+    assert (
+        pol == "Pollinations" and "width=768&height=1344" in pol_url and "Roman%20feast" in pol_url
+    )
+
+    approved = http.post("/api/projects/pictures/image-studio/approve",
+                         json={"index": 0, "path": made.json()["made"][0]})  # fmt: skip
+    restyle = http.post(
+        "/api/projects/pictures/image-studio/generate", json={"index": 0, "restyle": True}
+    )
+    assert approved.status_code == 200 and restyle.status_code == 400
+    assert "free mode" in restyle.json()["detail"]

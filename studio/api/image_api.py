@@ -19,7 +19,9 @@ router = APIRouter(prefix="/api", tags=["image studio"])
 
 
 class StudioStatus(BaseModel):
-    ready: bool  # a Gemini key is set
+    ready: bool  # something can draw (Pollinations needs no key, so: always)
+    services: list[str]  # tried in this order
+    free_only: bool
     model: str
 
 
@@ -64,7 +66,9 @@ def _fail(err: ImageError) -> HTTPException:
 
 @router.get("/image-studio/status")
 def status() -> StudioStatus:
-    return StudioStatus(ready=bool(settings.gemini_api_key), model=settings.image_model)
+    chain = studio.services()
+    return StudioStatus(ready=bool(chain), services=chain, free_only=settings.free_only,
+                        model=settings.image_model)  # fmt: skip
 
 
 # ---------------------------------------------------------------- library
