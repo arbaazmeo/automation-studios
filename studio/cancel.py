@@ -39,7 +39,13 @@ class CancelToken:
         """Like subprocess.run(capture_output=True, text=True), but stoppable."""
         self.check()
         proc = subprocess.Popen(
-            args, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+            args,
+            cwd=cwd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         with self._lock:
             self._running.add(proc)

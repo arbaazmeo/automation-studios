@@ -116,6 +116,30 @@ def test_upload_api(store, silence, tmp_path):
             )
         assert voiced.status_code == 200
         assert voiced.json()["audio"] == "audio/voiceover.mp3"
+        # a second voiceover: a new file (the old one may still be open in the player),
+        # and the old copy is removed
+        silence(tmp_path / "vo2.wav", 14)
+        with open(tmp_path / "vo2.wav", "rb") as f:
+            again = client.post(
+                "/api/projects/edit/upload-voiceover", files={"file": ("vo2.wav", f, "audio/wav")}
+            ).json()
+        assert again["audio"] == "audio/voiceover.wav" and again["audio_duration"] > 13
+        assert sorted(p.name for p in (store.folder("edit") / "audio").iterdir()) == [
+            "voiceover.wav"
+        ]
+        with open(tmp_path / "vo.mp3", "rb") as f:
+            third = client.post(
+                "/api/projects/edit/upload-voiceover", files={"file": ("x.mp3", f, "audio/mpeg")}
+            ).json()
+        assert third["audio"] == "audio/voiceover.mp3"
+        with open(tmp_path / "vo.mp3", "rb") as f:
+            fourth = client.post(
+                "/api/projects/edit/upload-voiceover", files={"file": ("x.mp3", f, "audio/mpeg")}
+            ).json()
+        assert fourth["audio"].startswith("audio/voiceover-")
+        assert [p.name for p in (store.folder("edit") / "audio").iterdir()] == [
+            fourth["audio"].split("/")[1]
+        ]
 
         files = [
             ("files", ("Batch 7/2.png", b"fake", "image/png")),  # folder uploads include the folder
@@ -144,5 +168,33 @@ def test_upload_api(store, silence, tmp_path):
         assert len(client.delete("/api/projects/edit/scenes/0").json()["scenes"]) == 2
         assert client.delete("/api/projects/edit/scenes/9").status_code == 404
         assert client.delete("/api/projects/edit/scenes").json()["scenes"] == []
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_unexpected_errors_explain_themselves(store, monkeypatch):
+    """A crash says what went wrong (not a bare "500"); a full drive says so (507)."""
+    import errno
+
+    from studio.api import projects as projects_api
+
+    app.dependency_overrides[get_store] = lambda: store
+    client = TestClient(app, raise_server_exceptions=False)
+    try:
+
+        def broken(*args):
+            raise RuntimeError("ffprobe crashed")
+
+        monkeypatch.setattr(projects_api, "import_voiceover", broken)
+        files = {"file": ("vo.mp3", b"x", "audio/mpeg")}
+        res = client.post("/api/projects/edit/upload-voiceover", files=files)
+        assert res.status_code == 500 and "ffprobe crashed" in res.json()["detail"]
+
+        def full(*args):
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        monkeypatch.setattr(projects_api, "import_voiceover", full)
+        res = client.post("/api/projects/edit/upload-voiceover", files=files)
+        assert res.status_code == 507 and "drive is full" in res.json()["detail"]
     finally:
         app.dependency_overrides.clear()

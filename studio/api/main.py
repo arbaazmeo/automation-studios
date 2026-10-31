@@ -1,10 +1,12 @@
 """The web server. The React interface (and you, in the browser) talk to these endpoints."""
 
 import json
+import logging
 import mimetypes
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from studio import __version__
@@ -23,6 +25,7 @@ from studio.api import (
 from studio.config import check_env_file, ffmpeg_found, reload_settings, settings
 from studio.effects import FX, MOTIONS, TEMPLATES, available_transitions
 from studio.media import detect_encoder
+from studio.storage import is_disk_full
 from studio.text_styles import TEXT_EXTRAS, TEXT_STYLES
 from studio.video_effects import VIDEO_EFFECTS
 
@@ -44,6 +47,26 @@ app.include_router(system.router)
 app.include_router(export_api.router)
 app.include_router(script_api.router)
 app.include_router(image_api.router)
+
+log = logging.getLogger("studio")
+
+
+@app.exception_handler(Exception)
+async def unexpected_error(request: Request, err: Exception) -> JSONResponse:
+    """Anything that wasn't expected: say what went wrong instead of a bare "500"."""
+    if is_disk_full(err):
+        return JSONResponse(status_code=507, content={"detail": (
+            "The drive is full (no space left on device): free up space, then try again"
+        )})  # fmt: skip
+    log.exception("Unexpected error in %s %s", request.method, request.url.path)
+    if isinstance(err, PermissionError):
+        detail = (
+            f"Windows wouldn't let the app use a file: {err}. Close any program "
+            "that has it open (a player, an editor), then try again"
+        )
+    else:
+        detail = f"Something went wrong ({type(err).__name__}: {err})"
+    return JSONResponse(status_code=500, content={"detail": detail[:600]})
 
 
 @app.get("/api/health")

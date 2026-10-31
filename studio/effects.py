@@ -103,7 +103,8 @@ def _ffmpeg_xfade_names() -> set[str]:
     try:
         text = subprocess.run(
             ["ffmpeg", "-hide_banner", "-h", "filter=xfade"],
-            capture_output=True, text=True, check=False, timeout=20,
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            check=False, timeout=20,
         ).stdout  # fmt: skip
     except (OSError, subprocess.TimeoutExpired):
         return _SAFE

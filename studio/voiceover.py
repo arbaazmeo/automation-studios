@@ -13,6 +13,7 @@ import asyncio
 import json
 import re
 import shutil
+import uuid
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
@@ -179,9 +180,18 @@ def import_voiceover(store: ProjectStore, slug: str, source: str | Path) -> Proj
             f"{project.scenes[-1].start:.1f}s"
         )
 
-    target = store.folder(slug) / "audio" / f"voiceover{source.suffix.lower()}"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source, target)
+    folder = store.folder(slug) / "audio"
+    folder.mkdir(parents=True, exist_ok=True)
+    old = store.folder(slug) / project.audio if project.audio else None
+    target = folder / f"voiceover{source.suffix.lower()}"
+    if target.exists():  # (maybe still open in the player: write next to it instead)
+        target = folder / f"voiceover-{uuid.uuid4().hex[:6]}{source.suffix.lower()}"
+    shutil.copyfile(source, target)
+    if old and old.is_file() and old != target and old.parent == folder:
+        try:
+            old.unlink()
+        except OSError:
+            pass  # in use: it's only an old copy
     project.audio = target.relative_to(store.folder(slug)).as_posix()
     project.audio_duration = round(duration, 3)
     project.voice_start = 0.0  # a new voiceover starts at the beginning

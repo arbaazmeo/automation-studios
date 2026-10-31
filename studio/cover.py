@@ -77,7 +77,8 @@ def make_cover(
         result = subprocess.run(
             ["ffmpeg", "-y", "-v", "error", *source, "-vf", f"{fill}{title}",
              "-ss", "1", "-frames:v", "1", str(target)],
-            capture_output=True, text=True, check=False, cwd=work,
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            check=False, cwd=work,
         )  # fmt: skip
         if result.returncode != 0 or not target.is_file():
             lines = "\n".join(result.stderr.strip().splitlines()[-4:])

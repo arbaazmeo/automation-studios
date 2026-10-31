@@ -314,7 +314,12 @@ class UnknownSound(KeyError):
 
 def _ffmpeg(args: list[str]) -> None:
     result = subprocess.run(
-        ["ffmpeg", "-y", "-v", "error", *args], capture_output=True, text=True, check=False
+        ["ffmpeg", "-y", "-v", "error", *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
     )
     if result.returncode != 0:
         raise MediaError(f"Couldn't make the sound: {result.stderr.strip()[-300:]}")

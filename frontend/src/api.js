@@ -5,6 +5,16 @@ export function reportDiskFull(message) {
   window.dispatchEvent(new CustomEvent("studio:disk-full", { detail: { message } }));
 }
 
+// The server answers in JSON; a plain-text answer (a crash, a proxy) is shown as it is
+async function answer(res) {
+  const text = await res.text().catch(() => "");
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text.trim() ? { detail: text.trim().slice(0, 300) } : null;
+  }
+}
+
 function failure(res, data, fallback) {
   const detail = data?.detail;
   const err = new Error(typeof detail === "string" ? detail : `${fallback} (${res.status})`);
@@ -24,7 +34,7 @@ export async function api(path, options = {}) {
     ...options,
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
-  const data = await res.json().catch(() => null);
+  const data = await answer(res);
   if (!res.ok) throw failure(res, data, "Request failed");
   return data;
 }
@@ -50,7 +60,7 @@ export async function upload(path, files, fields = {}) {
     if (key !== "fieldName") form.append(key, value);
   }
   const res = await fetch(`/api${path}`, { method: "POST", body: form });
-  const data = await res.json().catch(() => null);
+  const data = await answer(res);
   if (!res.ok) throw failure(res, data, "Upload failed");
   return data;
 }

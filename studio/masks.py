@@ -59,7 +59,7 @@ def make_mask(m: Mask, aspect: float, folder: Path) -> str:
             ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"color=black:s={width}x{height}",
              "-vf", f"format=gray,geq=lum='{mask_expression(m)}'", "-frames:v", "1",
              str(folder / name)],
-            capture_output=True, text=True, check=False,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
         )  # fmt: skip
         if result.returncode != 0:
             raise MediaError(f"Couldn't make the mask: {result.stderr.strip()[-300:]}")

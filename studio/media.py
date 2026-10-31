@@ -13,7 +13,9 @@ class MediaError(Exception):
 
 def _run(args: list[str]) -> str:
     try:
-        result = subprocess.run(args, capture_output=True, text=True, check=False)
+        result = subprocess.run(
+            args, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False
+        )
     except FileNotFoundError:
         raise MediaError(f"{args[0]} is not installed or not on PATH") from None
     if result.returncode != 0:

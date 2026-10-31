@@ -96,7 +96,12 @@ class ExportError(ValueError):
 def _encoders() -> str:
     try:
         return subprocess.run(
-            ["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, check=False
+            ["ffmpeg", "-hide_banner", "-encoders"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
         ).stdout
     except OSError:
         return ""
