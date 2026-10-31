@@ -187,10 +187,6 @@ def approve(slug: str, body: ApproveRequest, store: Store) -> Project:
 @router.post("/projects/{slug}/image-studio/bulk", status_code=202)
 def bulk(slug: str, body: BulkRequest, store: Store) -> BulkStatus:
     _load(store, slug)
-    if not settings.gemini_api_key:
-        raise HTTPException(
-            status_code=400, detail="Add your Gemini API key on the Settings page first"
-        )
     try:
         return studio.start_bulk(store, slug, body.only_missing)
     except ImageError as err:
@@ -207,6 +203,54 @@ def bulk_status(slug: str, store: Store) -> BulkStatus:
 def cancel(slug: str, store: Store) -> BulkStatus:
     _load(store, slug)
     return studio.cancel_bulk(slug)
+
+
+# ---------------------------------------------------------------- by hand (Whisk…)
+
+
+class PromptSheet(BaseModel):
+    text: str  # every prompt, in voiceover order, with the look and the instructions
+    prompts: list[str]  # the same, one per scene
+
+
+@router.get("/projects/{slug}/image-studio/prompts")
+def prompt_sheet(slug: str, store: Store) -> PromptSheet:
+    project = _load(store, slug)
+    return PromptSheet(
+        text=studio.prompt_sheet(project),
+        prompts=[studio.full_prompt(project, i) for i in range(len(project.scenes))],
+    )
+
+
+@router.post("/projects/{slug}/image-studio/import")
+def import_pictures(
+    slug: str,
+    store: Store,
+    files: Annotated[list[UploadFile], File()],
+    first: Annotated[int, Form(ge=0)] = 0,
+) -> dict:
+    """Pictures made elsewhere (Whisk…), in the order sent, onto scene `first`, `first + 1`…"""
+    _load(store, slug)
+    pictures = []
+    for file in files:
+        data = file.file.read(studio.MAX_PICTURE + 1)
+        pictures.append((Path(file.filename or "picture.png").name, data))
+    try:
+        done = studio.import_pictures(store, slug, pictures, first)
+    except ImageError as err:
+        raise _fail(err) from None
+    return {"scenes": done}
+
+
+@router.post("/projects/{slug}/image-studio/match-prompts")
+def match_prompts(slug: str, store: Store) -> dict:
+    """The AI writer rewrites every picture prompt to follow the voice, consistently."""
+    _load(store, slug)
+    try:
+        project, used = studio.match_prompts(store, slug)
+    except ImageError as err:
+        raise _fail(err) from None
+    return {"prompts": [s.image_prompt for s in project.scenes], "provider": used}
 
 
 @router.get("/projects/{slug}/image-studio/zip")

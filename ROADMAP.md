@@ -314,6 +314,11 @@ templates, names or artwork.
   picture (AI stylize); "Draw all missing" / "Redraw every scene" in the background with
   progress and Stop; ZIP download
 - ➡ AI expand (outpainting) and AI remove need a mask editor: moved to Phase 16
+- ✅ "Instructions for every picture" box (consistency rules) and "Follow the voiceover":
+  each picture is told what the narrator says before, during and after it
+- ✅ Made elsewhere (Google Whisk…): "Match prompts to the voice" (the AI writer rewrites
+  every prompt in story order with the same characters), copy one / all prompts or a
+  .txt, and "Import pictures" puts them on the scenes in order (reorder before saving)
 
 ### Free mode ✅ (added after Phase 12)
 - ✅ One switch on the Settings page: the AI tools only use free services, never paid ones

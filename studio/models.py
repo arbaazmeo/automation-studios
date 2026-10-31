@@ -242,6 +242,12 @@ class ImageLook(BaseModel):
     scene: str | None = Field(None, description="A place / setting reference")
     style: str | None = Field(None, description="An art style reference")
     style_text: str = Field("", max_length=1000, description="The style in words")
+    instructions: str = Field(
+        "", max_length=2000, description="Rules for every picture (same hero, same clothes…)"
+    )
+    follow_voice: bool = Field(
+        True, description="Tell the drawer what the narrator says before, during and after"
+    )
 
 
 class Project(BaseModel):

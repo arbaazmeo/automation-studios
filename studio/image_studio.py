@@ -348,7 +348,30 @@ def scene_prompt(project: Project, index: int) -> str:
     return scene.image_prompt.strip() or f"An illustration of: {scene.text.strip()}"
 
 
-def build_parts(look: ImageLook, prompt: str, current: Path | None = None) -> list[dict]:
+def _quote(text: str, limit: int = 300) -> str:
+    text = " ".join(text.split())
+    return f"\u201c{text[:limit]}{'…' if len(text) > limit else ''}\u201d"
+
+
+def voice_context(project: Project, index: int) -> str:
+    """Where this picture sits in the story: what the narrator says during it, just
+    before and just after. Keeps the pictures in step with the voice, in order."""
+    scenes = project.scenes
+    lines = [f"This is picture {index + 1} of {len(scenes)} of one continuous video."]
+    if index > 0 and scenes[index - 1].text.strip():
+        lines.append(f"The narrator has just said: {_quote(scenes[index - 1].text, 200)}")
+    if scenes[index].text.strip():
+        lines.append(f"While this picture is on screen the narrator says: "
+                     f"{_quote(scenes[index].text)}")  # fmt: skip
+    if index + 1 < len(scenes) and scenes[index + 1].text.strip():
+        lines.append(f"Next the narrator will say: {_quote(scenes[index + 1].text, 200)}")
+    lines.append("Show exactly what is being said now, as the next shot of the same story.")
+    return "\n".join(lines)
+
+
+def build_parts(
+    look: ImageLook, prompt: str, current: Path | None = None, context: str = ""
+) -> list[dict]:
     """References first (each labelled), then what to draw."""
     refs = {r.id: r for r in load_refs()}
     folder = library() / "refs"
@@ -381,10 +404,13 @@ def build_parts(look: ImageLook, prompt: str, current: Path | None = None) -> li
         parts += [{"text": "The current picture of this scene, to redraw:"}, _image_part(current)]
         rules.append("Redraw the current picture (same content and layout) in the style asked for.")
     style = f"\nStyle: {look.style_text.strip()}" if look.style_text.strip() else ""
+    told = look.instructions.strip()
+    told = f"\nInstructions for every picture (follow them strictly): {told}" if told else ""
+    story = f"\n{context.strip()}" if context.strip() else ""
     parts.append({
         "text": (
             "Make one picture for a scene of a video.\n"
-            f"Scene: {prompt}{style}\n"
+            f"Scene: {prompt}{style}{told}{story}\n"
             + "".join(f"- {r}\n" for r in rules)
             + "- No text, letters, captions, logos, watermarks or borders in the picture.\n"
             "- Fill the whole frame; cinematic, detailed, sharp."
@@ -417,7 +443,9 @@ def generate(
         if not media or Path(media).suffix.lower() not in PICTURE_TYPES:
             raise ImageError("This scene has no picture to restyle yet")
         current = folder / media
-    parts = build_parts(project.image_look, scene_prompt(project, index), current)
+    look = project.image_look
+    context = voice_context(project, index) if look.follow_voice else ""
+    parts = build_parts(look, scene_prompt(project, index), current, context)
     (folder / AI_FOLDER).mkdir(parents=True, exist_ok=True)
     made = []
     for _ in range(max(1, min(4, count))):
@@ -441,6 +469,179 @@ def approve(store: ProjectStore, slug: str, index: int, path: str) -> Project:
     project.scenes[index].media = path
     store.save(project)
     return project
+
+
+# ---------------------------------------------------------------- by hand (Whisk…)
+
+
+def full_prompt(project: Project, index: int) -> str:
+    """One scene's prompt with the look and the instructions, ready to paste into
+    another picture maker (Google Whisk, ChatGPT…): each one stands on its own."""
+    look = project.image_look
+    refs = {r.id: r for r in load_refs()}
+    text = scene_prompt(project, index).rstrip(". ") + "."
+    cast = [refs[i] for i in look.subjects if i in refs]
+    if cast:
+        text += (
+            " Characters: "
+            + "; ".join(
+                f"{r.name}{f' ({r.notes.strip()})' if r.notes.strip() else ''}" for r in cast
+            )
+            + "."
+        )
+    if look.scene and look.scene in refs:
+        place = refs[look.scene]
+        text += f" Setting: {place.name}{f' ({place.notes.strip()})' if place.notes else ''}."
+    if look.style_text.strip():
+        text += f" Style: {look.style_text.strip().rstrip('.')}."
+    if look.instructions.strip():
+        text += f" {look.instructions.strip().rstrip('.')}."
+    return text + " No text or watermark. " + {
+        "16:9": "Wide 16:9 picture.", "9:16": "Tall 9:16 picture.", "1:1": "Square picture."
+    }[project.formats[0]]  # fmt: skip
+
+
+def prompt_sheet(project: Project) -> str:
+    """Every scene's prompt, in the order the narrator speaks, for copying in one go."""
+    look = project.image_look
+    lines = [
+        f"Picture prompts for \u201c{project.title}\u201d ({len(project.scenes)} scenes, "
+        f"{project.formats[0]}), in the order of the voiceover.",
+        "Make them in this order and save them as 1.png, 2.png, 3.png… then use "
+        "\u201cImport pictures\u201d in the Image Studio: they go on the scenes in order.",
+    ]
+    if look.subjects or look.scene or look.style:
+        lines.append(
+            "In Google Whisk: put your character pictures under Subject, the setting "
+            "under Scene and the art style under Style, for every prompt."
+        )
+    lines.append("")
+    for i, scene in enumerate(project.scenes):
+        lines.append(f"--- Scene {i + 1} ({_clock(scene.start)}) ---")
+        if scene.text.strip():
+            lines.append(f"Voice: {_quote(scene.text, 400)}")
+        lines += [full_prompt(project, i), ""]
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def _clock(seconds: float) -> str:
+    whole = int(seconds)
+    return f"{whole // 3600}:{whole // 60 % 60:02d}:{whole % 60:02d}" if whole >= 3600 else (
+        f"{whole // 60}:{whole % 60:02d}")  # fmt: skip
+
+
+MAX_PICTURE = 15 * 1024 * 1024
+
+
+def _looks_like_picture(data: bytes) -> bool:
+    return (
+        data.startswith(b"\x89PNG")
+        or data.startswith(b"\xff\xd8\xff")  # JPEG
+        or (data[:4] == b"RIFF" and data[8:12] == b"WEBP")
+    )
+
+
+def import_pictures(
+    store: ProjectStore, slug: str, files: list[tuple[str, bytes]], first: int = 0
+) -> list[int]:
+    """Put pictures made elsewhere on the scenes in order: the first file on scene
+    `first`, the next on the scene after… Each is also kept as a candidate. Returns
+    the scene numbers (0-based) that got a picture."""
+    project = store.load(slug)
+    if not 0 <= first < len(project.scenes):
+        raise ImageError(f"There is no scene {first + 1}")
+    if not files:
+        raise ImageError("Choose some pictures first")
+    room = len(project.scenes) - first
+    if len(files) > room:
+        raise ImageError(
+            f"{len(files)} pictures but only {room} scenes from scene {first + 1} on: "
+            "remove some or start at an earlier scene"
+        )
+    for name, data in files:
+        if Path(name).suffix.lower() not in PICTURE_TYPES or not _looks_like_picture(data):
+            raise ImageError(f"\u201c{name}\u201d isn't a PNG, JPG or WEBP picture")
+        if len(data) > MAX_PICTURE:
+            raise ImageError(f"\u201c{name}\u201d is too big (15 MB at most)")
+    folder = store.folder(slug)
+    (folder / AI_FOLDER).mkdir(parents=True, exist_ok=True)
+    done = []
+    for offset, (name, data) in enumerate(files):
+        index = first + offset
+        ext = Path(name).suffix.lower()
+        ext = ".jpg" if ext == ".jpeg" else ext
+        path = folder / AI_FOLDER / f"scene-{index + 1:03d}-mine-{uuid.uuid4().hex[:6]}{ext}"
+        path.write_bytes(data)
+        project.scenes[index].media = path.relative_to(folder).as_posix()
+        done.append(index)
+    store.save(project)
+    return done
+
+
+class _Prompts(BaseModel):
+    prompts: list[str] = Field(description="One picture prompt per numbered scene, in order")
+
+
+PLANNER = """You plan the pictures of a faceless video: one picture per scene, shown while
+the narrator speaks that scene's line. Write one picture prompt per scene, in order.
+- Each prompt shows exactly what is being said at that moment (concrete subject,
+  action, place, time of day, camera framing), as the next shot of one continuous story.
+- Keep everything consistent from picture to picture: describe recurring characters
+  with the SAME words every time (age, face, hair, clothes, colours), and the same
+  places the same way. Never rename or redesign them.
+- Follow the user's instructions strictly; they win over everything else.
+- 25-60 words each. No text, captions, logos or watermarks in the pictures."""
+
+PLAN_CHUNK = 30  # scenes per request (long videos are planned in parts)
+
+
+def match_prompts(store: ProjectStore, slug: str) -> tuple[Project, str]:
+    """Rewrite every scene's picture prompt with the AI writer so the pictures follow
+    the voiceover in order and keep the same characters, places and style."""
+    from studio import script_writer  # (the AI writers: Claude, or free Groq / Gemini)
+
+    project = store.load(slug)
+    if not project.scenes:
+        raise ImageError("This project has no scenes yet")
+    look = project.image_look
+    refs = {r.id: r for r in load_refs()}
+    cast = [refs[i] for i in [*look.subjects, look.scene] if i and i in refs]
+    rules = "".join(f"\n- {r.name}: {r.notes or 'as in its reference picture'}" for r in cast)
+    rules = f"\nCharacters and places (use these names and descriptions):{rules}" if rules else ""
+    style = f"\nArt style: {look.style_text.strip()}" if look.style_text.strip() else ""
+    told = f"\nInstructions: {look.instructions.strip()}" if look.instructions.strip() else ""
+    written: list[str] = []
+    used = ""
+    for start in range(0, len(project.scenes), PLAN_CHUNK):
+        part = project.scenes[start : start + PLAN_CHUNK]
+        so_far = ""
+        if written:  # keep later parts in step with the earlier ones
+            so_far = "\nPrompts already written for the scenes before (keep them consistent):\n"
+            so_far += "\n".join(f"{start - len(written[-3:]) + n + 1}. {p}"
+                                 for n, p in enumerate(written[-3:]))  # fmt: skip
+        numbered = "\n".join(
+            f"{start + n + 1}. Narration: {s.text.strip() or '(silent)'}"
+            + (f"\n   Current idea: {s.image_prompt.strip()}" if s.image_prompt.strip() else "")
+            for n, s in enumerate(part)
+        )
+        prompt = (
+            f"Video: {project.title} ({project.formats[0]}){style}{rules}{told}{so_far}\n\n"
+            f"Write exactly {len(part)} prompts, for scenes {start + 1}-{start + len(part)}:\n"
+            f"{numbered}"
+        )
+        try:
+            answer, used = script_writer._ask(PLANNER, prompt, _Prompts)
+        except script_writer.ScriptError as err:
+            raise ImageError(str(err)) from None
+        prompts = [" ".join(p.split()) for p in answer.prompts]
+        if len(prompts) < len(part):  # a short answer: keep the old prompts for the rest
+            prompts += [s.image_prompt for s in part[len(prompts) :]]
+        written += prompts[: len(part)]
+    for scene, prompt in zip(project.scenes, written, strict=True):
+        if prompt.strip():
+            scene.image_prompt = prompt[:2000]
+    store.save(project)
+    return project, used
 
 
 # ---------------------------------------------------------------- "Make all"

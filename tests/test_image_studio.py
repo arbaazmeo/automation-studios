@@ -284,3 +284,118 @@ def test_pollinations_key_without_budget_falls_back_to_free(setup, monkeypatch):
     assert "gen.pollinations.ai" in urls[0] and "image.pollinations.ai" in urls[1]
     http.post("/api/projects/pictures/image-studio/generate", json={"index": 1})
     assert "image.pollinations.ai" in urls[2]  # remembered: no more paid tries
+
+
+def test_instructions_and_the_voice_go_into_every_picture(setup):
+    http, store, fake = setup
+    look = {"instructions": "Same boy in a blue hoodie in every picture", "follow_voice": True}
+    http.put("/api/projects/pictures/image-studio/look", json=look)
+    http.post("/api/projects/pictures/image-studio/generate", json={"index": 1})
+    text = fake.calls[-1][1]["contents"][0]["parts"][-1]["text"]
+    assert "Same boy in a blue hoodie" in text and "picture 2 of 2" in text
+    assert "Romans ate mice." in text  # what the narrator said just before
+    # switched off: no story context
+    http.put("/api/projects/pictures/image-studio/look", json={**look, "follow_voice": False})
+    http.post("/api/projects/pictures/image-studio/generate", json={"index": 1})
+    text = fake.calls[-1][1]["contents"][0]["parts"][-1]["text"]
+    assert "picture 2 of 2" not in text and "Same boy" in text
+
+
+def test_copy_all_prompts(setup):
+    http, store, fake = setup
+    look = {"style_text": "warm oil painting", "instructions": "Keep the same feast hall"}
+    http.put("/api/projects/pictures/image-studio/look", json=look)
+    sheet = http.get("/api/projects/pictures/image-studio/prompts").json()
+    assert len(sheet["prompts"]) == 2
+    first = sheet["prompts"][0]
+    assert first.startswith("Roman feast with dormice.") and "warm oil painting" in first
+    assert "Keep the same feast hall" in first and "Tall 9:16" in first
+    assert "An illustration of: They kept them in jars." in sheet["prompts"][1]
+    text = sheet["text"]
+    assert text.index("--- Scene 1 (0:00) ---") < text.index("--- Scene 2 (0:03) ---")
+    assert "Voice: “Romans ate mice.”" in text and "1.png" in text
+
+
+def test_import_pictures_in_order(setup):
+    http, store, fake = setup
+    url = "/api/projects/pictures/image-studio/import"
+
+    def send(names, first=0, data=None):
+        files = [("files", (n, data or tiny_png(c), "image/png")) for n, c in names]
+        return http.post(url, files=files, data={"first": str(first)})
+
+    done = send([("1.png", "red"), ("2.png", "blue")])
+    assert done.status_code == 200 and done.json() == {"scenes": [0, 1]}
+    scenes = store.load("pictures").scenes
+    assert all(s.media and "-mine-" in s.media for s in scenes)
+    folder = store.folder("pictures")
+    assert (folder / scenes[0].media).read_bytes() == tiny_png("red")
+    # kept as candidates too
+    view = http.get("/api/projects/pictures/image-studio").json()
+    assert view["scenes"][1]["candidates"] == [scenes[1].media]
+    # start at scene 2
+    assert send([("x.png", "green")], first=1).json() == {"scenes": [1]}
+    assert (folder / store.load("pictures").scenes[1].media).read_bytes() == tiny_png("green")
+    # refusals: too many, not a picture, no such scene
+    assert "only 1 scenes" in send([("a.png", "red"), ("b.png", "red")], first=1).json()["detail"]
+    assert send([("a.png", "red")], data=b"<html>").status_code == 400
+    assert send([("a.gif", "red")]).status_code == 400
+    assert send([("a.png", "red")], first=5).status_code == 400
+
+
+def test_match_prompts_to_the_voice(setup, monkeypatch):
+    http, store, fake = setup
+    from studio import script_writer
+
+    asked = []
+
+    def ask(system, prompt, schema):
+        asked.append(prompt)
+        return schema(prompts=["A Roman feast hall, dormice on silver plates", "Clay jars"]), "Groq"
+
+    monkeypatch.setattr(script_writer, "_ask", ask)
+    http.put("/api/projects/pictures/image-studio/look", json={"instructions": "Night scenes"})
+    done = http.post("/api/projects/pictures/image-studio/match-prompts").json()
+    assert done["provider"] == "Groq" and done["prompts"][1] == "Clay jars"
+    assert store.load("pictures").scenes[0].image_prompt.startswith("A Roman feast hall")
+    assert "Night scenes" in asked[0] and "2. Narration: They kept them in jars." in asked[0]
+
+    def fails(system, prompt, schema):
+        raise script_writer.ScriptError("Add a Groq key")
+
+    monkeypatch.setattr(script_writer, "_ask", fails)
+    assert http.post("/api/projects/pictures/image-studio/match-prompts").status_code == 400
+
+
+def test_make_all_works_without_gemini(setup, monkeypatch):
+    """Free services can draw everything: "Draw all" doesn't need a Gemini key."""
+    http, store, fake = setup
+    monkeypatch.setattr(settings, "gemini_api_key", "")
+    started = http.post("/api/projects/pictures/image-studio/bulk", json={})
+    assert started.status_code == 202
+    for _ in range(100):
+        if http.get("/api/projects/pictures/image-studio/bulk").json()["state"] != "running":
+            break
+        time.sleep(0.1)
+
+
+def test_long_videos_are_planned_in_parts(setup, monkeypatch):
+    http, store, fake = setup
+    from studio import script_writer
+
+    project = store.load("pictures")
+    project.scenes = [Scene(start=i * 4, text=f"Line {i + 1}.") for i in range(65)]
+    store.save(project)
+    asked = []
+
+    def ask(system, prompt, schema):
+        asked.append(prompt)
+        n = prompt.count("Narration:")
+        return schema(prompts=[f"Picture {len(asked)}-{k}" for k in range(n)]), "Groq"
+
+    monkeypatch.setattr(script_writer, "_ask", ask)
+    image_studio.match_prompts(store, "pictures")
+    assert len(asked) == 3 and "scenes 61-65" in asked[2]
+    assert "Prompts already written" in asked[1] and "30. Picture 1-29" in asked[1]
+    prompts = [s.image_prompt for s in store.load("pictures").scenes]
+    assert prompts[0] == "Picture 1-0" and prompts[64] == "Picture 3-4"

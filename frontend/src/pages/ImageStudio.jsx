@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, formatTime, upload } from "../api.js";
 import { Badge, Button, Card, Modal, Notice, PageHeader, input, useTask } from "../components/ui.jsx";
 import { go, href } from "../router.js";
+import { sortPictures } from "./pictureOrder.js";
 
 const KINDS = {
   subject: { label: "Characters", one: "character", hint: "A person, animal or mascot that appears in many scenes", max: 3 },
@@ -13,6 +14,90 @@ const KINDS = {
 };
 const fileUrl = (slug, path) => `/api/projects/${slug}/files/${path}`;
 const refUrl = (ref) => `/api/library/files/${ref.file}`;
+
+// Copy to the clipboard (with an old-style fallback when the browser refuses)
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const box = document.createElement("textarea");
+    box.value = text;
+    document.body.appendChild(box);
+    box.select();
+    const ok = document.execCommand?.("copy");
+    box.remove();
+    return Boolean(ok);
+  }
+}
+
+function ImportDialog({ slug, files: picked, scenes, onClose, onDone }) {
+  const [files, setFiles] = useState(() => sortPictures(picked));
+  const [first, setFirst] = useState(() => Math.max(0, scenes.findIndex((s) => !s.media)));
+  const [urls, setUrls] = useState([]);
+  const { busy, error, run } = useTask();
+  useEffect(() => {
+    const made = files.map((f) => URL.createObjectURL(f));
+    setUrls(made);
+    return () => made.forEach((u) => URL.revokeObjectURL(u));
+  }, [files]);
+  const move = (i, by) =>
+    setFiles((list) => {
+      const next = [...list];
+      [next[i], next[i + by]] = [next[i + by], next[i]];
+      return next;
+    });
+  const room = scenes.length - first;
+  const send = () =>
+    run("Putting the pictures on the scenes…", async () => {
+      await upload(`/projects/${slug}/image-studio/import`, files, { first });
+      onDone();
+    });
+  return (
+    <Modal title="Put pictures on the scenes" subtitle="In the order of the voiceover. Use the arrows to fix the order." onClose={onClose} wide>
+      <label className="mb-3 block text-sm text-slate-300">
+        Start at{" "}
+        <select value={first} onChange={(e) => setFirst(Number(e.target.value))} className={`${input} ml-1`}>
+          {scenes.map((s) => (
+            <option key={s.index} value={s.index}>
+              Scene {s.index + 1}
+              {s.media ? "" : " (no picture yet)"}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="grid max-h-[55vh] grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-4">
+        {files.map((f, i) => {
+          const scene = scenes[first + i];
+          return (
+            <div key={`${f.name}-${f.lastModified}-${i}`} className={`overflow-hidden rounded-xl border ${scene ? "border-slate-700" : "border-red-500/60"} bg-slate-900`}>
+              <img src={urls[i]} alt={f.name} className="aspect-video w-full bg-black object-contain" />
+              <div className="p-2 text-xs">
+                <div className="font-semibold text-cyan-300">{scene ? `→ Scene ${scene.index + 1} · ${formatTime(scene.start)}` : "No scene left"}</div>
+                {scene && <p className="mt-0.5 line-clamp-2 text-slate-400">“{scene.text}”</p>}
+                <div className="mt-1 truncate text-slate-500" title={f.name}>{f.name}</div>
+                <div className="mt-1 flex gap-1">
+                  <Button size="sm" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Earlier">←</Button>
+                  <Button size="sm" disabled={i === files.length - 1} onClick={() => move(i, 1)} aria-label="Later">→</Button>
+                  <Button size="sm" className="ml-auto" onClick={() => setFiles((list) => list.filter((_, n) => n !== i))} aria-label="Leave out">✕</Button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {files.length > room && <p className="mt-3 text-sm text-amber-300">{files.length} pictures but only {room} scenes from scene {first + 1} on: leave some out (✕) or start earlier.</p>}
+      {error && <p className="mt-3 text-sm text-red-400">{error}</p>}
+      <div className="mt-4 flex items-center justify-end gap-2">
+        {busy && <span className="mr-auto text-sm text-slate-400">{busy}</span>}
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="primary" disabled={!files.length || files.length > room || Boolean(busy)} onClick={send}>
+          Put {files.length} picture{files.length === 1 ? "" : "s"} on scenes {first + 1}–{first + files.length}
+        </Button>
+      </div>
+    </Modal>
+  );
+}
 
 function RefPicker({ kind, refs, chosen, onPick, onClose, onUploaded }) {
   const [name, setName] = useState("");
@@ -56,7 +141,9 @@ function RefPicker({ kind, refs, chosen, onPick, onClose, onUploaded }) {
 function LookCard({ look, refs, setRefs, onChange }) {
   const [picking, setPicking] = useState(null);
   const [styleText, setStyleText] = useState(look.style_text);
+  const [told, setTold] = useState(look.instructions ?? "");
   useEffect(() => setStyleText(look.style_text), [look.style_text]);
+  useEffect(() => setTold(look.instructions ?? ""), [look.instructions]);
   const byId = Object.fromEntries(refs.map((r) => [r.id, r]));
   const chosen = { subject: look.subjects, scene: look.scene ? [look.scene] : [], style: look.style ? [look.style] : [] };
   const pick = (kind, id) => {
@@ -98,12 +185,32 @@ function LookCard({ look, refs, setRefs, onChange }) {
         Style in words
         <textarea value={styleText} rows={3} onChange={(e) => setStyleText(e.target.value)} onBlur={() => styleText !== look.style_text && onChange({ ...look, style_text: styleText })} placeholder="Warm oil painting, soft candle light, rich browns and golds" className={`${input} mt-1 w-full`} />
       </label>
+      <label className="mt-4 block text-xs text-slate-400">
+        <span className="font-semibold uppercase tracking-wider">Instructions for every picture</span>
+        <textarea
+          value={told}
+          rows={5}
+          maxLength={2000}
+          onChange={(e) => setTold(e.target.value)}
+          onBlur={() => told !== (look.instructions ?? "") && onChange({ ...look, instructions: told })}
+          placeholder={"Keep it consistent, e.g.\n• The same boy (10, curly black hair, blue hoodie) in every picture\n• Story goes from morning to night\n• Close-ups for emotional lines, wide shots for places\n• No modern objects"}
+          className={`${input} mt-1 w-full`}
+        />
+        <span className="text-[11px] text-slate-500">Added to every picture (and to the copied prompts). Saved when you click outside the box.</span>
+      </label>
+      <label className="mt-3 flex items-start gap-2 text-sm text-slate-300">
+        <input type="checkbox" checked={look.follow_voice ?? true} onChange={(e) => onChange({ ...look, follow_voice: e.target.checked })} className="mt-1" />
+        <span>
+          Follow the voiceover
+          <span className="block text-[11px] text-slate-500">Each picture is told what the narrator says before, during and after it, so the pictures tell the story in order.</span>
+        </span>
+      </label>
       {picking && <RefPicker kind={picking} refs={refs} chosen={chosen[picking]} onPick={(id) => pick(picking, id)} onClose={() => setPicking(null)} onUploaded={(ref) => setRefs((all) => [...all, ref])} />}
     </Card>
   );
 }
 
-function SceneCard({ slug, scene, aspect, busy, onGenerate, onApprove, onPrompt }) {
+function SceneCard({ slug, scene, aspect, busy, onGenerate, onApprove, onPrompt, onCopy }) {
   const [prompt, setPrompt] = useState(scene.image_prompt);
   const [count, setCount] = useState(1);
   useEffect(() => setPrompt(scene.image_prompt), [scene.image_prompt]);
@@ -152,6 +259,9 @@ function SceneCard({ slug, scene, aspect, busy, onGenerate, onApprove, onPrompt 
               🎨 Restyle
             </Button>
           )}
+          <Button size="sm" className="ml-auto" title="Copy this scene's full prompt (with the look and instructions), e.g. for Google Whisk" onClick={() => onCopy(scene.index)}>
+            📋
+          </Button>
         </div>
       </div>
     </div>
@@ -165,7 +275,9 @@ export default function ImageStudio({ slug }) {
   const [refs, setRefs] = useState([]);
   const [busy, setBusy] = useState(null); // scene index being drawn
   const [bulk, setBulk] = useState(null);
-  const { error, setError, run } = useTask();
+  const [importing, setImporting] = useState(null); // files picked for "Import pictures"
+  const [note, setNote] = useState("");
+  const { error, setError, run, busy: working } = useTask();
 
   const load = useCallback(() => slug && api(`/projects/${slug}/image-studio`).then(setData).catch((err) => setError(err.message)), [slug, setError]);
   useEffect(() => {
@@ -210,6 +322,27 @@ export default function ImageStudio({ slug }) {
     await api(`/projects/${slug}/image-studio/prompt`, { method: "PUT", body: { index, prompt } });
     setData((d) => ({ ...d, scenes: d.scenes.map((s) => (s.index === index ? { ...s, image_prompt: prompt } : s)) }));
   });
+  const flash = (text) => {
+    setNote(text);
+    setTimeout(() => setNote((now) => (now === text ? "" : now)), 4000);
+  };
+  const sheet = () => api(`/projects/${slug}/image-studio/prompts`);
+  const copyAll = () => run("", async () => flash((await copyText((await sheet()).text)) ? "✓ All prompts copied, in voiceover order" : "Couldn't copy: use ⬇ .txt instead"));
+  const copyOne = (index) => run("", async () => flash((await copyText((await sheet()).prompts[index])) ? `✓ Scene ${index + 1}'s prompt copied` : "Couldn't copy"));
+  const downloadSheet = () =>
+    run("", async () => {
+      const blob = new Blob([(await sheet()).text], { type: "text/plain" });
+      const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `${slug}-prompts.txt` });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    });
+  const matchPrompts = () =>
+    window.confirm("Let the AI writer rewrite every scene's picture prompt so the pictures follow the voiceover in order and keep the same characters, places and style (your instructions included)?") &&
+    run("Writing the picture prompts…", async () => {
+      const res = await api(`/projects/${slug}/image-studio/match-prompts`, { method: "POST" });
+      setData((d) => ({ ...d, scenes: d.scenes.map((s, i) => ({ ...s, image_prompt: res.prompts[i] ?? s.image_prompt })) }));
+      flash(`✓ Prompts rewritten by ${res.provider}`);
+    });
   const makeAll = (onlyMissing) => run("", async () => setBulk(await api(`/projects/${slug}/image-studio/bulk`, { method: "POST", body: { only_missing: onlyMissing } })));
 
   const missing = data ? data.scenes.filter((s) => !s.media).length : 0;
@@ -296,6 +429,22 @@ export default function ImageStudio({ slug }) {
               <a href={`/api/projects/${slug}/image-studio/zip`} className="ml-auto rounded-lg border border-slate-700 px-3 py-1.5 text-sm hover:border-slate-500">
                 ⬇ Download ZIP
               </a>
+              <div className="flex w-full flex-wrap items-center gap-2 border-t border-slate-800 pt-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Make them elsewhere (Whisk…)</span>
+                <Button size="sm" disabled={running || Boolean(working)} title="Rewrite every picture prompt to follow the voiceover, with the same characters and style" onClick={matchPrompts}>
+                  ✍ Match prompts to the voice
+                </Button>
+                <Button size="sm" onClick={copyAll} title="Every scene's prompt, in voiceover order, with the look and instructions">
+                  📋 Copy all prompts
+                </Button>
+                <Button size="sm" onClick={downloadSheet}>⬇ .txt</Button>
+                <label className="inline-flex cursor-pointer items-center rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-500">
+                  🖼 Import pictures
+                  <input type="file" multiple accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { if (e.target.files.length) setImporting([...e.target.files]); e.target.value = ""; }} />
+                </label>
+                {working && <span className="text-xs text-slate-400">{working}</span>}
+                {note && <span className="text-xs text-emerald-300">{note}</span>}
+              </div>
               <span className="w-full text-xs text-slate-500">
                 Shape: {data.aspect} · click a small picture under a scene to use it instead.
                 {bulk?.state === "done" && bulk.failed.length === 0 && " ✓ All drawn."}
@@ -304,11 +453,24 @@ export default function ImageStudio({ slug }) {
             </div>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {data.scenes.map((s) => (
-                <SceneCard key={s.index} slug={slug} scene={s} aspect={data.aspect} busy={busy} onGenerate={generate} onApprove={(i, p) => run("", () => approve(i, p))} onPrompt={savePrompt} />
+                <SceneCard key={s.index} slug={slug} scene={s} aspect={data.aspect} busy={busy} onGenerate={generate} onApprove={(i, p) => run("", () => approve(i, p))} onPrompt={savePrompt} onCopy={copyOne} />
               ))}
             </div>
           </div>
         </div>
+      )}
+      {importing && data && (
+        <ImportDialog
+          slug={slug}
+          files={importing}
+          scenes={data.scenes}
+          onClose={() => setImporting(null)}
+          onDone={() => {
+            setImporting(null);
+            load();
+            flash("✓ Pictures put on the scenes");
+          }}
+        />
       )}
     </div>
   );
