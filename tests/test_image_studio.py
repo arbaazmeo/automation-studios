@@ -261,3 +261,26 @@ def test_pollinations_waits_its_turn(setup, monkeypatch):
     http.post("/api/projects/pictures/image-studio/generate", json={"index": 1})
     assert waited[-1] > 40  # and kept the free pace before the next picture
     assert image_studio.retry_after("Free limit reached. Retry after 44s, or get a key", None) == 44
+
+
+def test_pollinations_key_without_budget_falls_back_to_free(setup, monkeypatch):
+    """A key whose own budget is 0 answers 402 (no "retry after"): the free keyless
+    address is used instead, so pictures still get drawn."""
+    http, store, fake = setup
+    monkeypatch.setattr(settings, "free_only", True)
+    monkeypatch.setattr(settings, "pollinations_api_key", "sk_test")
+    monkeypatch.setattr(image_studio, "_key_without_budget", [False])
+    urls = []
+
+    def fetch(request, service):
+        urls.append(request.full_url)
+        if "gen.pollinations.ai" in request.full_url:
+            raise image_studio.ServiceError("API key budget too low", 402)
+        return tiny_png() * 50, "image/png"
+
+    monkeypatch.setattr(image_studio, "fetch", fetch)
+    made = http.post("/api/projects/pictures/image-studio/generate", json={"index": 0})
+    assert made.status_code == 200, made.text
+    assert "gen.pollinations.ai" in urls[0] and "image.pollinations.ai" in urls[1]
+    http.post("/api/projects/pictures/image-studio/generate", json={"index": 1})
+    assert "image.pollinations.ai" in urls[2]  # remembered: no more paid tries

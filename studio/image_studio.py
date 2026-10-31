@@ -248,6 +248,7 @@ POLLINATIONS_FREE = "https://image.pollinations.ai/prompt/{prompt}"  # no key: 1
 FREE_GAP = 46.0  # seconds between pictures without a key
 _pollinations_turn = threading.Lock()  # one Pollinations picture at a time
 _pollinations_last = [0.0]
+_key_without_budget = [False]  # set when the key couldn't pay; reset when keys are saved
 
 
 def short_prompt(words: str, limit: int = 600) -> str:
@@ -261,13 +262,13 @@ def _pollinations(prompt: str, aspect: AspectRatio) -> tuple[bytes, str]:
     computer, so pictures wait their turn (and wait again when it says "retry after")."""
     w, h = SIZES[aspect]
     text = urllib.parse.quote(short_prompt(prompt), safe="")
-    keyed = bool(settings.pollinations_api_key)
-    address = POLLINATIONS_KEYED if keyed else POLLINATIONS_FREE
-    headers = {"User-Agent": USER_AGENT}
-    if keyed:
-        headers["Authorization"] = f"Bearer {settings.pollinations_api_key}"
+    keyed = bool(settings.pollinations_api_key) and not _key_without_budget[0]
     with _pollinations_turn:
         for attempt in range(4):
+            address = POLLINATIONS_KEYED if keyed else POLLINATIONS_FREE
+            headers = {"User-Agent": USER_AGENT}
+            if keyed:
+                headers["Authorization"] = f"Bearer {settings.pollinations_api_key}"
             if not keyed:  # keep the free pace
                 pause = _pollinations_last[0] + FREE_GAP - time.monotonic()
                 if pause > 0:
@@ -281,6 +282,12 @@ def _pollinations(prompt: str, aspect: AspectRatio) -> tuple[bytes, str]:
                 data, kind = fetch(urllib.request.Request(url, headers=headers), "Pollinations")
             except ServiceError as err:
                 _pollinations_last[0] = time.monotonic()
+                if keyed and err.code in (401, 402) and err.wait is None:
+                    # the key can't pay (no budget on the key, empty wallet, wrong key):
+                    # carry on with the free keyless address instead of failing
+                    _key_without_budget[0] = True
+                    keyed = False
+                    continue
                 if err.wait is None or attempt == 3:
                     raise
                 sleep(min(err.wait + 1, 120))  # it told us how long: wait, then try again

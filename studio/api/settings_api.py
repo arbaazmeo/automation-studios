@@ -79,6 +79,10 @@ def set_keys(body: KeyChanges) -> dict[str, bool]:
         if re.search(r"\s", value):
             raise HTTPException(status_code=400, detail=f"{name} can't contain spaces")
     write_env(changes)
+    if "POLLINATIONS_API_KEY" in changes:  # a new key: try it again
+        from studio import image_studio
+
+        image_studio._key_without_budget[0] = False
     return key_status()
 
 
