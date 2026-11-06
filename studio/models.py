@@ -97,8 +97,8 @@ class Scene(BaseModel):
     text: str = Field("", description="Narration spoken during this scene")
     image_prompt: str = Field("", description="Prompt used to generate the image")
     media: str | None = Field(None, description="Image/clip path, relative to the project folder")
-    transition: str = Field("fade", description="Transition into this scene")
-    motion: str = Field("auto", description="Camera motion, e.g. zoom-in, pan-left")
+    transition: str = Field("cut", description="Transition into this scene (none until picked)")
+    motion: str = Field("none", description="Camera motion, e.g. zoom-in (none until picked)")
     visual: Visual = Field(default_factory=Visual)
     speed: float = Field(1.0, ge=0.25, le=4, description="Video clips: 0.5 = slow motion")
 

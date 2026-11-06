@@ -1,6 +1,20 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { api, formatTime } from "../api.js";
+import SceneStyleDialog from "./SceneStyleDialog.jsx";
+import { readTimestamps } from "./timestamps.js";
+
+const TIME_FILES = ".txt,.srt,.vtt,.csv,.tsv,text/plain";
+
+function count(scenes, key, none) {
+  const used = {};
+  for (const [i, s] of scenes.entries()) {
+    if (key === "transition" && i === 0) continue;
+    if (s[key] !== none) used[s[key]] = (used[s[key]] ?? 0) + 1;
+  }
+  const list = Object.entries(used).sort((a, b) => b[1] - a[1]);
+  return list.length ? list.map(([name, n]) => `${name.replace(/-/g, " ")} ×${n}`).join(" · ") : "none (manual)";
+}
 
 export default function ScenesTable({ project, onChange }) {
   // The times as you type them, e.g. "0:06.5"; saved with the "Save times" button
@@ -9,6 +23,9 @@ export default function ScenesTable({ project, onChange }) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [options, setOptions] = useState({ transitions: [], motions: [] });
+  const [styling, setStyling] = useState(null); // "transition" | "motion": the pop-up
+  const [dragging, setDragging] = useState(false);
+  const timesFile = useRef(null);
 
   useEffect(() => {
     api("/render-options").then(setOptions).catch(() => {});
@@ -46,16 +63,38 @@ export default function ScenesTable({ project, onChange }) {
     }
   };
 
-  // One time per line (or separated by commas/spaces) → fill the boxes in order
-  function applyPaste() {
-    const pasted = paste.split(/[\s,]+/).filter(Boolean);
-    if (pasted.length !== project.scenes.length) {
-      setError(`You pasted ${pasted.length} times but there are ${project.scenes.length} scenes.`);
+  // Times from a file or pasted text → the boxes, in order. When they fit every scene
+  // they're saved straight away; otherwise they fill what they can and you check them.
+  function applyTimes(text, source) {
+    setError("");
+    setMessage("");
+    const found = readTimestamps(text);
+    const scenes = project.scenes.length;
+    if (!found.length) {
+      setError(`No times found in ${source}. Write one per line, like 0:06 or 1:13.5 (subtitle files work too).`);
       return;
     }
-    setError("");
-    setTimes(pasted);
+    const filled = project.scenes.map((s, i) => (i < found.length ? formatTime(found[i]) : formatTime(s.start)));
+    setTimes(filled);
+    if (found.length === scenes) {
+      call(() => api(`${base}/timings`, { method: "PUT", body: { times: filled } }), `✓ ${scenes} times from ${source} saved`);
+    } else {
+      setError(
+        found.length > scenes
+          ? `${source} has ${found.length} times but there are ${scenes} scenes: the first ${scenes} are filled in. Check them, then press Save times.`
+          : `${source} has ${found.length} times for ${scenes} scenes: scenes 1-${found.length} are filled in. Type the rest, then press Save times.`,
+      );
+    }
   }
+  const applyPaste = () => applyTimes(paste, "the pasted text");
+  const readFile = async (file) => file && applyTimes(await file.text(), `“${file.name}”`);
+
+  const applyStyle = async (change) => {
+    setError("");
+    onChange(await api(`${base}/scenes`, { method: "PATCH", body: change }));
+    const what = change.transition ?? change.motion;
+    setMessage(`✓ ${what === "cut" || what === "none" ? "Removed from" : `“${what}” added to`} ${change.scenes.length} scenes`);
+  };
 
   if (project.scenes.length === 0) {
     return (
@@ -91,21 +130,68 @@ export default function ScenesTable({ project, onChange }) {
       {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
       {message && <p className="mt-2 text-sm text-emerald-300">{message}</p>}
 
-      <details className="mt-3 text-sm">
-        <summary className="cursor-pointer text-slate-400">Paste all times at once</summary>
-        <div className="mt-2 flex flex-wrap items-start gap-3">
-          <textarea
-            value={paste}
-            onChange={(e) => setPaste(e.target.value)}
-            rows={4}
-            placeholder={"0:00\n0:06\n0:13\n1:13"}
-            className={`${input} min-w-0 flex-1 font-mono`}
-          />
-          <button onClick={applyPaste} className="rounded-lg border border-slate-700 px-4 py-1.5 hover:border-slate-500">
-            Fill the boxes
-          </button>
+      <div className="mt-3 grid gap-3 lg:grid-cols-2">
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            readFile(e.dataTransfer.files[0]);
+          }}
+          className={`rounded-xl border-2 border-dashed p-4 text-sm ${dragging ? "border-sky-400 bg-sky-500/10" : "border-slate-700"}`}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-slate-200">⏱ Timestamps</span>
+            <span className="text-slate-400">drop a file here (.txt, .srt, .csv) or</span>
+            <button type="button" onClick={() => timesFile.current.click()} className="rounded-lg border border-slate-700 px-3 py-1 hover:border-slate-500">
+              Browse…
+            </button>
+            <input ref={timesFile} type="file" accept={TIME_FILES} hidden onChange={(e) => { readFile(e.target.files[0]); e.target.value = ""; }} />
+          </div>
+          <p className="mt-1 text-xs text-slate-500">One time per scene, in order: <code>0:00</code>, <code>0:06</code>, <code>1:13.5</code>… Lines with words are fine (<code>Scene 2 - 0:06 - …</code>).</p>
+          <details className="mt-2">
+            <summary className="cursor-pointer text-slate-400">…or paste them</summary>
+            <div className="mt-2 flex flex-wrap items-start gap-2">
+              <textarea value={paste} onChange={(e) => setPaste(e.target.value)} rows={4} placeholder={"0:00\n0:06\n0:13\n1:13"} className={`${input} min-w-0 flex-1 font-mono`} />
+              <button onClick={applyPaste} disabled={!paste.trim()} className="rounded-lg border border-slate-700 px-4 py-1.5 hover:border-slate-500 disabled:opacity-40">
+                Use these times
+              </button>
+            </div>
+          </details>
         </div>
-      </details>
+
+        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-sm">
+          <div className="font-semibold text-slate-200">🎬 Transitions &amp; camera motion</div>
+          <p className="mt-1 text-xs text-slate-500">Nothing is added on its own. Add one to all scenes or only the ones you pick; change single scenes in the table.</p>
+          <div className="mt-3 grid gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => setStyling("transition")} disabled={project.scenes.length < 2} className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-40">
+                ＋ Transition…
+              </button>
+              <span className="text-xs capitalize text-slate-400">{count(project.scenes, "transition", "cut")}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => setStyling("motion")} className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-500">
+                ＋ Motion…
+              </button>
+              <span className="text-xs capitalize text-slate-400">{count(project.scenes, "motion", "none")}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      {styling && (
+        <SceneStyleDialog
+          kind={styling}
+          choices={styling === "transition" ? options.transitions : options.motions}
+          project={project}
+          onClose={() => setStyling(null)}
+          onApply={applyStyle}
+        />
+      )}
 
       <div className="mt-3 overflow-x-auto rounded-xl border border-slate-800">
         <table className="w-full text-left text-sm">
@@ -158,7 +244,7 @@ export default function ScenesTable({ project, onChange }) {
                     >
                       {options.transitions.map((t) => (
                         <option key={t} value={t}>
-                          {t}
+                          {t === "cut" ? "none (cut)" : t}
                         </option>
                       ))}
                     </select>

@@ -198,3 +198,24 @@ def test_unexpected_errors_explain_themselves(store, monkeypatch):
         assert res.status_code == 507 and "drive is full" in res.json()["detail"]
     finally:
         app.dependency_overrides.clear()
+
+
+def test_transition_and_motion_on_all_or_some_scenes(store):
+    project = store.load("edit")
+    project.scenes = [Scene(start=i * 3) for i in range(5)]
+    store.save(project)
+    assert {(s.transition, s.motion) for s in project.scenes} == {("cut", "none")}  # nothing added
+    app.dependency_overrides[get_store] = lambda: store
+    client = TestClient(app)
+    try:
+        url = "/api/projects/edit/scenes"
+        every = client.patch(url, json={"transition": "fade"}).json()
+        assert [s["transition"] for s in every["scenes"]] == ["fade"] * 5
+        some = client.patch(url, json={"motion": "zoom-in", "scenes": [1, 3]}).json()
+        motions = [s["motion"] for s in some["scenes"]]
+        assert motions == ["none", "zoom-in", "none", "zoom-in", "none"]
+        assert [s["transition"] for s in some["scenes"]] == ["fade"] * 5  # left as it was
+        assert client.patch(url, json={"motion": "nope"}).status_code == 400
+        assert client.patch(url, json={"motion": "pulse", "scenes": [9]}).status_code == 400
+    finally:
+        app.dependency_overrides.clear()

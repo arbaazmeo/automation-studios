@@ -21,7 +21,10 @@ def frames_of(plan):
 
 
 def test_plan_covers_every_frame_exactly(tmp_path):
-    project = make_project([Scene(start=0), Scene(start=3), Scene(start=6.5)], duration=10)
+    project = make_project(
+        [Scene(start=0), Scene(start=3, transition="fade"), Scene(start=6.5, transition="fade")],
+        duration=10,
+    )
     plan = plan_render(project, tmp_path, "16:9", "preview", transition_seconds=0.5)
 
     assert plan.total_frames == 240  # 10 s at 24 fps
@@ -48,7 +51,9 @@ def test_plan_first_picture_starts_at_zero(tmp_path):
 
 
 def test_plan_short_scenes_get_shorter_transitions(tmp_path):
-    project = make_project([Scene(start=0), Scene(start=0.5), Scene(start=5)])
+    project = make_project(
+        [Scene(start=0), Scene(start=0.5, transition="fade"), Scene(start=5, transition="fade")]
+    )
     plan = plan_render(project, tmp_path, "16:9", "preview", transition_seconds=1.0)
     first_transition = next(p for p in plan.pieces if p.transition)
     assert first_transition.frames == 6  # half of the 12-frame first scene, not 24
@@ -60,8 +65,16 @@ def test_plan_cut_has_no_transition(tmp_path):
     assert all(p.transition is None for p in plan.pieces)
 
 
+def test_new_scenes_have_no_transition_or_motion(tmp_path):
+    """Nothing is added on its own: transitions and motions are only what you pick."""
+    project = make_project([Scene(start=0), Scene(start=4)])
+    plan = plan_render(project, tmp_path, "16:9", "preview")
+    assert all(p.transition is None for p in plan.pieces)
+    assert {span.motion for span in plan.spans} == {"none"}
+
+
 def test_plan_auto_motion_varies(tmp_path):
-    project = make_project([Scene(start=i) for i in range(4)])
+    project = make_project([Scene(start=i, motion="auto") for i in range(4)])
     plan = plan_render(project, tmp_path, "16:9", "preview")
     assert len({span.motion for span in plan.spans}) == 4
 

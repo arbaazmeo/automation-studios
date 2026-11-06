@@ -335,6 +335,28 @@ def update_style(slug: str, body: StyleRequest, store: Store) -> Project:
     return project
 
 
+class BulkStyleRequest(SceneStyleRequest):
+    scenes: list[int] | None = Field(
+        None, description="Which scenes (0 = the first); leave out for every scene"
+    )
+
+
+@router.patch("/{slug}/scenes")
+def update_scenes_style(slug: str, body: BulkStyleRequest, store: Store) -> Project:
+    """The same transition and/or camera motion on every scene, or on the chosen ones."""
+    project = _load(store, slug)
+    _check_style(body.transition, body.motion)
+    count = len(project.scenes)
+    chosen = range(count) if body.scenes is None else sorted(set(body.scenes))
+    if wrong := [i + 1 for i in chosen if not 0 <= i < count]:
+        raise HTTPException(status_code=400, detail=f"There is no scene {wrong[0]}")
+    changes = body.model_dump(exclude_none=True, exclude={"scenes"})
+    for i in chosen:
+        project.scenes[i] = project.scenes[i].model_copy(update=changes)
+    store.save(project)
+    return project
+
+
 @router.patch("/{slug}/scenes/{index}")
 def update_scene_style(slug: str, index: int, body: SceneStyleRequest, store: Store) -> Project:
     """Give one scene its own transition or camera motion. index starts at 0."""
