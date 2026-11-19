@@ -9,7 +9,7 @@ import { Badge, Button, Card, Notice, PageHeader, Tabs, input, useTask } from ".
 import { href } from "../router.js";
 import { parseScripts, parseTopics, titleFromFile } from "./autopilotText.js";
 
-const SAVED = "studio.autopilot";
+const SAVED = "studio.autopilot.2";
 const LANGUAGES = { English: "en", Urdu: "ur", Hindi: "hi", Arabic: "ar", Spanish: "es", Portuguese: "pt", French: "fr", German: "de", Turkish: "tr", Indonesian: "id", Bengali: "bn", Japanese: "ja" };
 const TONES = ["Engaging", "Dramatic", "Mysterious", "Funny", "Calm", "Educational", "Inspiring", "Dark"];
 const LENGTHS = [[30, "30 s"], [60, "1 min"], [90, "1.5 min"], [180, "3 min"], [480, "8 min"], [900, "15 min"]];
@@ -18,7 +18,7 @@ const SHAPES = {
   long: { label: "Long · 16:9 (YouTube)", formats: ["16:9"], kind: "long" },
   both: { label: "Both shapes", formats: ["9:16", "16:9"], kind: "long" },
 };
-const DEFAULTS = { shape: "short", seconds: 60, language: "English", tone: "Engaging", voice: "", template: null, image_style: "", captions: true, music: "", reviewScript: false, reviewPictures: false, export_folder: "", notes: "" };
+const DEFAULTS = { shape: "short", seconds: 60, language: "English", tone: "Engaging", voice: "", template: null, image_style: "", captions: true, music: "", reviewScript: false, reviewPictures: true, export_folder: "", notes: "" };
 
 const loadSaved = () => {
   try {
@@ -61,7 +61,13 @@ function NewBatch({ options, setOptions, templates, voices, writers, onQueued })
   const [pasted, setPasted] = useState("");
   const [files, setFiles] = useState([]); // [{ title, script }]
   const [picking, setPicking] = useState(false);
+  const [instructions, setInstructions] = useState(null); // null: not loaded yet
+  const [whisk, setWhisk] = useState(null);
   const { busy, error, run } = useTask();
+  useEffect(() => {
+    api("/rules").then((r) => setInstructions(r.house.instructions)).catch(() => setInstructions(""));
+    api("/whisk/status").then(setWhisk).catch(() => {});
+  }, []);
   const fileInput = useRef(null);
   const set = (change) => setOptions((o) => ({ ...o, ...change }));
 
@@ -86,7 +92,7 @@ function NewBatch({ options, setOptions, templates, voices, writers, onQueued })
             kind: shape.kind, formats: shape.formats, seconds: Number(options.seconds), language: options.language,
             tone: options.tone.toLowerCase(), notes: options.notes, voice: options.voice || null, template: options.template || null,
             image_style: options.image_style, captions: options.captions, music: options.music.trim(), review,
-            export_folder: options.export_folder || null,
+            export_folder: options.export_folder || null, instructions: instructions ?? "",
           },
         },
       });
@@ -171,12 +177,27 @@ function NewBatch({ options, setOptions, templates, voices, writers, onQueued })
         </Field>
       </div>
 
+      <label className="mt-4 block text-xs text-slate-400">
+        📋 Instructions for every video in this batch
+        <textarea value={instructions ?? ""} onChange={(e) => setInstructions(e.target.value)} rows={4} maxLength={4000} aria-label="Instructions for every video" placeholder={"The AI follows these for the script, the picture prompts and the pictures, e.g.\nSame hero (40, grey beard, red cloak) in every picture. Ancient Rome, oil painting. Calm, serious narration. Never show blood."} className={`${input} mt-1 w-full`} />
+        <span className="mt-0.5 block text-[11px] text-slate-500">Starts as your <a href={href("/settings")} className="underline">house rules</a>. Safe-content rules (no nudity, gore or vulgar content) are always on.</span>
+      </label>
+
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-slate-300">
         <label className="flex items-center gap-2"><input type="checkbox" checked={options.captions} onChange={(e) => set({ captions: e.target.checked })} /> Captions</label>
         <span className="text-xs uppercase tracking-wider text-slate-500">Pause for my OK after:</span>
         <label className="flex items-center gap-2"><input type="checkbox" checked={options.reviewScript} onChange={(e) => set({ reviewScript: e.target.checked })} /> the script</label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={options.reviewPictures} onChange={(e) => set({ reviewPictures: e.target.checked })} /> the pictures</label>
       </div>
+
+      {whisk?.enabled && (
+        <div className="mt-4">
+          <Notice tone={whisk.connected ? "info" : "warn"}>
+            🌸 Pictures will be made by <b>Google Whisk</b> through the extension, one at a time.{" "}
+            {whisk.connected ? "It's connected." : <>It is <b>not connected</b> right now: open the Whisk tab (see <a href={href("/settings")} className="underline">Settings</a>).</>}
+          </Notice>
+        </div>
+      )}
 
       <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
         <Button size="sm" onClick={() => setPicking(true)}>📁 Save videos in…</Button>

@@ -23,10 +23,12 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from studio import whisk
 from studio.config import settings
 from studio.models import AspectRatio, ImageLook, Project
 from studio.net import USER_AGENT, error_detail
 from studio.projects import ProjectStore
+from studio.rules import SAFE_RULES, SAFE_SHORT, clean_prompt, found_blocked
 
 API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 BACKUP_MODEL = "gemini-2.5-flash-image"  # when the account can't use the newer model
@@ -276,7 +278,7 @@ def _pollinations(prompt: str, aspect: AspectRatio) -> tuple[bytes, str]:
             seed = uuid.uuid4().int % 1_000_000
             url = (
                 address.format(prompt=text)
-                + f"?width={w}&height={h}&seed={seed}&nologo=true&model=flux"
+                + f"?width={w}&height={h}&seed={seed}&nologo=true&model=flux&safe=true"
             )
             try:
                 data, kind = fetch(urllib.request.Request(url, headers=headers), "Pollinations")
@@ -306,6 +308,8 @@ def sleep(seconds: float) -> None:
 
 def services(needs_picture_input: bool = False) -> list[str]:
     """The picture services to try, in order. Free mode never uses Gemini's paid model."""
+    if settings.use_whisk and not needs_picture_input:
+        return ["Whisk"]  # your own Whisk plan draws everything, with no other service
     found = []
     if settings.gemini_api_key and not settings.free_only:
         found.append("Gemini")
@@ -330,6 +334,11 @@ def draw(
     errors = []
     for service in chain:
         try:
+            if service == "Whisk":
+                try:
+                    return whisk.draw(whisk.compact_prompt(parts), aspect)
+                except whisk.WhiskError as err:
+                    raise ImageError(str(err)) from None
             if service == "Gemini":
                 return _gemini(parts, aspect)
             if service == "Cloudflare":
@@ -345,7 +354,8 @@ def draw(
 
 def scene_prompt(project: Project, index: int) -> str:
     scene = project.scenes[index]
-    return scene.image_prompt.strip() or f"An illustration of: {scene.text.strip()}"
+    text = scene.image_prompt.strip() or f"An illustration of: {scene.text.strip()}"
+    return clean_prompt(text)  # never a word from your block list
 
 
 def _quote(text: str, limit: int = 300) -> str:
@@ -370,7 +380,11 @@ def voice_context(project: Project, index: int) -> str:
 
 
 def build_parts(
-    look: ImageLook, prompt: str, current: Path | None = None, context: str = ""
+    look: ImageLook,
+    prompt: str,
+    current: Path | None = None,
+    context: str = "",
+    project_rules: str = "",
 ) -> list[dict]:
     """References first (each labelled), then what to draw."""
     refs = {r.id: r for r in load_refs()}
@@ -406,12 +420,15 @@ def build_parts(
     style = f"\nStyle: {look.style_text.strip()}" if look.style_text.strip() else ""
     told = look.instructions.strip()
     told = f"\nInstructions for every picture (follow them strictly): {told}" if told else ""
+    project_told = project_rules.strip()
+    told += f"\nProject instructions (follow them strictly): {project_told}" if project_told else ""
     story = f"\n{context.strip()}" if context.strip() else ""
     parts.append({
         "text": (
             "Make one picture for a scene of a video.\n"
             f"Scene: {prompt}{style}{told}{story}\n"
             + "".join(f"- {r}\n" for r in rules)
+            + f"- {SAFE_RULES}\n"
             + "- No text, letters, captions, logos, watermarks or borders in the picture.\n"
             "- Fill the whole frame; cinematic, detailed, sharp."
         )
@@ -445,7 +462,7 @@ def generate(
         current = folder / media
     look = project.image_look
     context = voice_context(project, index) if look.follow_voice else ""
-    parts = build_parts(look, scene_prompt(project, index), current, context)
+    parts = build_parts(look, scene_prompt(project, index), current, context, project.instructions)
     (folder / AI_FOLDER).mkdir(parents=True, exist_ok=True)
     made = []
     for _ in range(max(1, min(4, count))):
@@ -496,9 +513,10 @@ def full_prompt(project: Project, index: int) -> str:
         text += f" Style: {look.style_text.strip().rstrip('.')}."
     if look.instructions.strip():
         text += f" {look.instructions.strip().rstrip('.')}."
-    return text + " No text or watermark. " + {
-        "16:9": "Wide 16:9 picture.", "9:16": "Tall 9:16 picture.", "1:1": "Square picture."
-    }[project.formats[0]]  # fmt: skip
+    if project.instructions.strip():
+        text += f" {' '.join(project.instructions.split()).rstrip('.')}."
+    shape = {"16:9": "Wide 16:9 picture.", "9:16": "Tall 9:16 picture.", "1:1": "Square picture."}
+    return clean_prompt(f"{text} {SAFE_SHORT} {shape[project.formats[0]]}")
 
 
 def prompt_sheet(project: Project) -> str:
@@ -578,6 +596,75 @@ def import_pictures(
     return done
 
 
+_NUMBERED = re.compile(
+    r"^\s*[*_#>\-\s]*(?:scene|prompt|image|picture|shot)?\s*#?\s*(\d{1,4})\s*[.):\-\u2013\u2014]\s*(.*)$",
+    re.IGNORECASE,
+)
+_LABEL = re.compile(r"^\s*(?:image\s*)?prompt\s*[:\-]\s*", re.IGNORECASE)
+
+
+def _tidy(text: str) -> str:
+    text = " ".join(text.replace("*", " ").split()).strip(' "\u201c\u201d')
+    return _LABEL.sub("", text).strip()
+
+
+def parse_prompt_list(text: str) -> list[tuple[int | None, str]]:
+    """Picture prompts pasted from a chat: "1. ...", "Scene 2: ..." (a prompt may run over
+    several lines), or paragraphs / one per line. Returns (number or None, prompt)."""
+    lines = [ln for ln in text.replace("\r", "").split("\n")]
+    items: list[tuple[int | None, list[str]]] = []
+    for line in lines:
+        match = _NUMBERED.match(line)
+        if match and match.group(2).strip():
+            items.append((int(match.group(1)), [match.group(2)]))
+        elif items and line.strip() and items[-1][0] is not None:
+            items[-1][1].append(line)  # the prompt goes on
+    numbered = [(n, _tidy(" ".join(parts))) for n, parts in items]
+    if numbered:
+        return [(n, t) for n, t in numbered if t]
+    blocks = [b for b in re.split(r"\n\s*\n", text) if b.strip()]
+    if len(blocks) == 1:  # no blank lines: every line is a prompt
+        blocks = [ln for ln in blocks[0].split("\n") if ln.strip()]
+    return [(None, t) for t in (_tidy(b) for b in blocks) if t]
+
+
+class PromptsApplied(BaseModel):
+    applied: list[int]  # scene numbers (0-based) that got a prompt
+    warnings: list[str] = []
+
+
+def apply_prompt_list(store: ProjectStore, slug: str, text: str, first: int = 0) -> PromptsApplied:
+    """Put pasted prompts on the scenes in order. With numbers ("5. ...") the number
+    is the scene; otherwise the first prompt goes on scene `first`, the next after it..."""
+    project = store.load(slug)
+    items = parse_prompt_list(text)
+    if not items:
+        raise ImageError(
+            "No prompts found: paste one per scene, e.g. \u201c1. A Roman feast\u2026\u201d"
+        )
+    count = len(project.scenes)
+    numbered = all(n is not None for n, _ in items)
+    targets = [(n - 1 if numbered else first + i, t) for i, (n, t) in enumerate(items)]
+    if len({i for i, _ in targets}) != len(targets):
+        raise ImageError("Two prompts have the same number: check the list")
+    outside = [i + 1 for i, _ in targets if not 0 <= i < count]
+    if outside:
+        raise ImageError(
+            f"{len(items)} prompts don't fit: there is no scene {outside[0]} "
+            f"(this video has {count} scenes)"
+        )
+    warnings = []
+    for i, prompt in targets:
+        project.scenes[i].image_prompt = prompt[:2000]
+        if hit := found_blocked(prompt):
+            warnings.append(f"Scene {i + 1} uses a blocked word ({', '.join(hit)}): it is left out")
+    done = [i for i, _ in targets]
+    if (missing := [i + 1 for i in range(count) if i not in done]) and first == 0 and not numbered:
+        warnings.append(f"{len(missing)} scene(s) have no prompt yet (from scene {missing[0]})")
+    store.save(project)
+    return PromptsApplied(applied=done, warnings=warnings)
+
+
 class _Prompts(BaseModel):
     prompts: list[str] = Field(description="One picture prompt per numbered scene, in order")
 
@@ -590,6 +677,8 @@ the narrator speaks that scene's line. Write one picture prompt per scene, in or
   with the SAME words every time (age, face, hair, clothes, colours), and the same
   places the same way. Never rename or redesign them.
 - Follow the user's instructions strictly; they win over everything else.
+- Safe for all audiences: never nudity, anything sexual or suggestive, gore, vulgar
+  or obscene content; people are always fully and modestly dressed.
 - 25-60 words each. No text, captions, logos or watermarks in the pictures."""
 
 PLAN_CHUNK = 30  # scenes per request (long videos are planned in parts)
@@ -609,7 +698,12 @@ def match_prompts(store: ProjectStore, slug: str) -> tuple[Project, str]:
     rules = "".join(f"\n- {r.name}: {r.notes or 'as in its reference picture'}" for r in cast)
     rules = f"\nCharacters and places (use these names and descriptions):{rules}" if rules else ""
     style = f"\nArt style: {look.style_text.strip()}" if look.style_text.strip() else ""
-    told = f"\nInstructions: {look.instructions.strip()}" if look.instructions.strip() else ""
+    told = "\n".join(
+        f"Instructions: {text}"
+        for text in (project.instructions, look.instructions)
+        if text.strip()
+    )
+    told = f"\n{told}" if told else ""
     written: list[str] = []
     used = ""
     for start in range(0, len(project.scenes), PLAN_CHUNK):
@@ -639,7 +733,7 @@ def match_prompts(store: ProjectStore, slug: str) -> tuple[Project, str]:
         written += prompts[: len(part)]
     for scene, prompt in zip(project.scenes, written, strict=True):
         if prompt.strip():
-            scene.image_prompt = prompt[:2000]
+            scene.image_prompt = clean_prompt(prompt)[:2000]
     store.save(project)
     return project, used
 

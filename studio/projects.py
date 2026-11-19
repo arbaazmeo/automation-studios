@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from studio.models import AspectRatio, Project, Scene
+from studio.rules import house_rules
 from studio.timecode import format_timecode, parse_timecode, timecode_from_filename
 
 SUBFOLDERS = ("audio", "images", "captions", "renders", "meta")
@@ -44,13 +45,20 @@ class ProjectStore:
             raise ProjectNotFound(slug)
         return self.root / slug
 
-    def create(self, title: str, formats: list[AspectRatio] | None = None) -> Project:
+    def create(
+        self, title: str, formats: list[AspectRatio] | None = None, instructions: str | None = None
+    ) -> Project:
+        """A new project; its instructions start as a copy of the house rules."""
         base = slugify(title)
         slug, n = base, 2
         while (self.root / slug).exists():
             slug, n = f"{base}-{n}", n + 1
 
-        project = Project(slug=slug, title=title.strip(), formats=formats or ["16:9"])
+        if instructions is None:
+            instructions = house_rules().instructions
+        project = Project(
+            slug=slug, title=title.strip(), formats=formats or ["16:9"], instructions=instructions
+        )
         for sub in SUBFOLDERS:
             (self.root / slug / sub).mkdir(parents=True, exist_ok=True)
         self.save(project)

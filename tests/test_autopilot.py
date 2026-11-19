@@ -129,6 +129,7 @@ def env(tmp_path, monkeypatch):
 
 
 def queue(*items, **options):
+    options.setdefault("review", [])  # (the real default pauses for your OK on the pictures)
     request = BatchRequest(items=list(items), options=JobOptions(**options))
     return [j.id for j in autopilot.add_batch(request)]
 
@@ -333,3 +334,39 @@ def test_the_background_worker_makes_the_videos(env, monkeypatch):
         assert autopilot.get(job_id).state == "done"
     finally:
         autopilot.stop_worker()
+
+
+def test_safety_and_your_instructions_reach_the_script_and_the_pictures(env, monkeypatch, tmp_path):
+    from studio import rules
+
+    rules.save_house_rules(rules.HouseRules(instructions="Old Rome, 60 AD.", blocked=["gladiator"]))
+    seen = {}
+
+    def write(request):
+        seen["notes"] = request.notes
+        return a_draft(), "Fake"
+
+    monkeypatch.setattr(script_writer, "write_script", write)
+    prompts = []
+    real_draw = image_studio.draw
+
+    def draw(parts, aspect, needs_picture_input=False):
+        prompts.append(" ".join(p.get("text", "") for p in parts))
+        return real_draw(parts, aspect, needs_picture_input)
+
+    monkeypatch.setattr(image_studio, "draw", draw)
+    (first,) = queue(JobIn(topic="a topic"), instructions="Same hero in every picture.")
+    (second,) = queue(JobIn(topic="another"))  # no instructions given: the house rules
+    autopilot.run_pending(env.store)
+    one, two = autopilot.get(first), autopilot.get(second)
+    assert env.store.load(one.slug).instructions == "Same hero in every picture."
+    assert env.store.load(two.slug).instructions == "Old Rome, 60 AD."
+    assert "Old Rome, 60 AD." in seen["notes"]  # the writer was told (the second video)
+    assert any("Same hero in every picture." in p and "no nudity" in p for p in prompts)
+
+
+def test_by_default_a_video_stops_for_your_ok_on_the_pictures(env):
+    (job_id,) = [j.id for j in autopilot.add_batch(BatchRequest(items=[JobIn(topic="a topic")]))]
+    autopilot.run_pending(env.store)
+    job = autopilot.get(job_id)
+    assert (job.state, job.step) == ("waiting", "pictures")

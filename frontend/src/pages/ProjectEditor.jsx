@@ -9,6 +9,7 @@ import MediaPanel from "../components/MediaPanel.jsx";
 import RenderPanel from "../components/RenderPanel.jsx";
 import ScenesTable from "../components/ScenesTable.jsx";
 import VoicePanel from "../components/VoicePanel.jsx";
+import InstructionsBox from "../components/InstructionsBox.jsx";
 import { Button } from "../components/ui.jsx";
 import TimelineEditor from "../timeline/TimelineEditor.jsx";
 import { go, href } from "../router.js";
@@ -91,7 +92,13 @@ export default function ProjectEditor({ slug, step = "voice" }) {
       </ol>
 
       <div className="[&>section:first-child]:mt-6">
-        {current.id === "voice" && <VoicePanel key={project.slug} project={project} onChange={setProject} />}
+        {current.id === "voice" && (
+          <>
+            <InstructionsBox slug={project.slug} project={project} onChange={setProject} />
+            <div className="mt-6" />
+            <VoicePanel key={project.slug} project={project} onChange={setProject} />
+          </>
+        )}
         {current.id === "media" && (
           <>
             <MediaPanel project={project} onChange={setProject} />

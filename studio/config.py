@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     cloudflare_account_id: str = ""
     pollinations_api_key: str = ""  # optional: free key from enter.pollinations.ai
 
+    # Google Whisk (through the browser extension) draws all the pictures
+    use_whisk: bool = Field(False, validation_alias="STUDIO_USE_WHISK")
+
     # Free mode: only ever use free services (Groq, Gemini's free tier, Cloudflare,
     # Pollinations), never paid ones like Claude or Gemini's image model
     free_only: bool = Field(False, validation_alias="STUDIO_FREE_ONLY")
@@ -58,7 +61,7 @@ def ffmpeg_found() -> bool:
 KNOWN_NAMES = {
     "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY", "YOUTUBE_API_KEY",
     "ELEVENLABS_API_KEY", "CLOUDFLARE_API_KEY", "CLOUDFLARE_ACCOUNT_ID", "STUDIO_FREE_ONLY",
-    "POLLINATIONS_API_KEY",
+    "POLLINATIONS_API_KEY", "STUDIO_USE_WHISK", "STUDIO_QUEUE_DB",
     "STUDIO_GROQ_MODEL", "STUDIO_CLOUDFLARE_IMAGE_MODEL",
     "STUDIO_HOST", "STUDIO_PORT", "STUDIO_PROJECTS_DIR", "STUDIO_CACHE_DIR",
     "STUDIO_VIDEO_ENCODER", "STUDIO_CLAUDE_MODEL", "STUDIO_GEMINI_MODEL",

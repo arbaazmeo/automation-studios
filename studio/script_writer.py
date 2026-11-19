@@ -122,6 +122,9 @@ Rules for every script:
   picture. Keep recurring characters and places described the same way every time.
 - If a reference script is given, learn its structure, pacing and voice; never copy
   its sentences.
+- Keep everything suitable for all audiences: no sexual content, nudity, gore or vulgar
+  language, in the narration and in every image_prompt. Describe people as fully dressed.
+- Follow the user's instructions strictly: they win over everything else here.
 
 {RUBRIC}"""
 
@@ -146,7 +149,7 @@ def script_prompt(r: ScriptRequest) -> str:
     if r.audience:
         parts.append(f"Audience: {r.audience}")
     if r.notes:
-        parts.append(f"Also: {r.notes}")
+        parts.append(f"Instructions (follow strictly): {r.notes}")
     if r.reference.strip():
         parts.append(
             "Reference script (learn from it, don't copy):\n"

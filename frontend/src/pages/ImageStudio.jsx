@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { api, formatTime, upload } from "../api.js";
+import InstructionsBox from "../components/InstructionsBox.jsx";
 import { Badge, Button, Card, Modal, Notice, PageHeader, input, useTask } from "../components/ui.jsx";
 import { go, href } from "../router.js";
-import { sortPictures } from "./pictureOrder.js";
+import { parsePromptCount, sortPictures } from "./pictureOrder.js";
 
 const KINDS = {
   subject: { label: "Characters", one: "character", hint: "A person, animal or mascot that appears in many scenes", max: 3 },
@@ -210,6 +211,48 @@ function LookCard({ look, refs, setRefs, onChange }) {
   );
 }
 
+// Prompts made in another chat (ChatGPT, Claude…): paste the list, it goes on the scenes in order
+function PromptsBox({ slug, scenes, onApplied }) {
+  const [text, setText] = useState("");
+  const [first, setFirst] = useState(0);
+  const [result, setResult] = useState(null);
+  const { busy, error, run } = useTask();
+  const count = parsePromptCount(text);
+  const apply = () =>
+    run("Putting the prompts on the scenes…", async () => {
+      const done = await api(`/projects/${slug}/image-studio/prompts`, { method: "PUT", body: { text, first } });
+      setResult(done);
+      onApplied();
+    });
+  return (
+    <details className="mb-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-3 text-sm" open={scenes.some((s) => !s.image_prompt)}>
+      <summary className="cursor-pointer font-semibold">📝 Paste image prompts from another chat (kept in order)</summary>
+      <p className="mt-2 text-xs text-slate-400">
+        Paste the list your chat AI wrote: <code>1. …</code>, <code>2. …</code> (or <code>Scene 3: …</code>, or one per paragraph). With numbers, prompt 5 goes on scene 5;
+        without numbers they go on the scenes in order from the scene you choose.
+      </p>
+      <textarea value={text} onChange={(e) => { setText(e.target.value); setResult(null); }} rows={7} placeholder={"1. A Roman soldier with a grey beard and red cloak at a feast, warm candle light\n2. The same soldier carrying a clay jar through a dark kitchen\n3. …"} aria-label="Image prompts" className={`${input} mt-2 w-full`} />
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <label className="text-xs text-slate-400">
+          First prompt goes on{" "}
+          <select value={first} onChange={(e) => setFirst(Number(e.target.value))} className={`${input} ml-1`}>
+            {scenes.map((sc) => <option key={sc.index} value={sc.index}>Scene {sc.index + 1}</option>)}
+          </select>
+          <span className="ml-1 text-slate-500">(when there are no numbers)</span>
+        </label>
+        <Button variant="primary" size="sm" disabled={!count || Boolean(busy)} onClick={apply}>
+          ✓ Put {count || ""} prompt{count === 1 ? "" : "s"} on the scenes
+        </Button>
+        <span className="text-xs text-slate-500">{count} found · {scenes.length} scenes</span>
+        {busy && <span className="text-xs text-slate-400">{busy}</span>}
+      </div>
+      {result && <p className="mt-2 text-xs text-emerald-300">✓ {result.applied.length} prompts placed (scenes {result.applied.map((i) => i + 1).join(", ")}).</p>}
+      {result?.warnings.map((w) => <p key={w} className="mt-1 text-xs text-amber-300">⚠ {w}</p>)}
+      {error && <p className="mt-2 text-xs text-red-400">{error}</p>}
+    </details>
+  );
+}
+
 function SceneCard({ slug, scene, aspect, busy, onGenerate, onApprove, onPrompt, onCopy }) {
   const [prompt, setPrompt] = useState(scene.image_prompt);
   const [count, setCount] = useState(1);
@@ -354,6 +397,14 @@ export default function ImageStudio({ slug }) {
         subtitle="A picture for every scene, all in one look: your characters, your setting, your art style."
         actions={status && <>{status.free_only && <Badge tone="green">💸 Free mode</Badge>}{status.services.map((s, i) => <Badge key={s} tone={i ? "sky" : "green"}>{i ? `${s} backup` : `${s} ✓`}</Badge>)}</>}
       />
+      {status && status.services[0] === "Whisk" && (
+        <div className="mb-6">
+          <Notice tone="info">
+            🌸 Pictures are made by <b>Google Whisk</b> through the browser extension, one at a time, in your own Whisk. Keep the Whisk tab open.{" "}
+            <a href={href("/settings")} className="underline">Settings</a> shows if it's connected.
+          </Notice>
+        </div>
+      )}
       {status && status.services[0] === "Pollinations" && (
         <div className="mb-6">
           <Notice tone="info">
@@ -399,10 +450,12 @@ export default function ImageStudio({ slug }) {
       )}
       {data && (
         <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
-          <div>
+          <div className="space-y-6">
+            <InstructionsBox slug={slug} compact />
             <LookCard look={data.look} refs={refs} setRefs={setRefs} onChange={setLook} />
           </div>
           <div className="min-w-0">
+            <PromptsBox slug={slug} scenes={data.scenes} onApplied={load} />
             <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-slate-800 bg-slate-900/60 p-3">
               {running ? (
                 <>

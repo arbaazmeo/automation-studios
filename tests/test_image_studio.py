@@ -399,3 +399,78 @@ def test_long_videos_are_planned_in_parts(setup, monkeypatch):
     assert "Prompts already written" in asked[1] and "30. Picture 1-29" in asked[1]
     prompts = [s.image_prompt for s in store.load("pictures").scenes]
     assert prompts[0] == "Picture 1-0" and prompts[64] == "Picture 3-4"
+
+
+def test_house_rules_and_the_block_list(setup):
+    http, store, fake = setup
+    from studio import rules
+
+    saved = http.put(
+        "/api/rules",
+        json={"instructions": " Same hero. ", "blocked": ["Gore", " blood ", "gore", ""]},
+    ).json()
+    assert saved["house"] == {"instructions": "Same hero.", "blocked": ["blood", "Gore"]}
+    assert "no nudity" in saved["safe_rules"]
+    assert http.get("/api/rules").json()["house"]["instructions"] == "Same hero."
+    assert rules.clean_prompt("A goreish Gore scene with BLOOD, ok") == "A goreish scene with , ok"
+    assert rules.found_blocked("some blood here") == ["blood"]
+    # a new project starts with the house rules; the box can be changed per project
+    new = http.post("/api/projects", json={"title": "Rules test", "formats": ["16:9"]}).json()
+    assert new["instructions"] == "Same hero."
+    changed = http.patch(f"/api/projects/{new['slug']}", json={"instructions": "Night only."})
+    assert changed.json()["instructions"] == "Night only."
+
+    # blocked words never reach a picture prompt; the project's rules and safety do
+    project = store.load("pictures")
+    project.instructions = "Always at night."
+    store.save(project)
+    http.put(
+        "/api/projects/pictures/image-studio/prompt", json={"index": 0, "prompt": "Gore feast"}
+    )
+    http.post("/api/projects/pictures/image-studio/generate", json={"index": 0})
+    text = fake.calls[-1][1]["contents"][0]["parts"][-1]["text"]
+    assert "Gore" not in text and "feast" in text
+    assert "Always at night." in text and "no nudity" in text
+    sheet = http.get("/api/projects/pictures/image-studio/prompts").json()["prompts"][0]
+    assert "Always at night." in sheet and "Safe for all audiences" in sheet and "Gore" not in sheet
+
+
+def test_prompt_lists_pasted_from_a_chat(setup):
+    http, store, fake = setup
+    parse = image_studio.parse_prompt_list
+    chat = (
+        "Here are your prompts:\n\n**1. Prompt:** A Roman feast, dormice on silver plates,\n"
+        "warm candle light\n2) “A clay jar in a dark kitchen”\n\nScene 3 - A party\n"
+    )
+    assert parse(chat) == [
+        (1, "A Roman feast, dormice on silver plates, warm candle light"),
+        (2, "A clay jar in a dark kitchen"),
+        (3, "A party"),
+    ]
+    assert parse("First picture\n\nSecond picture") == [
+        (None, "First picture"),
+        (None, "Second picture"),
+    ]
+    assert parse("one\ntwo\nthree") == [(None, "one"), (None, "two"), (None, "three")]
+    assert parse("   \n") == []
+
+    url = "/api/projects/pictures/image-studio/prompts"
+    done = http.put(url, json={"text": "1. Feast\n2. Jars"}).json()
+    assert done["applied"] == [0, 1] and done["warnings"] == []
+    assert [s.image_prompt for s in store.load("pictures").scenes] == ["Feast", "Jars"]
+    # numbers are the scenes: prompt 2 only changes scene 2
+    http.put(url, json={"text": "2. Only the second"})
+    assert [s.image_prompt for s in store.load("pictures").scenes] == ["Feast", "Only the second"]
+    # no numbers: from the chosen scene on; a warning for scenes left without one
+    http.put(url, json={"text": "Alpha\n\nBeta", "first": 0})
+    assert [s.image_prompt for s in store.load("pictures").scenes] == ["Alpha", "Beta"]
+    short = http.put(url, json={"text": "Gamma"}).json()
+    assert "1 scene(s) have no prompt" in short["warnings"][0]
+    # refusals
+    too_many = http.put(url, json={"text": "1. a\n2. b\n3. c"})
+    assert too_many.status_code == 400 and "no scene 3" in too_many.json()["detail"]
+    assert http.put(url, json={"text": "1. a\n1. b"}).status_code == 400
+    assert http.put(url, json={"text": " "}).status_code == 400
+    http.put("/api/rules", json={"blocked": ["nude"]})
+    warned = http.put(url, json={"text": "1. A nude statue"}).json()
+    assert "blocked word" in warned["warnings"][0]

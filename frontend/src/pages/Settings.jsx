@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 
 import { api } from "../api.js";
 import { Badge, Button, Card, Notice, PageHeader, input, useTask } from "../components/ui.jsx";
+import HouseRulesCard from "../components/HouseRulesCard.jsx";
+import WhiskCard from "../components/WhiskCard.jsx";
 
 const KEYS = [
   { id: "groq", name: "Groq", use: "FREE: script writer + captions for imported voiceovers", link: "https://console.groq.com/keys", free: true },
@@ -120,6 +122,9 @@ export default function Settings({ health }) {
             tried automatically.
           </p>
         </Card>
+
+        <HouseRulesCard />
+        <WhiskCard />
 
         <Card title="API keys" subtitle="Saved in the .env file on this computer only. Never share them or show them in screenshots.">
           {KEYS.map((k) => (

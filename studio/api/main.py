@@ -18,11 +18,13 @@ from studio.api import (
     image_api,
     projects,
     queue_api,
+    rules_api,
     script_api,
     settings_api,
     system,
     timeline,
     voices,
+    whisk_api,
 )
 from studio.config import check_env_file, ffmpeg_found, reload_settings, settings
 from studio.effects import FX, MOTIONS, TEMPLATES, available_transitions
@@ -57,6 +59,8 @@ app.include_router(export_api.router)
 app.include_router(script_api.router)
 app.include_router(image_api.router)
 app.include_router(queue_api.router)
+app.include_router(rules_api.router)
+app.include_router(whisk_api.router)
 
 log = logging.getLogger("studio")
 

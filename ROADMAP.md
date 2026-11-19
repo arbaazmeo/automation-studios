@@ -342,6 +342,17 @@ templates, names or artwork.
   an earlier video; no music found = a warning, not a failure
 - **Done when:** you queue 10 topics at night and have 10 videos in the morning
 
+### Phase 13b — Instructions, safety and Google Whisk ✅ (added after Phase 13)
+- ✅ "Instructions for this video" box on every project (Script & voice step, Image Studio,
+  and per batch); new projects start with your **house rules** (Settings)
+- ✅ Safe-content rules always on (script writer, picture prompts, pictures, Pollinations'
+  `safe` filter) + a block list of words that never reach a picture prompt
+- ✅ Automatic videos stop for your OK on the pictures by default
+- ✅ "Paste image prompts from another chat": numbered lists go on the scenes in order
+- ✅ Google Whisk through a browser extension (`extension/whisk`): the user's own Whisk
+  makes every picture (Image Studio, Draw all, Autopilot). Unofficial and untested against
+  the live Whisk page: the selectors may need tuning
+
 ### Phase 14 — Competitor Intelligence v2
 - Port StudioFlow's channel analysis; snapshots over time; outlier videos → topic ideas
 

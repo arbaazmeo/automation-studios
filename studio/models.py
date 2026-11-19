@@ -276,6 +276,9 @@ class Project(BaseModel):
     texts: list[TextClip] = Field(default_factory=list, description="Titles and labels")
     cover: Cover = Field(default_factory=Cover)
     image_look: ImageLook = Field(default_factory=ImageLook)
+    instructions: str = Field(
+        "", max_length=4000, description="Rules for this video (script, prompts and pictures)"
+    )
 
     @field_validator("scenes")
     @classmethod

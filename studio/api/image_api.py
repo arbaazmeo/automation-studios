@@ -222,6 +222,21 @@ def prompt_sheet(slug: str, store: Store) -> PromptSheet:
     )
 
 
+class PromptList(BaseModel):
+    text: str = Field(max_length=200_000)
+    first: int = Field(0, ge=0, description="Scene (0 = the first) the first prompt goes on")
+
+
+@router.put("/projects/{slug}/image-studio/prompts")
+def apply_prompts(slug: str, body: PromptList, store: Store) -> studio.PromptsApplied:
+    """Prompts pasted from another chat, put on the scenes in order."""
+    _load(store, slug)
+    try:
+        return studio.apply_prompt_list(store, slug, body.text, body.first)
+    except ImageError as err:
+        raise _fail(err) from None
+
+
 @router.post("/projects/{slug}/image-studio/import")
 def import_pictures(
     slug: str,

@@ -1,0 +1,39 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { font: 13px/1.4 system-ui, sans-serif; width: 340px; margin: 0; padding: 14px; background: #0b1220; color: #e2e8f0; }
+      h1 { font-size: 14px; margin: 0 0 10px; }
+      .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+      .dot { width: 9px; height: 9px; border-radius: 50%; background: #64748b; }
+      .ok { background: #34d399; } .bad { background: #f87171; }
+      input[type=text], textarea { width: 100%; box-sizing: border-box; background: #020617; color: inherit; border: 1px solid #334155; border-radius: 6px; padding: 5px 7px; font: inherit; }
+      button { background: #1e293b; color: inherit; border: 1px solid #334155; border-radius: 6px; padding: 5px 9px; cursor: pointer; }
+      button:hover { border-color: #64748b; }
+      #log { max-height: 110px; overflow: auto; font: 11px/1.5 ui-monospace, monospace; color: #94a3b8; white-space: pre-wrap; margin-top: 8px; }
+      details { margin-top: 10px; } summary { cursor: pointer; color: #94a3b8; }
+      small { color: #94a3b8; display: block; margin-top: 4px; }
+      label.sw { display: flex; gap: 8px; align-items: center; }
+    </style>
+  </head>
+  <body>
+    <h1>Automation Studios for Google Whisk</h1>
+    <label class="sw"><input type="checkbox" id="enabled" /> Make the app's pictures in Whisk</label>
+    <div class="row"><span class="dot" id="appDot"></span><span id="appText">The app…</span></div>
+    <div class="row"><span class="dot" id="tabDot"></span><span id="tabText">A Whisk tab…</span></div>
+    <small>Keep a Whisk tab open (labs.google/fx/tools/whisk) and stay signed in to your own Google account. The pictures use your own Whisk plan.</small>
+    <div id="log"></div>
+    <details>
+      <summary>Advanced</summary>
+      <div class="row"><input type="text" id="server" placeholder="http://127.0.0.1:7870" /></div>
+      <small>Only change the CSS selectors if the extension can't find things on the Whisk page.</small>
+      <div class="row"><input type="text" id="selPrompt" placeholder="Prompt box selector" /></div>
+      <div class="row"><input type="text" id="selGenerate" placeholder="Generate button selector" /></div>
+      <div class="row"><input type="text" id="selResult" placeholder="Result picture selector" /></div>
+      <div class="row"><button id="check">Check the Whisk page</button><button id="fill">Type a test prompt</button></div>
+      <textarea id="report" rows="6" placeholder="What the extension sees on the Whisk page appears here" readonly></textarea>
+    </details>
+    <script src="popup.js"></script>
+  </body>
+</html>

@@ -38,6 +38,7 @@ from studio.models import AspectRatio, AudioClip
 from studio.music_library import LibraryError, download, search
 from studio.projects import ProjectNotFound, ProjectStore
 from studio.render import render_project
+from studio.rules import house_rules
 from studio.script_project import draft_to_project
 from studio.storage import check_folder, clean_file_name, free_space, is_disk_full, nice_size
 from studio.voice_catalog import all_voices, detect_language, suggest_voices
@@ -66,13 +67,18 @@ class JobOptions(BaseModel):
     language: str = Field("English", max_length=40)
     tone: str = Field("engaging", max_length=80)
     notes: str = Field("", max_length=2000, description="Anything else the writer should know")
+    instructions: str | None = Field(
+        None, max_length=4000, description="Rules for these videos; None = your house rules"
+    )
     formats: list[AspectRatio] = Field(default_factory=lambda: ["9:16"], min_length=1)
     voice: str | None = Field(None, description="None: the best voice for the language")
     template: str | None = Field(None, description="A theme from the Style tab")
     image_style: str = Field("", max_length=1000, description="The art style, in words")
     captions: bool = True
     music: str = Field("", max_length=120, description="Search words for free music; '' = none")
-    review: list[Checkpoint] = Field(default_factory=list, description="Pause for your OK")
+    review: list[Checkpoint] = Field(
+        default_factory=lambda: ["pictures"], description="Pause for your OK"
+    )
     export_folder: str | None = Field(None, description="Where to save the videos")
 
 
@@ -333,7 +339,7 @@ def _step_script(job: Job, store: ProjectStore, token: CancelToken, note: Note) 
     o = job.options
     if job.kind == "script":
         note("Splitting the script into scenes…")
-        project = store.create(job.title, o.formats)
+        project = store.create(job.title, o.formats, o.instructions)
         _set(job.id, slug=project.slug)
         try:
             set_script(store, project.slug, job.script)
@@ -341,9 +347,10 @@ def _step_script(job: Job, store: ProjectStore, token: CancelToken, note: Note) 
             raise AutopilotError(f"The script can't be used: {err}") from None
     else:
         note("The AI is writing the script…")
+        told = o.instructions if o.instructions is not None else house_rules().instructions
         request = script_writer.ScriptRequest(
             topic=job.topic, language=o.language, tone=o.tone, seconds=o.seconds,
-            format=o.kind, notes=o.notes,
+            format=o.kind, notes=f"{told}\n{o.notes}".strip()[:2000],
         )  # fmt: skip
         error = None
         for attempt in range(2):
@@ -357,7 +364,7 @@ def _step_script(job: Job, store: ProjectStore, token: CancelToken, note: Note) 
         else:
             raise AutopilotError(f"The script couldn't be written: {error}")
         try:
-            project = draft_to_project(store, draft, o.formats)
+            project = draft_to_project(store, draft, o.formats, instructions=o.instructions)
         except ValueError as err:
             raise AutopilotError(f"The script can't be used: {err}") from None
         _set(job.id, slug=project.slug, title=draft.title[:200] or job.title)

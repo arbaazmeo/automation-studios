@@ -61,6 +61,7 @@ class ImportRequest(BaseModel):
 class ProjectChanges(BaseModel):
     title: str | None = Field(None, min_length=1, max_length=200)
     formats: list[AspectRatio] | None = Field(None, min_length=1)
+    instructions: str | None = Field(None, max_length=4000)
 
 
 class TimingsRequest(BaseModel):
@@ -177,6 +178,8 @@ def change_project(slug: str, body: ProjectChanges, store: Store) -> Project:
         project.title = body.title
     if body.formats is not None:
         project.formats = list(dict.fromkeys(body.formats))
+    if body.instructions is not None:
+        project.instructions = body.instructions.strip()
     store.save(project)
     return project
 
