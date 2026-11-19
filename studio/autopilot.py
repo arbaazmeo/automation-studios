@@ -176,6 +176,13 @@ def _run(sql: str, args: tuple = ()) -> list[sqlite3.Row]:
         return rows
 
 
+def _insert(sql: str, args: tuple) -> int:
+    with _lock, closing(_connect()) as db:
+        cursor = db.execute(sql, args)
+        db.commit()
+        return cursor.lastrowid
+
+
 def _job(row: sqlite3.Row) -> Job:
     data = dict(row)
     for key in _JSON:
@@ -224,13 +231,13 @@ def add_batch(request: BatchRequest) -> list[Job]:
         first_line = next((ln.strip() for ln in script.splitlines() if ln.strip()), "")
         title = (item.title.strip() or topic or first_line)[:200]
         now = _now()
-        rows = _run(
+        job_id = _insert(
             "INSERT INTO jobs (title, topic, kind, script, options, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
             (title, topic, "script" if script else "topic", script,
              json.dumps(options.model_dump()), now, now),
         )  # fmt: skip
-        made.append(get(rows[0]["id"]))
+        made.append(get(job_id))
     ensure_worker()
     return made
 
@@ -272,8 +279,10 @@ def remove(job_id: int) -> None:
 
 
 def clear_finished() -> int:
-    rows = _run("DELETE FROM jobs WHERE state IN ('done', 'cancelled') RETURNING id")
-    return len(rows)
+    gone = [j for j in jobs() if j.state in ("done", "cancelled")]
+    for job in gone:
+        _run("DELETE FROM jobs WHERE id = ?", (job.id,))
+    return len(gone)
 
 
 def _require(job_id: int) -> Job:

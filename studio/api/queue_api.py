@@ -28,8 +28,11 @@ def _bad(err: Exception) -> HTTPException:
 
 @router.get("")
 def queue() -> QueueView:
+    listed = autopilot.jobs()
+    if any(j.state == "queued" for j in listed):
+        autopilot.ensure_worker()  # (in case the worker stopped: it is started again)
     return QueueView(
-        jobs=[view(j) for j in autopilot.jobs()],
+        jobs=[view(j) for j in listed],
         writers=[p.name for p in script_writer.providers()],
     )
 
