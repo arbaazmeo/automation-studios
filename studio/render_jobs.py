@@ -44,6 +44,7 @@ class RenderStatus(BaseModel):
 _statuses: dict[str, RenderStatus] = {}
 _lock = threading.Lock()
 _one_at_a_time = threading.Semaphore(1)
+RENDER_LOCK = _one_at_a_time  # (the autopilot waits for its turn on the same lock)
 
 
 _tokens: dict[str, CancelToken] = {}  # how to stop each project's running job
@@ -129,7 +130,7 @@ def forget_export(folder: Path, path: Path) -> None:
     (folder / EXPORTS_FILE).write_text(json.dumps(keep, indent=1), encoding="utf-8")
 
 
-def _remember_export(folder: Path, output: Path) -> None:
+def remember_export(folder: Path, output: Path) -> None:
     if output.resolve().is_relative_to(folder.resolve()):
         return  # inside the project: listed anyway
     keep = [str(output)] + [str(p) for p in recorded_exports(folder) if p != output]
@@ -157,7 +158,7 @@ def _run(
                 project, folder, aspect, quality, on_progress=progress, output=target,
                 cancel=token,
             )  # fmt: skip
-            _remember_export(folder, output)
+            remember_export(folder, output)
             inside = output.resolve().is_relative_to(folder.resolve())
             _update(
                 slug,
@@ -231,7 +232,7 @@ def _run_export(
             )
             main = made.get("video") or next(iter(made.values()))
             if "video" in made:
-                _remember_export(folder, made["video"])
+                remember_export(folder, made["video"])
             _update(
                 slug, state="done", output=str(main.resolve()), output_full=str(main.resolve()),
                 folder=str(target), outputs={k: str(v.resolve()) for k, v in made.items()},

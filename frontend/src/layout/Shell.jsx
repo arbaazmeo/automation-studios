@@ -14,7 +14,7 @@ export const NAV = [
   { section: "AI tools" },
   { id: "script-writer", label: "Script Writer", icon: "✎" },
   { id: "image-studio", label: "Image Studio", icon: "▣" },
-  { id: "soon/autopilot", label: "Batch & Autopilot", icon: "⟳", soon: true },
+  { id: "autopilot", label: "Batch & Autopilot", icon: "⟳" },
   { id: "soon/competitors", label: "Competitor Intel", icon: "◎", soon: true },
   { id: "soon/publishing", label: "Publishing", icon: "⇪", soon: true },
 ];

@@ -3,19 +3,21 @@
 import json
 import logging
 import mimetypes
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from studio import __version__
+from studio import __version__, autopilot
 from studio.api import (
     audio,
     captions,
     export_api,
     image_api,
     projects,
+    queue_api,
     script_api,
     settings_api,
     system,
@@ -36,7 +38,14 @@ FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 # without this the animated stickers would be sent as "application/octet-stream"
 mimetypes.add_type("image/apng", ".apng")
 
-app = FastAPI(title="Automation Studios", version=__version__)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    autopilot.recover()  # videos that were being made when the app closed carry on
+    yield
+
+
+app = FastAPI(title="Automation Studios", version=__version__, lifespan=lifespan)
 app.include_router(projects.router)
 app.include_router(voices.router)
 app.include_router(captions.router)
@@ -47,6 +56,7 @@ app.include_router(system.router)
 app.include_router(export_api.router)
 app.include_router(script_api.router)
 app.include_router(image_api.router)
+app.include_router(queue_api.router)
 
 log = logging.getLogger("studio")
 

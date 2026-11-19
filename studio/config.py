@@ -19,6 +19,8 @@ class Settings(BaseSettings):
 
     # Where video projects are stored
     projects_dir: Path = Field(Path("projects"), validation_alias="STUDIO_PROJECTS_DIR")
+    # The list of videos waiting to be made (Batch & Autopilot)
+    queue_db: Path = Field(Path("queue.db"), validation_alias="STUDIO_QUEUE_DB")
     # Re-creatable files such as voice previews
     cache_dir: Path = Field(Path(".cache"), validation_alias="STUDIO_CACHE_DIR")
 

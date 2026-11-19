@@ -27,3 +27,4 @@ library/
 .idea/
 Thumbs.db
 .DS_Store
+*.db-journal

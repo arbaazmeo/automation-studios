@@ -328,10 +328,18 @@ templates, names or artwork.
   Pollinations (no account); Gemini's image model only when free mode is off
 - ✅ Each service falls back to the next when busy, out of free quota or unreachable
 
-### Phase 13 — Batch & Autopilot
-- Job queue stored in SQLite: line up many renders/voiceovers, live progress, cancel, retry
-- Folder of scripts/topics → queued videos, resume after crash
-- Autopilot: topic → script → voice → images → captions → music → render, with checkpoints
+### Phase 13 — Batch & Autopilot ✅
+- ✅ Job queue stored in SQLite (`queue.db`): many videos lined up, live progress per step,
+  Stop, Try again from the failed step (finished steps are never repeated), remove / clear
+- ✅ Batch: one topic per line (the AI writes each script) or script files / pasted
+  scripts (`---` between videos); one set of options for the whole batch (shape, length,
+  language, voice, theme, art style, captions, music, where to save)
+- ✅ Autopilot: script → voice → pictures → captions → music → render, on the free services
+  (Groq / Gemini scripts, Cloudflare / Pollinations pictures, free music library)
+- ✅ Checkpoints: optionally pause for your OK after the script or the pictures; the queue
+  moves on to the next video meanwhile
+- ✅ Resumes after the app closes or crashes; one video at a time; never overwrites
+  an earlier video; no music found = a warning, not a failure
 - **Done when:** you queue 10 topics at night and have 10 videos in the morning
 
 ### Phase 14 — Competitor Intelligence v2

@@ -1,12 +1,11 @@
 """The AI Script Writer page: ideas, scripts, viral scores, and scripts → projects."""
 
-import json
-
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from studio.api.projects import Store, _load
 from studio.models import AspectRatio, Project
+from studio.script_project import draft_to_project
 from studio.script_writer import (
     IdeaList,
     IdeasRequest,
@@ -20,7 +19,6 @@ from studio.script_writer import (
     suggest_ideas,
     write_script,
 )
-from studio.voiceover import set_script
 
 router = APIRouter(prefix="/api/script", tags=["script writer"])
 
@@ -95,27 +93,9 @@ def to_project(body: ToProject, store: Store) -> Project:
     """A finished script becomes a project: one scene per script scene, each with its
     narration and picture prompt; title, description and tags are kept for publishing,
     the thumbnail text goes on the cover. Next step: make the voiceover."""
-    draft = body.draft
     if body.slug:
-        project = _load(store, body.slug)
-    else:
-        project = store.create(draft.title[:200] or "AI script", body.formats)
-    slug = project.slug
+        _load(store, body.slug)
     try:
-        project = set_script(store, slug, "\n\n".join(s.narration.strip() for s in draft.scenes))
+        return draft_to_project(store, body.draft, body.formats, body.slug)
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err)) from None
-    for scene, written in zip(project.scenes, draft.scenes, strict=False):
-        scene.image_prompt = written.image_prompt
-    if not project.cover.text and draft.thumbnail_text:
-        project.cover.text = draft.thumbnail_text.upper()
-    store.save(project)
-    meta = store.folder(slug) / "meta"
-    meta.mkdir(exist_ok=True)
-    publish = {
-        "title": draft.title, "description": draft.description, "tags": draft.tags,
-        "thumbnail_text": draft.thumbnail_text, "hook": draft.hook,
-        "viral_score": draft.score.total,
-    }  # fmt: skip
-    (meta / "publish.json").write_text(json.dumps(publish, indent=1, ensure_ascii=False), "utf-8")
-    return project
