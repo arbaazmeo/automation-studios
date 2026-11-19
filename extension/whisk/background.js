@@ -21,9 +21,30 @@ async function note(text, extra = {}) {
   await chrome.storage.local.set({ log: log.slice(0, 40), status: { ...status, ...extra } });
 }
 
+// Google pages open in this browser (Whisk lives on labs.google; it may also open under
+// another Google address, or inside "Flow")
+const isGoogle = (url) => {
+  try {
+    const u = new URL(url || "");
+    return u.protocol === "https:" && (u.hostname === "labs.google" || u.hostname.endsWith(".google") || u.hostname.endsWith(".google.com"));
+  } catch {
+    return false;
+  }
+};
+
+async function googleTabs() {
+  return (await chrome.tabs.query({})).filter((t) => isGoogle(t.url));
+}
+
 async function whiskTab() {
-  const tabs = await chrome.tabs.query({ url: ["https://labs.google/*"] });
-  return tabs.find((t) => /whisk/i.test(t.url ?? "")) ?? null;
+  const tabs = await googleTabs();
+  return tabs.find((t) => /whisk/i.test(t.url)) ?? tabs.find((t) => /labs\.google\/fx/i.test(t.url)) ?? null;
+}
+
+async function seenTabs() {
+  const tabs = await googleTabs();
+  if (!tabs.length) return "I can see no Google tabs: is Whisk open in this same browser and profile (not a private window)?";
+  return `Google tabs I can see: ${tabs.map((t) => t.url.replace(/^https:\/\//, "").slice(0, 60)).join(", ")}`;
 }
 
 async function askTab(tab, message) {
@@ -48,8 +69,9 @@ async function handle(s, job) {
     send(s, `${job.id}/error`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message }) });
   const tab = await whiskTab();
   if (!tab) {
-    await note("No Whisk tab is open: open labs.google/fx/tools/whisk");
-    await report("no Whisk tab is open in the browser");
+    const seen = await seenTabs();
+    await note(`No Whisk tab found. ${seen}`);
+    await report(`no Whisk tab found. ${seen}`);
     return;
   }
   await note(`Making: ${job.prompt.slice(0, 70)}…`, { tab: true, working: true });

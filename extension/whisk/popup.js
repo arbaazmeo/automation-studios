@@ -4,9 +4,17 @@ const DEFAULTS = { enabled: true, server: "http://127.0.0.1:7870", selectors: {}
 async function selectors() {
   return { prompt: $("selPrompt").value.trim(), generate: $("selGenerate").value.trim(), result: $("selResult").value.trim() };
 }
+const isGoogle = (url) => {
+  try {
+    const u = new URL(url || "");
+    return u.protocol === "https:" && (u.hostname === "labs.google" || u.hostname.endsWith(".google") || u.hostname.endsWith(".google.com"));
+  } catch {
+    return false;
+  }
+};
 async function whiskTab() {
-  const tabs = await chrome.tabs.query({ url: ["https://labs.google/*"] });
-  return tabs.find((t) => /whisk/i.test(t.url ?? "")) ?? tabs[0] ?? null;
+  const tabs = (await chrome.tabs.query({})).filter((t) => isGoogle(t.url));
+  return tabs.find((t) => /whisk/i.test(t.url)) ?? tabs.find((t) => /labs\.google\/fx/i.test(t.url)) ?? null;
 }
 function paint({ status = {}, log = [] }) {
   $("appDot").className = `dot ${status.app ? "ok" : "bad"}`;
