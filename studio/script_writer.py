@@ -243,11 +243,12 @@ class Groq:
         self.api_key, self.model = api_key, model
 
     def _post(self, body: dict) -> dict:
+        headers = {"Content-Type": "application/json", "User-Agent": USER_AGENT}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
         request = urllib.request.Request(
-            self.URL, data=json.dumps(body).encode(), method="POST",
-            headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}",
-                     "User-Agent": USER_AGENT},
-        )  # fmt: skip
+            self.URL, data=json.dumps(body).encode(), method="POST", headers=headers
+        )
         with urllib.request.urlopen(request, timeout=300) as response:
             return json.loads(response.read())
 
@@ -279,21 +280,34 @@ class Groq:
                     detail = err.read().decode("utf-8", "replace")
                     if err.code == 401:
                         raise ScriptError(
-                            "Groq didn't accept your API key: check it in Settings"
+                            f"{self.name} didn't accept your API key: check it in Settings"
                         ) from None
-                    last = f"Groq error ({err.code}): {error_detail(detail)}"
+                    last = f"{self.name} error ({err.code}): {error_detail(detail)}"
                     if err.code == 400 and json_schema:
                         continue  # this model can't do json_schema: try plain JSON
                     if err.code in (404, 413, 429) or "model" in detail:
                         break  # this model is unavailable or its free limit is used up: next one
                     raise ScriptError(last) from None
                 except (urllib.error.URLError, TimeoutError):
-                    raise ScriptError("Can't reach Groq: check your internet connection") from None
+                    raise ScriptError(
+                        f"Can't reach {self.name}: check your connection (and that it is running)"
+                    ) from None
                 except (ValidationError, KeyError, IndexError, json.JSONDecodeError):
-                    last = "Groq's answer wasn't a usable script"
+                    last = f"{self.name}'s answer wasn't a usable script"
         if "429" in last:
-            last = "Groq's free limit is used up for now: try again later"
+            last = f"{self.name}'s limit is used up for now: try again later"
         raise ScriptError(last)
+
+
+class Gateway(Groq):
+    """Any OpenAI-compatible gateway (OmniRoute, LiteLLM, OpenRouter...): you choose the address."""
+
+    name = "Gateway"
+
+    def __init__(self, url: str, api_key: str, model: str):
+        super().__init__(api_key, model or "auto")
+        self.URL = url.rstrip("/") + "/chat/completions"
+        self.BACKUP_MODEL = self.model  # the gateway does its own fallback
 
 
 class Gemini:
@@ -344,6 +358,10 @@ def providers() -> list[Provider]:
             found.append(Claude(settings.anthropic_api_key, settings.claude_model))
         except ScriptError:
             pass  # the package isn't installed: Gemini (if set up) still works
+    if settings.gateway_url:  # your own gateway (e.g. OmniRoute): it does its own fallback
+        found.append(
+            Gateway(settings.gateway_url, settings.gateway_api_key, settings.gateway_model)
+        )
     if settings.groq_api_key:  # free tier
         found.append(Groq(settings.groq_api_key, settings.groq_model))
     if settings.gemini_api_key:  # free tier for text (within its daily limits)

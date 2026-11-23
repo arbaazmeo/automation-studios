@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Badge, Button, Card, Notice, PageHeader, input, useTask } from "../components/ui.jsx";
 import HouseRulesCard from "../components/HouseRulesCard.jsx";
+import GatewayCard from "../components/GatewayCard.jsx";
 import WhiskCard from "../components/WhiskCard.jsx";
 
 const KEYS = [
@@ -125,6 +126,7 @@ export default function Settings({ health }) {
 
         <HouseRulesCard />
         <WhiskCard />
+        <GatewayCard keyIsSet={!!status.gateway} onSaveKey={save} />
 
         <Card title="API keys" subtitle="Saved in the .env file on this computer only. Never share them or show them in screenshots.">
           {KEYS.map((k) => (

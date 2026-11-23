@@ -34,6 +34,16 @@ class Settings(BaseSettings):
     cloudflare_account_id: str = ""
     pollinations_api_key: str = ""  # optional: free key from enter.pollinations.ai
 
+    # An OpenAI-compatible AI gateway (OmniRoute, LiteLLM, OpenRouter...): scripts, prompts,
+    # and optionally pictures go through it. The key is optional for local gateways.
+    gateway_url: str = Field(
+        "", validation_alias="STUDIO_GATEWAY_URL"
+    )  # e.g. http://localhost:20128/v1
+    gateway_api_key: str = Field("", validation_alias="GATEWAY_API_KEY")
+    gateway_model: str = Field("auto", validation_alias="STUDIO_GATEWAY_MODEL")
+    gateway_images: bool = Field(False, validation_alias="STUDIO_GATEWAY_IMAGES")
+    gateway_image_model: str = Field("", validation_alias="STUDIO_GATEWAY_IMAGE_MODEL")
+
     # Google Whisk (through the browser extension) draws all the pictures
     use_whisk: bool = Field(False, validation_alias="STUDIO_USE_WHISK")
 
@@ -61,7 +71,9 @@ def ffmpeg_found() -> bool:
 KNOWN_NAMES = {
     "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY", "YOUTUBE_API_KEY",
     "ELEVENLABS_API_KEY", "CLOUDFLARE_API_KEY", "CLOUDFLARE_ACCOUNT_ID", "STUDIO_FREE_ONLY",
-    "POLLINATIONS_API_KEY", "STUDIO_USE_WHISK", "STUDIO_QUEUE_DB",
+    "POLLINATIONS_API_KEY", "STUDIO_USE_WHISK", "STUDIO_QUEUE_DB", "STUDIO_GATEWAY_URL",
+    "GATEWAY_API_KEY",
+    "STUDIO_GATEWAY_MODEL", "STUDIO_GATEWAY_IMAGES", "STUDIO_GATEWAY_IMAGE_MODEL",
     "STUDIO_GROQ_MODEL", "STUDIO_CLOUDFLARE_IMAGE_MODEL",
     "STUDIO_HOST", "STUDIO_PORT", "STUDIO_PROJECTS_DIR", "STUDIO_CACHE_DIR",
     "STUDIO_VIDEO_ENCODER", "STUDIO_CLAUDE_MODEL", "STUDIO_GEMINI_MODEL",

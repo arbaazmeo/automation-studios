@@ -4,13 +4,18 @@ Keys are written to the .env file on this computer. The app never sends a key ba
 to the page: it only says whether each one is set.
 """
 
+import json
 import re
+import urllib.error
+import urllib.request
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from studio.api.projects import local_only
 from studio.config import reload_settings, settings
+from studio.net import USER_AGENT
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
@@ -24,6 +29,7 @@ KEYS = {
     "cloudflare": "CLOUDFLARE_API_KEY",
     "cloudflare_account": "CLOUDFLARE_ACCOUNT_ID",
     "pollinations": "POLLINATIONS_API_KEY",
+    "gateway": "GATEWAY_API_KEY",
 }
 SETTING = {"cloudflare_account": "cloudflare_account_id"}  # the rest: <name>_api_key
 
@@ -39,6 +45,7 @@ class KeyChanges(BaseModel):
     cloudflare: str | None = Field(None, max_length=300)
     cloudflare_account: str | None = Field(None, max_length=100)
     pollinations: str | None = Field(None, max_length=300)
+    gateway: str | None = Field(None, max_length=300)
 
 
 class FreeMode(BaseModel):
@@ -97,3 +104,78 @@ def set_free_mode(body: FreeMode) -> FreeMode:
     """Free mode: the AI tools only use free services (never charged)."""
     write_env({"STUDIO_FREE_ONLY": "true" if body.free_only else "false"})
     return FreeMode(free_only=settings.free_only)
+
+
+# ---------------------------------------------------------------- AI gateway (OmniRoute...)
+
+
+class GatewayView(BaseModel):
+    url: str = ""
+    model: str = "auto"
+    images: bool = False
+    image_model: str = ""
+    key_set: bool = False
+
+
+class GatewayChanges(BaseModel):
+    url: str = Field("", max_length=300)
+    model: str = Field("auto", max_length=120)
+    images: bool = False
+    image_model: str = Field("", max_length=120)
+
+
+def _gateway_view() -> GatewayView:
+    return GatewayView(
+        url=settings.gateway_url, model=settings.gateway_model, images=settings.gateway_images,
+        image_model=settings.gateway_image_model, key_set=bool(settings.gateway_api_key),
+    )  # fmt: skip
+
+
+@router.get("/gateway", dependencies=[Depends(local_only)])
+def get_gateway() -> GatewayView:
+    reload_settings()
+    return _gateway_view()
+
+
+@router.put("/gateway", dependencies=[Depends(local_only)])
+def set_gateway(body: GatewayChanges) -> GatewayView:
+    """Where the AI tools find your OpenAI-compatible gateway (its key: with the other keys)."""
+    url = body.url.strip().rstrip("/")
+    if url and not re.match(r"^https?://[^\s/]+(/\S*)?$", url):
+        raise HTTPException(
+            status_code=400, detail="The address must start with http:// or https://"
+        )
+    for value in (body.model, body.image_model):
+        if re.search(r"\s", value.strip()):
+            raise HTTPException(status_code=400, detail="Model names can't contain spaces")
+    write_env({
+        "STUDIO_GATEWAY_URL": url,
+        "STUDIO_GATEWAY_MODEL": body.model.strip() or "auto",
+        "STUDIO_GATEWAY_IMAGES": "true" if body.images else "false",
+        "STUDIO_GATEWAY_IMAGE_MODEL": body.image_model.strip(),
+    })  # fmt: skip
+    return _gateway_view()
+
+
+@router.post("/gateway/test", dependencies=[Depends(local_only)])
+def test_gateway() -> dict:
+    """Ask the gateway for its model list: shows whether the address and key work."""
+    reload_settings()
+    if not settings.gateway_url:
+        raise HTTPException(status_code=400, detail="Enter the gateway's address first")
+    headers = {"User-Agent": USER_AGENT}
+    if settings.gateway_api_key:
+        headers["Authorization"] = f"Bearer {settings.gateway_api_key}"
+    request = urllib.request.Request(settings.gateway_url.rstrip("/") + "/models", headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            data = json.loads(response.read())
+    except urllib.error.HTTPError as err:
+        hint = " (check the key)" if err.code in (401, 403) else ""
+        raise HTTPException(
+            status_code=400, detail=f"The gateway answered {err.code}{hint}"
+        ) from None
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError) as err:
+        raise HTTPException(status_code=400, detail=f"Can't reach the gateway: {err}") from None
+    models = [m.get("id", "") for m in data.get("data", []) if isinstance(m, dict)]
+    return {"ok": True, "models": len(models), "examples": models[:8]}

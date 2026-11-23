@@ -2,6 +2,7 @@
 
 import base64
 import io
+import json
 import subprocess
 import time
 import zipfile
@@ -474,3 +475,58 @@ def test_prompt_lists_pasted_from_a_chat(setup):
     http.put("/api/rules", json={"blocked": ["nude"]})
     warned = http.put(url, json={"text": "1. A nude statue"}).json()
     assert "blocked word" in warned["warnings"][0]
+
+
+def test_gateway_pictures_and_settings(setup, monkeypatch, tmp_path):
+    """An OpenAI-compatible gateway can draw the pictures; Settings stores where it is."""
+    from studio.api import settings_api
+
+    http, store, fake = setup
+    monkeypatch.setattr(settings_api, "ENV_FILE", tmp_path / ".env")
+    monkeypatch.setattr(settings_api, "reload_settings", lambda: None)
+    for name, value in [
+        ("gateway_url", "http://localhost:20128/v1"), ("gateway_images", True),
+        ("gateway_image_model", "flux/schnell"), ("gateway_api_key", "sk-test"),
+    ]:  # fmt: skip
+        monkeypatch.setattr(settings, name, value)
+    assert image_studio.services()[0] == "Gateway"
+    assert image_studio.services(needs_picture_input=True) == [
+        "Gemini"
+    ]  # (restyle: not the gateway)
+
+    asked = []
+
+    def fetch(request, service):
+        asked.append((request.full_url, request.headers, request.data))
+        data = base64.b64encode(tiny_png()).decode()
+        return json.dumps({"data": [{"b64_json": data}]}).encode(), "application/json"
+
+    monkeypatch.setattr(image_studio, "fetch", fetch)
+    made = http.post("/api/projects/pictures/image-studio/generate", json={"index": 0}).json()
+    assert len(made["made"]) == 1 and not fake.calls  # Gemini wasn't needed
+    url, headers, body = asked[0]
+    assert url == "http://localhost:20128/v1/images/generations"
+    assert headers["Authorization"] == "Bearer sk-test"
+    sent = json.loads(body)
+    assert sent["model"] == "flux/schnell" and sent["size"] == "768x1344"
+
+    # a picture address instead of the picture itself
+    def by_address(request, service):
+        if request.full_url.endswith("/images/generations"):
+            return json.dumps({"data": [{"url": "http://x/y.png"}]}).encode(), "application/json"
+        return tiny_png(), "image/png"
+
+    monkeypatch.setattr(image_studio, "fetch", by_address)
+    assert (
+        http.post("/api/projects/pictures/image-studio/generate", json={"index": 1}).status_code
+        == 200
+    )
+
+    # settings
+    body = {"url": "http://localhost:20128/v1/", "model": "auto", "images": True}
+    saved = http.put("/api/settings/gateway", json={**body, "image_model": "flux/schnell"}).json()
+    assert saved["url"] == "http://localhost:20128/v1" and saved["key_set"] is True
+    env = (tmp_path / ".env").read_text()
+    assert "STUDIO_GATEWAY_URL=http://localhost:20128/v1" in env and "sk-test" not in env
+    assert http.put("/api/settings/gateway", json={"url": "ftp://x"}).status_code == 400
+    assert http.put("/api/settings/gateway", json={"model": "a b"}).status_code == 400

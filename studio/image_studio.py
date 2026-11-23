@@ -245,6 +245,36 @@ def _cloudflare(prompt: str, aspect: AspectRatio) -> tuple[bytes, str]:
         raise ImageError("Cloudflare sent no picture back: try again") from None
 
 
+def _gateway(prompt: str, aspect: AspectRatio) -> tuple[bytes, str]:
+    """An OpenAI-compatible gateway's /images/generations (OmniRoute, LiteLLM...)."""
+    w, h = SIZES[aspect]
+    body = {
+        "model": settings.gateway_image_model, "prompt": prompt[:3000], "n": 1,
+        "size": f"{w}x{h}", "response_format": "b64_json",
+    }  # fmt: skip
+    headers = {"Content-Type": "application/json", "User-Agent": USER_AGENT}
+    if settings.gateway_api_key:
+        headers["Authorization"] = f"Bearer {settings.gateway_api_key}"
+    url = settings.gateway_url.rstrip("/") + "/images/generations"
+    data, kind = fetch(
+        urllib.request.Request(url, data=json.dumps(body).encode(), method="POST", headers=headers),
+        "Gateway",
+    )
+    if kind.startswith("image/"):
+        return data, kind
+    try:
+        item = json.loads(data)["data"][0]
+        if item.get("b64_json"):
+            return base64.b64decode(item["b64_json"]), "image/png"
+        if item.get("url"):
+            return fetch(
+                urllib.request.Request(item["url"], headers={"User-Agent": USER_AGENT}), "Gateway"
+            )
+    except (ValueError, KeyError, IndexError, TypeError):
+        pass
+    raise ImageError("The gateway sent no picture back: check the picture model name")
+
+
 POLLINATIONS_KEYED = "https://gen.pollinations.ai/image/{prompt}"  # needs a (free) key
 POLLINATIONS_FREE = "https://image.pollinations.ai/prompt/{prompt}"  # no key: 1 picture / 45 s
 FREE_GAP = 46.0  # seconds between pictures without a key
@@ -311,6 +341,9 @@ def services(needs_picture_input: bool = False) -> list[str]:
     if settings.use_whisk and not needs_picture_input:
         return ["Whisk"]  # your own Whisk plan draws everything, with no other service
     found = []
+    if settings.gateway_images and settings.gateway_url and settings.gateway_image_model:
+        if not needs_picture_input:
+            found.append("Gateway")
     if settings.gemini_api_key and not settings.free_only:
         found.append("Gemini")
     if not needs_picture_input:
@@ -339,6 +372,8 @@ def draw(
                     return whisk.draw(whisk.compact_prompt(parts), aspect)
                 except whisk.WhiskError as err:
                     raise ImageError(str(err)) from None
+            if service == "Gateway":
+                return _gateway(words, aspect)
             if service == "Gemini":
                 return _gemini(parts, aspect)
             if service == "Cloudflare":

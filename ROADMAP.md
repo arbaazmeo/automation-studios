@@ -360,6 +360,12 @@ templates, names or artwork.
   counting numbers, a feature ribbon, 3D-tilt tool cards (Motion for React + Anime.js text
   animation); switched off for "reduced motion" and calmer in the timeline editor
 
+### Phase 13d — AI gateway (OmniRoute) ✅
+- ✅ Settings → "AI gateway": an address for any OpenAI-compatible gateway (OmniRoute at
+  `http://localhost:20128/v1`, LiteLLM, OpenRouter…) + optional key + model. The Script
+  Writer / prompt planner / Autopilot try it first (before Groq); pictures can go through its
+  `/images/generations` too. A "Test the connection" button lists its models.
+
 ### Phase 14 — Competitor Intelligence v2
 - Port StudioFlow's channel analysis; snapshots over time; outlier videos → topic ideas
 
