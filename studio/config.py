@@ -19,6 +19,8 @@ class Settings(BaseSettings):
 
     # Where video projects are stored
     projects_dir: Path = Field(Path("projects"), validation_alias="STUDIO_PROJECTS_DIR")
+    # Where the problems log is kept (logs/studio.log)
+    logs_dir: Path = Field(Path("logs"), validation_alias="STUDIO_LOGS_DIR")
     # The list of videos waiting to be made (Batch & Autopilot)
     queue_db: Path = Field(Path("queue.db"), validation_alias="STUDIO_QUEUE_DB")
     # Re-creatable files such as voice previews
@@ -71,8 +73,8 @@ def ffmpeg_found() -> bool:
 KNOWN_NAMES = {
     "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY", "YOUTUBE_API_KEY",
     "ELEVENLABS_API_KEY", "CLOUDFLARE_API_KEY", "CLOUDFLARE_ACCOUNT_ID", "STUDIO_FREE_ONLY",
-    "POLLINATIONS_API_KEY", "STUDIO_USE_WHISK", "STUDIO_QUEUE_DB", "STUDIO_GATEWAY_URL",
-    "GATEWAY_API_KEY",
+    "POLLINATIONS_API_KEY", "STUDIO_USE_WHISK", "STUDIO_QUEUE_DB", "STUDIO_LOGS_DIR",
+    "STUDIO_GATEWAY_URL", "GATEWAY_API_KEY",
     "STUDIO_GATEWAY_MODEL", "STUDIO_GATEWAY_IMAGES", "STUDIO_GATEWAY_IMAGE_MODEL",
     "STUDIO_GROQ_MODEL", "STUDIO_CLOUDFLARE_IMAGE_MODEL",
     "STUDIO_HOST", "STUDIO_PORT", "STUDIO_PROJECTS_DIR", "STUDIO_CACHE_DIR",

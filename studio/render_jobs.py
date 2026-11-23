@@ -6,6 +6,7 @@ replaces it with a proper queue stored in SQLite.
 """
 
 import json
+import logging
 import threading
 import time
 from datetime import UTC, datetime
@@ -21,6 +22,7 @@ from studio.projects import ProjectStore
 from studio.render import Quality, render_project
 from studio.storage import free_space, is_disk_full, nice_size
 
+log = logging.getLogger("studio")
 State = Literal["idle", "queued", "running", "done", "error", "cancelled"]
 
 
@@ -176,6 +178,8 @@ def _run(
 
 
 def _failed(slug: str, err: Exception, where: Path) -> None:
+    if not isinstance(err, Cancelled):
+        log.error("Render/export of %s failed: %s", slug, err)
     if isinstance(err, Cancelled):
         _update(slug, state="cancelled", error=str(err), finished_at=datetime.now(UTC))
     elif is_disk_full(err):

@@ -379,10 +379,17 @@ templates, names or artwork.
   laptop can run it, otherwise a paid API) and show the cost before using it
 - Until then these appear in the editor marked "Soon"
 
-### Phase 17 — Reliability & packaging
-- Automatic project backups and "restore previous version"
-- Error log viewer, disk-space warnings, cleanup of old previews
-- One-click Windows installer and update button
+### Phase 17 — Reliability & packaging ✅ (installer .exe still to do)
+- ✅ Automatic project versions (kept every few minutes while you edit, newest 30): "Versions"
+  button in a project to go back; "Save a version now"; a restore keeps what it replaced
+- ✅ Problems log (`logs/studio.log`, keys hidden) with Refresh / Copy / Download / Clear in Settings
+- ✅ Storage card: where the space goes, "Free up" for previews, unused AI pictures and the cache
+  (finished videos and your files are never touched); a warning below 3 GB free
+- ✅ Update button (Settings → Updates): check, update now (git pull, packages and dashboard only
+  when needed), then restart start.bat; refuses when you edited files by hand
+- ✅ start.bat sets up Python by itself on first start and explains what is missing (Python, Node, FFmpeg)
+- ➡ A one-click Windows installer (.exe, shortcut, uninstaller) needs a Windows build machine:
+  moves to the desktop-app packaging step (with signing, for selling)
 
 ### Phase 18 — Going public (later)
 - User accounts and sign-in, subscription plans and billing, usage limits per plan

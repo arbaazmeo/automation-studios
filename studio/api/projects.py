@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from studio import backups
 from studio.config import settings
 from studio.effects import FX, MOTIONS, TEMPLATES, TRANSITIONS
 from studio.media import MediaError
@@ -163,6 +164,31 @@ def list_projects(store: Store) -> list[Project]:
 @router.post("", status_code=201)
 def create_project(body: NewProject, store: Store) -> Project:
     return store.create(body.title, body.formats)
+
+
+@router.get("/{slug}/backups")
+def list_versions(slug: str, store: Store) -> list[backups.Version]:
+    """Saved versions of this project's data, newest first."""
+    _load(store, slug)
+    return backups.versions(store.folder(slug))
+
+
+@router.post("/{slug}/backups", status_code=201)
+def save_version(slug: str, store: Store) -> list[backups.Version]:
+    """Keep the project as it is now (a version you can come back to)."""
+    _load(store, slug)
+    backups.snapshot(store.folder(slug), "manual")
+    return backups.versions(store.folder(slug))
+
+
+@router.post("/{slug}/backups/{version_id}/restore")
+def restore_version(slug: str, version_id: str, store: Store) -> Project:
+    project = _load(store, slug)
+    try:
+        backups.restore(store.folder(project.slug), version_id)
+    except backups.BackupError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from None
+    return store.load(slug)
 
 
 @router.get("/{slug}")

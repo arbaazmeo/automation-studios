@@ -17,6 +17,7 @@ engine, the Image Studio, captions, the free music library and the renderer.
 
 import asyncio
 import json
+import logging
 import sqlite3
 import threading
 import time
@@ -44,6 +45,7 @@ from studio.storage import check_folder, clean_file_name, free_space, is_disk_fu
 from studio.voice_catalog import all_voices, detect_language, suggest_voices
 from studio.voiceover import generate_voiceover, set_script
 
+log = logging.getLogger("studio")
 STEPS = ("script", "voice", "pictures", "captions", "music", "render")
 LABELS = {
     "script": "Script", "voice": "Voice", "pictures": "Pictures",
@@ -588,6 +590,9 @@ def process(job_id: int, store: ProjectStore | None = None) -> Job:
     except Cancelled:
         _set(job_id, state="cancelled", error="Stopped", detail="")
     except Exception as err:  # whatever happens, the page shows it and the queue goes on
+        log.warning(
+            "Video %s stopped in step %s: %s", job_id, get(job_id).step if get(job_id) else "?", err
+        )
         _set(job_id, state="error", error=_problem(err)[:800], detail="")
     finally:
         with _lock:

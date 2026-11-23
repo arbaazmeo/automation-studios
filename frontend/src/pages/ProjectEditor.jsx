@@ -10,6 +10,7 @@ import RenderPanel from "../components/RenderPanel.jsx";
 import ScenesTable from "../components/ScenesTable.jsx";
 import VoicePanel from "../components/VoicePanel.jsx";
 import InstructionsBox from "../components/InstructionsBox.jsx";
+import { VersionsButton } from "../components/MaintenanceCards.jsx";
 import { Button } from "../components/ui.jsx";
 import TimelineEditor from "../timeline/TimelineEditor.jsx";
 import { go, href } from "../router.js";
@@ -60,6 +61,7 @@ export default function ProjectEditor({ slug, step = "voice" }) {
             {project.audio_duration ? ` · ${formatTime(project.audio_duration)}` : ""}
           </p>
         </div>
+        <VersionsButton slug={slug} onRestored={setProject} />
       </div>
 
       {/* step bar */}

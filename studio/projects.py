@@ -13,6 +13,7 @@ import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 
+from studio import backups
 from studio.models import AspectRatio, Project, Scene
 from studio.rules import house_rules
 from studio.timecode import format_timecode, parse_timecode, timecode_from_filename
@@ -68,6 +69,11 @@ class ProjectStore:
         project.updated_at = datetime.now(UTC)
         path = self.folder(project.slug) / "project.json"
         path.parent.mkdir(parents=True, exist_ok=True)
+        if path.is_file():
+            try:  # keep the previous version (rate-limited): a failed backup never blocks a save
+                backups.snapshot(path.parent, "auto")
+            except OSError:
+                pass
         # Write to a temporary file first, then swap it in, so a crash mid-save
         # can never leave a half-written project.json behind
         tmp = path.with_suffix(".json.tmp")

@@ -1,3 +1,5 @@
 2026-11-23 06:03 [automation-studios] workspace: created=created-this-session
 2026-11-23 06:03 [automation-studios] session-start scan: files=0 parsed=0 principles=0
 2026-11-23 06:20 [automation-studios] checkpoint: none logged. Corrections/incidents this session: (1) user reported Phase 13 "not functioning" = the PC had not run git pull, project fact not a skill rule; (2) npm packages added but start.bat only installed on first run, fixed in start.bat and CLAUDE.md; (3) classifier denied the first hook/CLAUDE.md edit until the user said yes, handled by asking, no workaround.
+2026-11-23 10:55 [automation-studios] session-start scan: files=0 parsed=0 principles=0
+2026-11-23 11:04 [automation-studios] checkpoint: none logged. Incidents: a flaky whisk test (a stopped fake extension thread could still take the next prompt) fixed by joining the thread; tests found and fixed two real bugs in my new code (git status output stripped its first space; version file order) before they shipped. Project facts, not skill rules.

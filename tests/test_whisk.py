@@ -2,7 +2,6 @@
 
 import subprocess
 import threading
-import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -103,7 +102,7 @@ def test_whisk_saying_no_and_taking_too_long(bridge, monkeypatch):
             image_studio.generate(store, "whisk-test", 0, 1, False, "9:16")
     finally:
         ext.stop = True
-    time.sleep(1.2)
+    ext.join(timeout=10)  # (it must be really gone, or it would take the next prompt)
     whisk.touch()  # connected, but nobody takes the prompt
     monkeypatch.setattr(whisk, "PICKUP_SECONDS", 0.5)
     with pytest.raises(image_studio.ImageError, match="didn't take the prompt"):

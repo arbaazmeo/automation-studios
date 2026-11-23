@@ -10,12 +10,13 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from studio import __version__, autopilot
+from studio import __version__, autopilot, logs
 from studio.api import (
     audio,
     captions,
     export_api,
     image_api,
+    maintenance_api,
     projects,
     queue_api,
     rules_api,
@@ -28,8 +29,9 @@ from studio.api import (
 )
 from studio.config import check_env_file, ffmpeg_found, reload_settings, settings
 from studio.effects import FX, MOTIONS, TEMPLATES, available_transitions
+from studio.maintenance import LOW_DISK
 from studio.media import detect_encoder
-from studio.storage import is_disk_full
+from studio.storage import free_space, is_disk_full, nice_size
 from studio.text_styles import TEXT_EXTRAS, TEXT_STYLES
 from studio.video_effects import VIDEO_EFFECTS
 
@@ -43,6 +45,8 @@ mimetypes.add_type("image/apng", ".apng")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    logs.setup()
+    log.info("Automation Studios %s started", __version__)
     autopilot.recover()  # videos that were being made when the app closed carry on
     yield
 
@@ -59,6 +63,7 @@ app.include_router(export_api.router)
 app.include_router(script_api.router)
 app.include_router(image_api.router)
 app.include_router(queue_api.router)
+app.include_router(maintenance_api.router)
 app.include_router(rules_api.router)
 app.include_router(whisk_api.router)
 
@@ -97,6 +102,12 @@ def health() -> dict:
     if not Path(".env").is_file():
         warnings.append("No API keys yet: add them on the Settings page.")
     warnings += check_env_file()
+    free = free_space(settings.projects_dir)
+    if free < LOW_DISK:
+        warnings.append(
+            f"Only {nice_size(free)} free on the drive your videos are saved on: free up space "
+            "(Settings → Storage) before rendering."
+        )
     reload_settings()  # pick up keys you just added, without restarting
     return {
         "warnings": warnings,
