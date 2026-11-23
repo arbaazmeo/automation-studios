@@ -18,7 +18,14 @@ if errorlevel 1 (
 
 echo Building the dashboard...
 pushd frontend
-if not exist node_modules call npm install
+rem Always check the dashboard packages (new versions of the app may need new ones; quick when up to date)
+call npm install --no-audit --no-fund --loglevel=error
+if errorlevel 1 (
+    echo Could not install the dashboard packages. Check your internet connection.
+    popd
+    pause
+    exit /b 1
+)
 call npm run build
 popd
 
