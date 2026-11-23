@@ -80,6 +80,10 @@ function Connection({ status, refresh }) {
           <li>Copy the <b>Client ID</b> and <b>Client secret</b> into the boxes below.</li>
           <li>Press <b>Connect YouTube</b>. Google warns the app is unverified: choose Advanced → continue (it is your own app).</li>
         </ol>
+        <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+          <b>Google says “Access blocked … has not completed the Google verification process” (Error 403: access_denied)?</b> Your Google email isn't on the test list yet. In the Google Cloud page open
+          <b> Google Auth Platform → Audience</b> (older layout: <b>OAuth consent screen</b> → Test users), press <b>Add users</b>, type the exact email you sign in with (the one that owns the YouTube channel), Save, then press Connect again.
+        </div>
         <p className="mt-3 text-xs text-slate-500">
           While the Google project is in “Testing” the connection lasts 7 days, then press Connect again (or set the project to “In production”, which needs no review for personal use).
           A free Google project allows about <b>6 uploads a day</b>. The return address Google uses is <code>{status.redirect_uri}</code>: Desktop-app clients accept it without any setting.
