@@ -28,3 +28,6 @@ library/
 Thumbs.db
 .DS_Store
 *.db-journal
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
+.playwright/
