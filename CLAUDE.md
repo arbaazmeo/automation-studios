@@ -1,0 +1,54 @@
+# Automation Studios: notes for every session
+
+An all-in-one AI faceless-video tool (script → voice → pictures → captions → music → video) that the
+owner will sell later. **FastAPI (Python 3.12+) backend in `studio/`, React + Vite + Tailwind 4
+frontend in `frontend/`, FFmpeg for rendering.** Runs on the owner's Windows laptop
+(`start.bat` → http://127.0.0.1:7870). `ROADMAP.md` lists the phases (0–13d done; next: 17 packaging,
+15 publishing, 14 competitor intel, 16 AI video tools, 18 going public, 19 mobile app).
+
+## The owner
+- A beginner: explain steps simply, one step at a time. Updating = PowerShell in
+  `C:\Users\Arbaa\automation-studios` → `git pull` → `.\start.bat` → Ctrl+F5 in the browser.
+- **Security:** keys live only in `.env` (git-ignored). Never print, commit or screenshot keys.
+  The health endpoint and settings API only say whether a key is set. Local-only endpoints (folder
+  browser, reveal, gateway settings, Whisk bridge) use `local_only`. Voice cloning needs a consent box.
+- Budget is tight: prefer free services (Groq, Cloudflare, Pollinations, free music library). "Free mode"
+  (`STUDIO_FREE_ONLY`) never uses Claude or Gemini's paid image model.
+
+## Git
+- Develop and push on branch `claude/loving-johnson-cyj6ta`. No pull requests unless asked.
+- Commit message ends with the trailer lines given in the session's attribution reminder
+  (`Co-Authored-By: …` and `Claude-Session: …`). The stop hook needs a clean working tree.
+
+## Run the checks (the Linux sandbox has no venv: make one)
+```
+python3 -m venv /home/user/as-venv && /home/user/as-venv/bin/pip install -r requirements.txt
+/home/user/as-venv/bin/python -m pytest -q -p no:cacheprovider      # ~3 min, 550+ tests
+/home/user/as-venv/bin/ruff check . && /home/user/as-venv/bin/ruff format --check .   # line length 100
+cd frontend && npm ci && npx vitest run && npm run build
+```
+Browser checks: Chromium is at `/opt/pw-browsers/chromium` (Playwright is preinstalled; never run
+`playwright install`). Servers for manual checks: `STUDIO_PROJECTS_DIR=… STUDIO_QUEUE_DB=… uvicorn studio.api.main:app`.
+Note `start.bat` runs `npm install` every start, so new frontend packages reach the owner's PC.
+
+## Where things are
+- `studio/render.py`, `export.py`, `captions.py`, `fonts.py` (libass size fix), `cancel.py`: video engine.
+- `studio/script_writer.py` (Claude / Gateway / Groq / Gemini), `image_studio.py` (Whisk / Gateway / Gemini /
+  Cloudflare / Pollinations, safe rules, prompt list, import), `autopilot.py` (SQLite queue `queue.db`,
+  steps script→voice→pictures→captions→music→render, checkpoints), `rules.py` (safe-content rules,
+  house rules, block list), `whisk.py` + `extension/whisk/` (Google Whisk browser extension bridge).
+- API routers in `studio/api/`; React pages in `frontend/src/pages/`, editor in `frontend/src/timeline/`,
+  animation helpers in `frontend/src/fx/` (Motion for React + Anime.js; calm in the timeline editor).
+- Transitions and motions start as "none": nothing is added unless the user picks it.
+- Gotchas: Tailwind's `@keyframes spin` is reserved (use other names); don't put `filter`/`backdrop-filter`/
+  `transform` on ancestors of pop-ups (breaks `position: fixed`); Cloudflare blocks the Python-urllib
+  User-Agent (use `studio.net.USER_AGENT`); drawbox `t` is thickness, not time.
+
+## Design work
+Use the installed helpers: `.claude/skills/design-taste-frontend` (design rules; written for marketing
+sites, so apply its system/motion/consistency rules to this tool UI, not its "one section per screen"),
+`design/awesome-design-md/` (84 DESIGN.md references; the owner hasn't picked the base look yet),
+`.claude/skills/playwright-cli` (browser checks; needs `npm i -g @playwright/cli` in a new sandbox and a
+`.playwright/cli.config.json` pointing at `/opt/pw-browsers/chromium` with `--no-sandbox`).
+The AI gateway (OmniRoute or any OpenAI-compatible address) is set in Settings; only official free
+tiers and the user's own accounts.
