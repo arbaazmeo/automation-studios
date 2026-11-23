@@ -34,7 +34,7 @@ export default function InstructionsBox({ slug, project, onChange, compact = fal
   return (
     <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">📋 Instructions for this video</h2>
+        <h2 className="font-semibold">Instructions for this video</h2>
         {saved && <span className="text-xs text-emerald-300">✓ Saved</span>}
       </div>
       <p className="mt-1 text-sm text-slate-400">

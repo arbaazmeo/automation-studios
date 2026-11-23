@@ -1,3 +1,4 @@
+import { ArrowLeftRight, Film, Palette, Snowflake, Sparkles, Sun, Video, Zap } from "lucide-react";
 // Effects and transitions, CapCut-style: point at a tile and it plays on your own
 // picture; click + (or drag onto the timeline) to use it.
 import { useEffect, useRef, useState } from "react";
@@ -6,7 +7,7 @@ import { api } from "../api.js";
 import { Chip } from "../components/ui.jsx";
 
 export const EFFECT_TYPE = "application/x-studio-effect";
-const ICONS = { Basic: "☀", Retro: "📼", Glitch: "⚡", Motion: "🎥", Light: "✨", Particles: "❄", Color: "🎨", Transition: "⇄" };
+const ICONS = { Basic: Sun, Retro: Film, Glitch: Zap, Motion: Video, Light: Sparkles, Particles: Snowflake, Color: Palette, Transition: ArrowLeftRight };
 const HUES = { Basic: "from-slate-500 to-slate-700", Particles: "from-cyan-500 to-blue-700", Retro: "from-amber-600 to-rose-700", Glitch: "from-fuchsia-600 to-cyan-600", Motion: "from-sky-600 to-indigo-700", Light: "from-orange-400 to-rose-600", Color: "from-emerald-500 to-violet-600", Transition: "from-indigo-500 to-fuchsia-600" };
 const previews = new Map(); // made once per session; the server keeps them too
 
@@ -49,10 +50,10 @@ function Tile({ label, category, request, active, onClick, onAdd, dragData, titl
       onMouseLeave={stop}
       onClick={onClick}
       title={title}
-      className={`group relative cursor-pointer overflow-hidden rounded-lg ring-sky-400 transition hover:ring-2 ${active ? "ring-2 ring-fuchsia-400" : ""} ${dragData ? "active:cursor-grabbing" : ""}`}
+      className={`group relative cursor-pointer overflow-hidden rounded-lg ring-sky-400 transition hover:ring-2 ${active ? "ring-2 ring-sky-300" : ""} ${dragData ? "active:cursor-grabbing" : ""}`}
     >
       <div className={`flex aspect-video items-center justify-center bg-gradient-to-br ${HUES[category] ?? HUES.Basic} text-2xl`}>
-        {url ? <video src={url} autoPlay loop muted playsInline className="h-full w-full object-cover" /> : <span className="drop-shadow">{ICONS[category] ?? "✦"}</span>}
+        {url ? <video src={url} autoPlay loop muted playsInline className="h-full w-full object-cover" /> : <span className="drop-shadow">{(() => { const Glyph = ICONS[category] ?? Sparkles; return <Glyph strokeWidth={1.5} className="h-7 w-7" />; })()}</span>}
         {state === "loading" && <span className="absolute inset-0 flex items-center justify-center bg-black/40"><span className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" /></span>}
       </div>
       <div className="flex items-center justify-between gap-1 bg-slate-900 px-1.5 py-1">

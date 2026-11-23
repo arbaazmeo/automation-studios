@@ -1,3 +1,4 @@
+import { Magnet, Maximize, Palette, Pause, Play, Scissors, SkipBack, Trash2, Upload } from "lucide-react";
 // The editor workspace. It fills the whole window (only the project's step tabs stay
 // on top): media on the left, player in the middle, settings on the right and the
 // timeline below. Edits are instant, can be undone, and save by themselves.
@@ -525,12 +526,12 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav 
       <span title={save.error} className={`rounded-md px-2 py-1 text-xs ${save.state === "error" ? "bg-red-500/15 text-red-300" : save.state === "saved" ? "text-emerald-400" : "text-slate-400"}`}>
         {saveLabel}
       </span>
-      <button type="button" onClick={() => setStyling((on) => !on)} title="Style & theme: one-click looks for the whole video" className={`rounded-lg border px-3 py-1.5 text-sm ${styling ? "border-fuchsia-500 bg-fuchsia-500/15 text-fuchsia-200" : "border-slate-700 text-slate-300 hover:border-slate-500"}`}>
-        🎨 Style
+      <button type="button" onClick={() => setStyling((on) => !on)} title="Style & theme: one-click looks for the whole video" className={`rounded-lg border px-3 py-1.5 text-sm ${styling ? "border-sky-400/60 bg-sky-400/15 text-sky-200" : "border-slate-700 text-slate-300 hover:border-slate-500"}`}>
+        <Palette className="mr-1.5 inline h-4 w-4 align-[-3px]" />Style
       </button>
       {/* first the style & theme step (with the live player), then the export settings */}
       <button type="button" onClick={() => (styling ? setExporting(true) : setStyling(true))} className="rounded-lg bg-gradient-to-r from-sky-500 to-indigo-500 px-4 py-1.5 text-sm font-semibold text-white shadow hover:brightness-110">
-        ⇪ Export
+        <Upload className="mr-1.5 inline h-4 w-4 align-[-3px]" />Export
       </button>
     </header>
   );
@@ -640,13 +641,13 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav 
             </span>
             <div className="flex flex-1 items-center justify-center gap-2">
               <ToolButton label="To the start" onClick={() => seek(0)}>
-                ⏮
+                <SkipBack className="h-4 w-4" />
               </ToolButton>
               <ToolButton label="Back 1 frame" shortcut="←" onClick={() => seek(time - 1 / FPS)}>
                 ◂
               </ToolButton>
               <button type="button" onClick={() => setPlaying((p) => !p)} title="Play / pause (Space)" className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-slate-900 shadow transition hover:scale-105">
-                {playing ? "❚❚" : "▶"}
+                {playing ? <Pause className="h-4 w-4 fill-current" /> : <Play className="h-4 w-4 translate-x-px fill-current" />}
               </button>
               <ToolButton label="Forward 1 frame" shortcut="→" onClick={() => seek(time + 1 / FPS)}>
                 ▸
@@ -660,7 +661,7 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav 
               ))}
             </select>
             <ToolButton label="Full screen" onClick={() => playerBox.current?.requestFullscreen?.()}>
-              ⛶
+              <Maximize className="h-4 w-4" />
             </ToolButton>
           </div>
           <audio ref={voice} src={`/api/projects/${slug}/files/${project.audio}`} preload="auto" crossOrigin="anonymous" onLoadedMetadata={(e) => (e.currentTarget.currentTime = Math.max(0, time - voiceStart))} />
@@ -710,14 +711,14 @@ export default function TimelineEditor({ project: initial, onProjectChange, nav 
           </ToolButton>
           <span className="mx-1 h-5 w-px bg-slate-700" />
           <ToolButton label="Split at the playhead" shortcut="S" onClick={split}>
-            ✂ <span className="hidden text-xs xl:inline">Split</span>
+            <Scissors className="h-4 w-4" /> <span className="hidden text-xs xl:inline">Split</span>
           </ToolButton>
           <ToolButton label="Delete selected" shortcut="Delete" onClick={remove} disabled={!selection || selection.type === "voice"}>
-            🗑 <span className="hidden text-xs xl:inline">Delete</span>
+            <Trash2 className="h-4 w-4" /> <span className="hidden text-xs xl:inline">Delete</span>
           </ToolButton>
           <span className="mx-1 h-5 w-px bg-slate-700" />
           <ToolButton label="Snap to edges and the playhead" onClick={() => setSnapping((s) => !s)}>
-            <span className={snapping ? "text-sky-400" : "text-slate-500"}>🧲</span> <span className="hidden text-xs xl:inline">{snapping ? "Snap on" : "Snap off"}</span>
+            <Magnet className={`h-4 w-4 ${snapping ? "text-sky-400" : "text-slate-500"}`} /> <span className="hidden text-xs xl:inline">{snapping ? "Snap on" : "Snap off"}</span>
           </ToolButton>
           <span className="ml-3 hidden text-[11px] text-slate-500 lg:inline">
             {doc.scenes.length} scenes · {doc.overlays.length} overlays · {doc.effects.length} effects · {doc.texts.length} texts · {doc.lines.length} captions · {doc.clips.length} sounds

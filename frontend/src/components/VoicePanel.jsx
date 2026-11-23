@@ -103,7 +103,7 @@ export default function VoicePanel({ project, onChange }) {
           onClick={() => audioInput.current.click()}
           className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium hover:bg-sky-500 disabled:opacity-40"
         >
-          📁 Browse voiceover…
+          Browse voiceover…
         </button>
         <input
           ref={audioInput}
@@ -121,7 +121,7 @@ export default function VoicePanel({ project, onChange }) {
       <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-slate-300">Or generate one from a script</h3>
         <a href={href(`/script-writer/${project.slug}`)} className="rounded-lg bg-gradient-to-r from-fuchsia-600 to-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:brightness-110">
-          ✨ Write it with AI
+          Write it with AI
         </a>
       </div>
       <p className="mt-1 text-sm text-slate-400">
@@ -151,7 +151,7 @@ export default function VoicePanel({ project, onChange }) {
           <span className="text-sm font-semibold text-slate-300">Voice</span>
           <div className="flex gap-2">
             <button type="button" onClick={autoVoice} disabled={!script.trim()} className={`${button} border border-slate-700 text-sm hover:border-slate-500`} title="Find the script's language and pick a voice">
-              ✨ Auto
+              Auto
             </button>
             <button type="button" onClick={() => setPicking(true)} className={`${button} bg-sky-600 text-sm hover:bg-sky-500`}>
               Change voice…
@@ -204,7 +204,7 @@ export default function VoicePanel({ project, onChange }) {
           Save script
         </button>
         <button onClick={generate} disabled={!!busy || !sceneCount} className={`${button} bg-emerald-600 hover:bg-emerald-500`}>
-          🎙 Generate voiceover
+          Generate voiceover
         </button>
       </div>
 

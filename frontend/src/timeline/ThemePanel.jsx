@@ -23,7 +23,7 @@ export default function ThemePanel({ doc, options, captionStyles = [], onTheme, 
       <div className="mb-3 flex items-start justify-between gap-2">
         <div>
           <div className="text-[10px] font-semibold uppercase tracking-wider text-fuchsia-300">Before you export</div>
-          <h3 className="text-lg font-semibold">🎨 Style & theme</h3>
+          <h3 className="text-lg font-semibold">Style & theme</h3>
           <p className="text-xs text-slate-400">One click styles the whole video. Watch the player, then export.</p>
         </div>
         {onClose && (
@@ -131,7 +131,7 @@ export default function ThemePanel({ doc, options, captionStyles = [], onTheme, 
       {onNext && (
         <div className="sticky -bottom-4 -mx-4 mt-auto border-t border-slate-800 bg-slate-900 px-4 pb-4 pt-3">
           <button type="button" onClick={onNext} className="w-full rounded-lg bg-gradient-to-r from-cyan-500 to-sky-500 py-2.5 text-sm font-semibold text-slate-950 hover:brightness-110">
-            Next: export settings ⇪
+            Next: export settings
           </button>
           <p className="mt-1.5 text-center text-[11px] text-slate-500">Changed your mind? Ctrl+Z undoes any style change.</p>
         </div>

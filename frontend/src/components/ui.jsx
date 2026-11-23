@@ -5,13 +5,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import SpotlightCard from "../fx/SpotlightCard.jsx";
 
 export const input =
-  "rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500";
+  "rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-sky-400/60 focus:ring-2 focus:ring-sky-400/15";
 
 const BUTTONS = {
-  primary: "btn-shine bg-gradient-to-r from-sky-500 via-indigo-500 to-violet-500 text-white shadow-lg shadow-indigo-900/40 hover:brightness-110 hover:shadow-indigo-500/30",
-  success: "bg-emerald-600 text-white hover:bg-emerald-500",
-  danger: "border border-slate-700 text-slate-300 hover:border-red-500 hover:text-red-300",
-  ghost: "border border-slate-700 text-slate-200 hover:border-slate-500 hover:bg-slate-800/60",
+  primary: "btn-shine bg-sky-400 font-semibold text-slate-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_24px_-10px_rgba(56,189,248,0.7)] hover:bg-sky-300 disabled:bg-white/[0.07] disabled:bg-none disabled:text-slate-500 disabled:opacity-100 disabled:shadow-none",
+  success: "bg-emerald-500 font-semibold text-slate-950 hover:bg-emerald-400",
+  danger: "border border-white/10 bg-white/[0.03] text-slate-300 hover:border-red-400/60 hover:text-red-300",
+  ghost: "border border-white/10 bg-white/[0.03] text-slate-200 hover:border-white/20 hover:bg-white/[0.07]",
 };
 
 export function Button({ variant = "ghost", size = "md", className = "", ...props }) {

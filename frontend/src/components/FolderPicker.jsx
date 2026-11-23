@@ -1,3 +1,4 @@
+import { Folder, HardDrive } from "lucide-react";
 // Choose a folder on this computer (where to save the video), like Windows' own
 // "Browse for folder" window: quick places on the left, folders on the right.
 import { useCallback, useEffect, useState } from "react";
@@ -60,7 +61,7 @@ export default function FolderPicker({ start, onPick, onClose }) {
           {listing?.places.map((p) => (
             <li key={p.path}>
               <button type="button" onClick={() => open(p.path)} className={`w-full truncate rounded-lg px-3 py-1.5 text-left hover:bg-slate-800 ${listing.path === p.path ? "bg-slate-800 text-white" : "text-slate-300"}`}>
-                {p.name.includes("drive") || p.name.startsWith("Computer") ? "🖴" : "📁"} {p.name}
+                {p.name.includes("drive") || p.name.startsWith("Computer") ? <HardDrive className="mr-1.5 inline h-4 w-4 align-[-3px]" /> : <Folder className="mr-1.5 inline h-4 w-4 align-[-3px]" />}{p.name}
               </button>
             </li>
           ))}
@@ -72,7 +73,7 @@ export default function FolderPicker({ start, onPick, onClose }) {
             {listing?.folders.map((f) => (
               <li key={f.path}>
                 <button type="button" onDoubleClick={() => open(f.path)} onClick={() => open(f.path)} className="w-full truncate rounded-lg px-3 py-1.5 text-left text-slate-200 hover:bg-slate-800">
-                  📁 {f.name}
+                  {f.name}
                 </button>
               </li>
             ))}

@@ -1,3 +1,4 @@
+import { Trash2 } from "lucide-react";
 // AI Script Writer: a topic (or an idea from "Topic ideas") becomes a script in timed
 // scenes, with picture prompts, title, description, tags and a viral score. Edit it,
 // rescore it, then turn it into a video project in one click.
@@ -90,13 +91,13 @@ function Draft({ draft, setDraft, format, target, projects, onRescore, busy, run
                 <span className="flex items-center gap-2">
                   <input type="number" min={1} max={60} step={0.5} value={s.seconds} onChange={(e) => setScene(i, { seconds: Number(e.target.value) })} aria-label={`Scene ${i + 1} seconds`} className="w-16 rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-right" />s
                   <button type="button" title="Remove this scene" onClick={() => setDraft({ ...draft, scenes: draft.scenes.filter((_, j) => j !== i) })} disabled={draft.scenes.length === 1} className="rounded px-1 hover:bg-red-500/20 disabled:opacity-30">
-                    🗑
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 </span>
               </div>
               <textarea value={s.narration} rows={2} onChange={(e) => setScene(i, { narration: e.target.value })} aria-label={`Scene ${i + 1} narration`} className={`${input} w-full`} />
               <label className="mt-1.5 block text-[11px] text-slate-500">
-                🖼 Picture prompt
+                Picture prompt
                 <textarea value={s.image_prompt} rows={2} onChange={(e) => setScene(i, { image_prompt: e.target.value })} className={`${input} mt-0.5 w-full text-xs text-slate-300`} />
               </label>
             </li>
@@ -144,7 +145,7 @@ function Draft({ draft, setDraft, format, target, projects, onRescore, busy, run
             </select>
           </label>
           <Button variant="primary" onClick={create} disabled={!!busy || !draft.scenes.some((s) => s.narration.trim())} className="ml-auto">
-            🎬 Create video project
+            Create video project
           </Button>
         </div>
         <p className="mt-3 text-xs text-slate-500">Next you'll pick a voice and make the voiceover; each scene keeps its picture prompt for the Image Studio (Phase 12).</p>
@@ -200,7 +201,7 @@ export default function ScriptWriter({ target }) {
     <div>
       <PageHeader
         eyebrow="AI tools"
-        title="✎ AI Script Writer"
+        title="AI Script Writer"
         subtitle="A topic in, a ready-to-voice script out: timed scenes with picture prompts, title, description, tags and a viral score."
         actions={status && (ready ? status.providers.map((p, i) => <Badge key={p} tone={i ? "sky" : "green"}>{i ? `${p} backup` : `${p} ✓`}</Badge>) : <Badge tone="amber">No AI key yet</Badge>)}
       />
@@ -215,7 +216,7 @@ export default function ScriptWriter({ target }) {
           </Notice>
         </div>
       )}
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: "write", label: "✎ Write a script" }, { id: "ideas", label: "💡 Topic ideas" }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: "write", label: "Write a script" }, { id: "ideas", label: "Topic ideas" }]} />
 
       {tab === "ideas" && (
         <div className="mt-6 grid gap-6 lg:grid-cols-[360px_1fr]">
@@ -227,7 +228,7 @@ export default function ScriptWriter({ target }) {
               <span className="ml-auto">{form.language}</span>
             </div>
             <Button variant="primary" className="mt-4 w-full" onClick={findIdeas} disabled={!!busy || !ready || ideaForm.niche.trim().length < 2}>
-              💡 Find ideas
+              Find ideas
             </Button>
           </Card>
           <div className="space-y-3">
@@ -254,7 +255,7 @@ export default function ScriptWriter({ target }) {
                     write(topic);
                   }}
                 >
-                  ✎ Write this
+                  Write this
                 </Button>
               </div>
             ))}
@@ -315,7 +316,7 @@ export default function ScriptWriter({ target }) {
               <textarea value={form.notes} rows={2} onChange={(e) => set({ notes: e.target.value })} placeholder="End with a question for the comments" className={`${input} mt-1 w-full`} />
             </label>
             <Button variant="primary" className="mt-5 w-full" onClick={() => write()} disabled={!!busy || !ready || form.topic.trim().length < 3}>
-              ✨ {draft ? "Write a new version" : "Write the script"}
+              {draft ? "Write a new version" : "Write the script"}
             </Button>
             {target && <p className="mt-2 text-xs text-slate-500">This script will go into your project “{target}”.</p>}
           </Card>
@@ -331,7 +332,7 @@ export default function ScriptWriter({ target }) {
               <div className="rounded-2xl border border-dashed border-slate-700 p-10 text-center text-slate-500">
                 Your script appears here: scenes with picture prompts, title, description, tags and a viral score.
                 <br />
-                No topic yet? Try <b>💡 Topic ideas</b>.
+                No topic yet? Try <b>Topic ideas</b>.
               </div>
             )}
             {draft && (

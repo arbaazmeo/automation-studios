@@ -1,3 +1,5 @@
+import { Upload } from "lucide-react";
+import { FolderOpen, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { usePreferredAspect } from "../aspect.js";
@@ -63,7 +65,7 @@ export default function RenderPanel({ project, onChange }) {
     <section className="mt-8 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
       {project.hidden_tracks?.length > 0 && (
         <p className="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
-          ⚠ Hidden or muted on the timeline, so left out of this video: <b>{project.hidden_tracks.join(", ")}</b>. Turn them back on in the Timeline step (👁 / 🔊).
+          ⚠ Hidden or muted on the timeline, so left out of this video: <b>{project.hidden_tracks.join(", ")}</b>. Turn them back on in the Timeline step (the eye and speaker buttons).
         </p>
       )}
       <h2 className="font-semibold">Style & render</h2>
@@ -136,14 +138,14 @@ export default function RenderPanel({ project, onChange }) {
       <div className="mt-6 flex flex-wrap items-center gap-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
         <button type="button" onClick={() => setEditingCover(true)} title="Edit cover" className="group relative w-28 shrink-0 overflow-hidden rounded-lg ring-1 ring-slate-700 hover:ring-cyan-400">
           <img src={`/api${base}/cover.png?aspect=${encodeURIComponent(aspect)}&v=${coverVersion}`} alt="Cover" className="block w-full" />
-          <span className="absolute inset-x-0 bottom-0 bg-black/70 py-0.5 text-center text-[10px] font-semibold text-white">✎ Cover</span>
+          <span className="absolute inset-x-0 bottom-0 bg-black/70 py-0.5 text-center text-[10px] font-semibold text-white">Cover</span>
         </button>
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold">Export</h3>
           <p className="mt-0.5 text-xs text-slate-400">Choose the folder, resolution (up to 4K), bit rate, codec, format and frame rate; also the soundtrack, a GIF and the caption file.</p>
         </div>
         <button type="button" onClick={() => setExporting(true)} disabled={!project.audio} className="rounded-lg bg-gradient-to-r from-cyan-500 to-sky-500 px-6 py-2.5 font-semibold text-slate-950 hover:brightness-110 disabled:opacity-40">
-          ⇪ Export…
+          <Upload className="h-4 w-4" /> Export…
         </button>
       </div>
       {!project.audio && <p className="mt-2 text-xs text-amber-300">Add a voiceover first.</p>}
@@ -180,10 +182,10 @@ export default function RenderPanel({ project, onChange }) {
                 </a>
                 <span className="shrink-0">{r.size_mb} MB</span>
                 <button type="button" onClick={() => showInFolder(r.path)} title="Show in folder" className="shrink-0 rounded px-1.5 hover:bg-slate-800">
-                  📂
+                  <FolderOpen className="h-4 w-4" />
                 </button>
                 <button type="button" onClick={() => deleteRender(r)} title="Delete this video (frees space)" className="shrink-0 rounded px-1.5 hover:bg-red-500/20">
-                  🗑
+                  <Trash2 className="h-4 w-4" />
                 </button>
               </li>
             ))}

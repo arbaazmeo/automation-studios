@@ -1,3 +1,4 @@
+import { Construction } from "lucide-react";
 import { PageHeader } from "../components/ui.jsx";
 import { href } from "../router.js";
 
@@ -15,7 +16,7 @@ export default function ComingSoon({ tool }) {
     <div>
       <PageHeader eyebrow="Coming soon" title={info.title} subtitle={info.desc} />
       <div className="rounded-3xl border border-dashed border-slate-700 bg-slate-900/40 p-10 text-center">
-        <div className="text-5xl">🚧</div>
+        <Construction strokeWidth={1.5} className="mx-auto h-12 w-12 text-slate-500" />
         <p className="mt-4 text-slate-300">This tool is on the roadmap{info.phase ? ` (Phase ${info.phase})` : ""}.</p>
         <a href={href("/")} className="mt-4 inline-block text-sm text-sky-400 hover:underline">
           ← Back to the dashboard

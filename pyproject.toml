@@ -10,6 +10,7 @@ pythonpath = ["."]
 
 [tool.ruff]
 line-length = 100
+extend-exclude = [".claude", "design", "extension", "skill-observations"]  # third-party helpers: not ours to lint
 target-version = "py312"
 
 [tool.ruff.lint]

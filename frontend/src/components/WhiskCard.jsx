@@ -22,7 +22,7 @@ export default function WhiskCard() {
   };
   return (
     <Card
-      title="🌸 Google Whisk (browser extension)"
+      title="Google Whisk (browser extension)"
       subtitle="Make every picture in your own Whisk, with your own Google sign-in and plan. Works in Image Studio and in Batch & Autopilot."
       actions={
         <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">

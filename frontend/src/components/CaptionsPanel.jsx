@@ -275,7 +275,7 @@ export default function CaptionsPanel({ project, onChange }) {
             disabled={!!busy}
             className="rounded-lg bg-fuchsia-600 px-4 py-2 text-sm font-medium hover:bg-fuchsia-500 disabled:opacity-40"
           >
-            ✨ {info.words ? "Remake captions" : "Make captions"}
+            {info.words ? "Remake captions" : "Make captions"}
           </button>
         </div>
       )}
@@ -344,7 +344,7 @@ export default function CaptionsPanel({ project, onChange }) {
           {styles.length > 0 && (
             <details className="mt-6 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
               <summary className="cursor-pointer text-sm font-semibold text-slate-200">
-                🎨 Customize all captions <span className="font-normal text-slate-500">(font, colours, outline, animations, position)</span>
+                Customize all captions <span className="font-normal text-slate-500">(font, colours, outline, animations, position)</span>
               </summary>
               <div className="mt-3 max-w-md">
                 <CaptionLookEditor

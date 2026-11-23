@@ -1,3 +1,4 @@
+import { ArrowLeftRight, Image as ImageIcon, Music2, Smile, Sparkles, Stamp, Type } from "lucide-react";
 // The editor's left panel: your pictures and clips, and the sound library.
 // Drag a picture onto the timeline, or use the buttons on each one.
 import { useEffect, useRef, useState } from "react";
@@ -67,19 +68,19 @@ export default function MediaBin({ slug, onAddOverlay, onUseForScene, canUse, on
   }
 
   const TABS = [
-    ["media", "▣", "Media"],
-    ["audio", "♫", "Audio"],
-    ["text", "Aa", "Text"],
-    ["stickers", "☺", "Stickers"],
-    ["effects", "✨", "Effects"],
-    ["transitions", "⇄", "Transitions"],
+    ["media", <ImageIcon key="i" className="h-[18px] w-[18px]" />, "Media"],
+    ["audio", <Music2 key="i" className="h-[18px] w-[18px]" />, "Audio"],
+    ["text", <Type key="i" className="h-[18px] w-[18px]" />, "Text"],
+    ["stickers", <Smile key="i" className="h-[18px] w-[18px]" />, "Stickers"],
+    ["effects", <Sparkles key="i" className="h-[18px] w-[18px]" />, "Effects"],
+    ["transitions", <ArrowLeftRight key="i" className="h-[18px] w-[18px]" />, "Transitions"],
   ];
   return (
     <div className="flex h-full min-h-0">
       <nav className="flex w-14 shrink-0 flex-col items-center gap-1 border-r border-slate-800 bg-slate-900/80 py-2">
         {TABS.map(([id, glyph, label]) => (
           <button key={id} type="button" onClick={() => setTab(id)} className={`flex w-12 flex-col items-center rounded-lg py-1.5 text-[9px] transition ${tab === id ? "bg-sky-500/15 text-sky-300" : "text-slate-400 hover:bg-slate-800 hover:text-white"}`}>
-            <span className="text-base leading-none">{glyph}</span>
+            <span className="mb-0.5 flex h-5 items-center leading-none">{glyph}</span>
             {label}
           </button>
         ))}
@@ -102,7 +103,7 @@ export default function MediaBin({ slug, onAddOverlay, onUseForScene, canUse, on
               <input ref={input} type="file" multiple accept="image/*,video/*" hidden onChange={(e) => (importFiles([...e.target.files]), (e.target.value = ""))} />
             </div>
             <button type="button" onClick={() => logoInput.current.click()} className="mt-2 w-full rounded-lg border border-dashed border-slate-600 py-1.5 text-xs text-slate-300 hover:border-sky-500" title="Your logo in a corner for the whole video">
-              ◩ Add logo watermark…
+              <Stamp className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />Add logo watermark…
             </button>
             <input
               ref={logoInput}

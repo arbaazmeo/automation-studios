@@ -32,7 +32,7 @@ export default function HouseRulesCard() {
     });
 
   return (
-    <Card title="📋 House rules" subtitle="Your standing instructions: every new project (and every automatic video) starts with a copy of them. You can change them per video.">
+    <Card title="House rules" subtitle="Your standing instructions: every new project (and every automatic video) starts with a copy of them. You can change them per video.">
       <label className="block text-xs text-slate-400">
         Instructions for every new video
         <textarea value={rules.house.instructions} rows={5} maxLength={4000} onChange={(e) => setRules({ ...rules, house: { ...rules.house, instructions: e.target.value } })} placeholder={"e.g. Calm, serious tone. Same hero in every picture. Dark oil-painting look. Nothing modern."} className={`${input} mt-1 w-full`} />

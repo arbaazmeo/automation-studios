@@ -1,13 +1,90 @@
 @import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
 
-/* A deeper, bluer "glass" palette for the whole app (every page uses these colour names) */
 @theme {
-  --color-slate-950: #03050d;
-  --color-slate-900: #090e1d;
-  --color-slate-800: #161e35;
-  --color-slate-700: #26324f;
-  --color-slate-600: #3b4968;
-  --font-sans: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  /* Automation Studios: see /DESIGN.md. Near-black canvas, hairline borders, one cyan accent. */
+  --color-slate-50: #f6f8fb;
+  --color-slate-100: #eceff4;
+  --color-slate-200: #d6dce6;
+  --color-slate-300: #b6bfcd;
+  --color-slate-400: #94a0b3;
+  --color-slate-500: #748196;
+  --color-slate-600: #465163;
+  --color-slate-700: #2a3445;
+  --color-slate-800: #182030;
+  --color-slate-900: #0b1018;
+  --color-slate-950: #05070b;
+  --color-indigo-50: #eff6ff;
+  --color-indigo-100: #dbeafe;
+  --color-indigo-200: #bfdbfe;
+  --color-indigo-300: #93c5fd;
+  --color-indigo-400: #6ea8fe;
+  --color-indigo-500: #3b82f6;
+  --color-indigo-600: #2563eb;
+  --color-indigo-700: #1d4ed8;
+  --color-indigo-800: #1e40af;
+  --color-indigo-900: #172554;
+  --color-indigo-950: #0b1437;
+  --color-violet-50: #eff6ff;
+  --color-violet-100: #dbeafe;
+  --color-violet-200: #bfdbfe;
+  --color-violet-300: #93c5fd;
+  --color-violet-400: #6ea8fe;
+  --color-violet-500: #3b82f6;
+  --color-violet-600: #2563eb;
+  --color-violet-700: #1d4ed8;
+  --color-violet-800: #1e40af;
+  --color-violet-900: #172554;
+  --color-violet-950: #0b1437;
+  --color-purple-50: #eff6ff;
+  --color-purple-100: #dbeafe;
+  --color-purple-200: #bfdbfe;
+  --color-purple-300: #93c5fd;
+  --color-purple-400: #6ea8fe;
+  --color-purple-500: #3b82f6;
+  --color-purple-600: #2563eb;
+  --color-purple-700: #1d4ed8;
+  --color-purple-800: #1e40af;
+  --color-purple-900: #172554;
+  --color-purple-950: #0b1437;
+  --color-fuchsia-50: #f0fdfa;
+  --color-fuchsia-100: #ccfbf1;
+  --color-fuchsia-200: #99f6e4;
+  --color-fuchsia-300: #5eead4;
+  --color-fuchsia-400: #2dd4bf;
+  --color-fuchsia-500: #14b8a6;
+  --color-fuchsia-600: #0d9488;
+  --color-fuchsia-700: #0f766e;
+  --color-fuchsia-800: #115e59;
+  --color-fuchsia-900: #134e4a;
+  --color-fuchsia-950: #042f2e;
+  --color-pink-50: #f0fdfa;
+  --color-pink-100: #ccfbf1;
+  --color-pink-200: #99f6e4;
+  --color-pink-300: #5eead4;
+  --color-pink-400: #2dd4bf;
+  --color-pink-500: #14b8a6;
+  --color-pink-600: #0d9488;
+  --color-pink-700: #0f766e;
+  --color-pink-800: #115e59;
+  --color-pink-900: #134e4a;
+  --color-pink-950: #042f2e;
+  --color-rose-50: #f0fdfa;
+  --color-rose-100: #ccfbf1;
+  --color-rose-200: #99f6e4;
+  --color-rose-300: #5eead4;
+  --color-rose-400: #2dd4bf;
+  --color-rose-500: #14b8a6;
+  --color-rose-600: #0d9488;
+  --color-rose-700: #0f766e;
+  --color-rose-800: #115e59;
+  --color-rose-900: #134e4a;
+  --color-rose-950: #042f2e;
+  --color-sky-600: #0777b5;
+  --color-sky-700: #075f8f;
+  --font-sans: "Geist Variable", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "Cascadia Code", Consolas, monospace;
 }
 
 /* The caption fonts bundled with the app (served by the server from assets/fonts) */
@@ -162,7 +239,7 @@ html {
 
 /* text with a moving colour shine */
 .text-shimmer {
-  background: linear-gradient(100deg, #38bdf8 10%, #a78bfa 40%, #f472b6 60%, #38bdf8 90%);
+  background: linear-gradient(100deg, #38bdf8 10%, #6ea8fe 40%, #2dd4bf 60%, #38bdf8 90%);
   background-size: 250% 100%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -180,8 +257,8 @@ html {
 .border-beam {
   border: 1px solid transparent;
   background:
-    linear-gradient(135deg, #0a0f1f, #0b1127 55%, #150f35) padding-box,
-    conic-gradient(from var(--spin), rgba(255, 255, 255, 0.07) 0 55%, rgba(56, 189, 248, 0.95) 78%, rgba(217, 70, 239, 0.95) 90%, rgba(255, 255, 255, 0.07) 100%) border-box;
+    linear-gradient(135deg, #0a1018, #0b1520 55%, #0a1a22) padding-box,
+    conic-gradient(from var(--spin), rgba(255, 255, 255, 0.07) 0 55%, rgba(56, 189, 248, 0.95) 78%, rgba(45, 212, 191, 0.95) 90%, rgba(255, 255, 255, 0.07) 100%) border-box;
   animation: beam-spin 7s linear infinite;
 }
 @keyframes beam-spin { to { --spin: 360deg; } }
@@ -216,4 +293,28 @@ html {
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ------------------------------------------------------------------ premium polish */
+
+html { color-scheme: dark; }
+input[type="checkbox"], input[type="radio"], input[type="range"], progress { accent-color: var(--color-sky-400); }
+audio { color-scheme: dark; width: 100%; border-radius: 9999px; }
+select option { background: var(--color-slate-900); color: var(--color-slate-100); }
+h1, h2, h3 { letter-spacing: -0.015em; }
+code, kbd { font-family: var(--font-mono); }
+
+/* one primary look: the raw "sky" buttons written across the app match the Button component */
+button.bg-sky-600, a.bg-sky-600, label.bg-sky-600, button.bg-sky-500, a.bg-sky-500, label.bg-sky-500 {
+  background-color: var(--color-sky-400);
+  color: var(--color-slate-950);
+  font-weight: 600;
+}
+button.bg-sky-600:hover:not(:disabled), a.bg-sky-600:hover, label.bg-sky-600:hover,
+button.bg-sky-500:hover:not(:disabled), a.bg-sky-500:hover, label.bg-sky-500:hover { background-color: var(--color-sky-300); }
+
+button.bg-sky-600:disabled, button.bg-sky-500:disabled {
+  background-color: rgba(255, 255, 255, 0.07);
+  color: var(--color-slate-500);
+  opacity: 1;
 }

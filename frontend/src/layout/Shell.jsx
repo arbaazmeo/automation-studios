@@ -1,5 +1,6 @@
 // The frame around every page: sidebar on the left (a menu button on phones),
 // the page on the right.
+import { AudioLines, Clapperboard, LayoutDashboard, Music2, PenLine, Radar, Rocket, Settings as SettingsIcon, Sparkles, Workflow } from "lucide-react";
 import { motion } from "motion/react";
 import { useState } from "react";
 
@@ -11,16 +12,16 @@ import { href } from "../router.js";
 
 export const NAV = [
   { section: "Create" },
-  { id: "", label: "Dashboard", icon: "◧" },
-  { id: "projects", label: "Projects", icon: "▤" },
-  { id: "voice-lab", label: "Voice Lab", icon: "◉" },
-  { id: "sounds", label: "Sound Library", icon: "♫" },
+  { id: "", label: "Dashboard", icon: LayoutDashboard },
+  { id: "projects", label: "Projects", icon: Clapperboard },
+  { id: "voice-lab", label: "Voice Lab", icon: AudioLines },
+  { id: "sounds", label: "Sound Library", icon: Music2 },
   { section: "AI tools" },
-  { id: "script-writer", label: "Script Writer", icon: "✎" },
-  { id: "image-studio", label: "Image Studio", icon: "▣" },
-  { id: "autopilot", label: "Batch & Autopilot", icon: "⟳" },
-  { id: "soon/competitors", label: "Competitor Intel", icon: "◎", soon: true },
-  { id: "soon/publishing", label: "Publishing", icon: "⇪", soon: true },
+  { id: "script-writer", label: "Script Writer", icon: PenLine },
+  { id: "image-studio", label: "Image Studio", icon: Sparkles },
+  { id: "autopilot", label: "Batch & Autopilot", icon: Workflow },
+  { id: "soon/competitors", label: "Competitor Intel", icon: Radar, soon: true },
+  { id: "soon/publishing", label: "Publishing", icon: Rocket, soon: true },
 ];
 
 function NavLink({ item, active, onClick, pill = "nav" }) {
@@ -37,9 +38,7 @@ function NavLink({ item, active, onClick, pill = "nav" }) {
           <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-sky-400 shadow-[0_0_10px_2px_rgba(56,189,248,0.7)]" />
         </motion.span>
       )}
-      <span className={`relative w-5 text-center text-base transition-transform group-hover:scale-110 ${active ? "text-sky-300" : "text-slate-500 group-hover:text-slate-300"}`}>
-        {item.icon}
-      </span>
+      <item.icon strokeWidth={1.75} className={`relative h-[18px] w-[18px] shrink-0 transition-colors ${active ? "text-sky-300" : "text-slate-500 group-hover:text-slate-300"}`} />
       <span className="relative flex-1">{item.label}</span>
       {item.soon && <span className="relative rounded bg-slate-800 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-slate-500">Soon</span>}
     </a>
@@ -80,7 +79,7 @@ export default function Shell({ route, health, offline, children }) {
         )}
       </nav>
       <div className="border-t border-slate-800 pt-3">
-        <NavLink item={{ id: "settings", label: "Settings", icon: "⚙" }} pill={pill} active={page === "settings"} onClick={() => setOpen(false)} />
+        <NavLink item={{ id: "settings", label: "Settings", icon: SettingsIcon }} pill={pill} active={page === "settings"} onClick={() => setOpen(false)} />
         <div className="mt-3 flex items-center gap-2 px-3 text-xs text-slate-500">
           <span className={`h-2 w-2 rounded-full ${offline ? "bg-red-500" : health ? "bg-emerald-400" : "bg-slate-600"}`} />
           {offline ? "Server offline" : health ? `Running · v${health.version}` : "Connecting…"}

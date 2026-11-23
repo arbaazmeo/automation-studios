@@ -1,3 +1,4 @@
+import { FolderOpen } from "lucide-react";
 // The export window, like CapCut's: cover on the left; name, folder, video settings,
 // audio, GIF and caption files on the right; duration and size at the bottom.
 // Opens from the editor's ⇪ Export button and from the Style & export step.
@@ -158,7 +159,7 @@ export default function ExportDialog({ project, onClose, onEditCover, coverVersi
             <div className={`relative overflow-hidden rounded-xl bg-black ring-1 ring-white/10 ${tall ? "w-56" : "w-full max-w-sm"}`}>
               <img src={coverUrl} alt="Cover" className="block w-full" />
               <button type="button" onClick={onEditCover} className="absolute left-2 top-2 rounded-md bg-black/55 px-2 py-1 text-xs font-medium text-white backdrop-blur hover:bg-black/75">
-                ✎ Edit cover
+                Edit cover
               </button>
             </div>
             <label className="flex items-center gap-2 self-start text-sm text-slate-300">
@@ -186,7 +187,7 @@ export default function ExportDialog({ project, onClose, onEditCover, coverVersi
                   className="min-w-0 flex-1 rounded-md bg-slate-800 px-3 py-1.5 font-mono text-xs outline-none focus:ring-1 focus:ring-cyan-500"
                 />
                 <button type="button" onClick={() => setPicking(true)} title="Choose a folder" className="rounded-md bg-slate-700 px-2.5 hover:bg-slate-600">
-                  📁
+                  <FolderOpen className="h-4 w-4" />
                 </button>
               </div>
             </Row>
@@ -304,7 +305,7 @@ export default function ExportDialog({ project, onClose, onEditCover, coverVersi
                 ))}
                 {status.outputs?.video && (
                   <button type="button" onClick={() => api(`/projects/${slug}/reveal`, { method: "POST", body: { path: status.outputs.video } }).catch((err) => setError(err.message))} className="rounded-md border border-emerald-500/40 px-2 py-0.5 text-xs hover:bg-emerald-500/10">
-                    📂 Show in folder
+                    Show in folder
                   </button>
                 )}
               </div>
@@ -316,7 +317,7 @@ export default function ExportDialog({ project, onClose, onEditCover, coverVersi
 
         <div className="flex items-center gap-3 border-t border-slate-800 px-4 py-3">
           <span className="text-sm text-slate-400">
-            🎞 Duration: {formatTime(estimate?.seconds ?? 0)} | Size: about {niceSize(estimate?.bytes ?? 0)}
+            Duration: {formatTime(estimate?.seconds ?? 0)} | Size: about {niceSize(estimate?.bytes ?? 0)}
           </span>
           {estimate && (
             <span className={`text-xs ${tooBig ? "text-red-400" : "text-slate-500"}`} title={estimate.folder}>

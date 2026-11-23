@@ -35,7 +35,7 @@ export default function GatewayCard({ keyIsSet, onSaveKey }) {
 
   return (
     <Card
-      title="🔀 AI gateway (OmniRoute or any OpenAI-compatible address)"
+      title="AI gateway (OmniRoute or any OpenAI-compatible address)"
       subtitle="One address that sits in front of many AI services. The Script Writer, picture prompts and Batch & Autopilot try it first; pictures can go through it too."
       actions={form.url ? <Badge tone="green">● In use</Badge> : <Badge>Off</Badge>}
     >

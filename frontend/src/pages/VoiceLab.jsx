@@ -1,3 +1,4 @@
+import { Mic } from "lucide-react";
 // Voice Lab: every voice, auto voice (finds the language), try your own text,
 // voice design (describe a voice) and voice cloning (copy a voice, with permission).
 import { useEffect, useRef, useState } from "react";
@@ -99,7 +100,7 @@ function AutoVoice() {
             </Chip>
           ))}
           <Button variant="primary" className="ml-auto" disabled={!text.trim() || !!busy} onClick={detect}>
-            ✨ Find the best voice
+            Find the best voice
           </Button>
         </div>
         {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
@@ -176,7 +177,7 @@ function Design({ hasKey, onSaved }) {
           <textarea value={sample} onChange={(e) => setSample(e.target.value)} rows={3} maxLength={1000} placeholder="At least 100 letters, or leave empty for an automatic sentence" className={`${input} mt-2 w-full`} />
         </details>
         <Button variant="primary" className="mt-4" disabled={!hasKey || description.trim().length < 20 || !!busy} onClick={create}>
-          ✨ Design voices
+          Design voices
         </Button>
         {description && description.trim().length < 20 && <p className="mt-2 text-xs text-slate-500">Write at least 20 letters.</p>}
       </Card>
@@ -243,7 +244,7 @@ function Clone({ hasKey, onSaved }) {
           onClick={() => fileInput.current.click()}
           className={`cursor-pointer rounded-xl border-2 border-dashed p-8 text-center transition ${dragging ? "border-sky-500 bg-sky-500/10" : "border-slate-700 hover:border-slate-500"}`}
         >
-          <div className="text-3xl">🎙</div>
+          <Mic strokeWidth={1.5} className="mx-auto h-9 w-9 text-slate-500" />
           <p className="mt-2 text-sm text-slate-300">Drop recordings here, or click to browse</p>
           <p className="text-xs text-slate-500">MP3, WAV, M4A… up to 25 files</p>
         </div>
@@ -277,7 +278,7 @@ function Clone({ hasKey, onSaved }) {
           </span>
         </label>
         <Button variant="primary" className="mt-4" disabled={!hasKey || !files.length || !name.trim() || !consent || !!busy} onClick={create}>
-          🧬 Clone voice
+          Clone voice
         </Button>
       </Card>
       {busy && <p className="text-sm text-sky-300">{busy}</p>}

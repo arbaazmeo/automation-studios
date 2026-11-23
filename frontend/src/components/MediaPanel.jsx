@@ -55,7 +55,7 @@ export default function MediaPanel({ project, onChange }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">Images</h2>
         <a href={href(`/image-studio/${project.slug}`)} className="rounded-lg bg-gradient-to-r from-fuchsia-600 to-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:brightness-110">
-          ✨ Draw them with AI (Image Studio)
+          Draw them with AI (Image Studio)
         </a>
       </div>
       <p className="mt-1 text-sm text-slate-400">
@@ -81,10 +81,10 @@ export default function MediaPanel({ project, onChange }) {
         <p className="text-slate-300">Drag & drop images here</p>
         <div className="mt-3 flex flex-wrap justify-center gap-3">
           <button type="button" disabled={!!busy} onClick={() => filesInput.current.click()} className={button}>
-            📁 Browse images…
+            Browse images…
           </button>
           <button type="button" disabled={!!busy} onClick={() => folderInput.current.click()} className={button}>
-            🗂 Browse folder…
+            Browse folder…
           </button>
         </div>
         {/* Hidden file pickers, opened by the buttons above */}

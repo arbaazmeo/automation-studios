@@ -1,3 +1,4 @@
+import { Eye, EyeOff, Image as ImageIcon, Layers, Lock, LockOpen, Mic, Music2, Sparkles, Volume2, VolumeX } from "lucide-react";
 // The multi-track timeline. Tracks can be dragged into any order (by their names on
 // the left) and locked. Drag a clip to move it, drag its edges to trim, drop pictures
 // from the media panel, click the ruler to jump.
@@ -22,13 +23,13 @@ const EDGE = 7; // grab zone for trimming (px)
 const GAP = 4;
 const TRACK = {
   captions: { label: "Captions", icon: "T", height: 34 },
-  effects: { label: "Effects", icon: "✨", height: 30 },
+  effects: { label: "Effects", icon: <Sparkles className="h-3 w-3" />, height: 30 },
   text: { label: "Text", icon: "Aa", height: 32 },
-  overlay: { label: "Overlay", icon: "◫", height: 46 },
-  picture: { label: "Picture", icon: "▣", height: 60 },
-  voice: { label: "Voiceover", icon: "◉", height: 52 },
-  music: { label: "Music", icon: "♪", height: 46 },
-  sfx: { label: "Sound FX", icon: "✦", height: 46 },
+  overlay: { label: "Overlay", icon: <Layers className="h-3 w-3" />, height: 46 },
+  picture: { label: "Picture", icon: <ImageIcon className="h-3 w-3" />, height: 60 },
+  voice: { label: "Voiceover", icon: <Mic className="h-3 w-3" />, height: 52 },
+  music: { label: "Music", icon: <Music2 className="h-3 w-3" />, height: 46 },
+  sfx: { label: "Sound FX", icon: <Volume2 className="h-3 w-3" />, height: 46 },
 };
 
 function tickStep(zoom) {
@@ -469,7 +470,7 @@ export default function Timeline({
             >
               {isVideo(o.media) && <video src={`${url}#t=${o.offset + 0.3}`} muted preload="metadata" className="pointer-events-none h-full w-auto" />}
               <span className="pointer-events-none absolute left-1 top-1 max-w-[90%] truncate rounded bg-black/70 px-1.5 text-[10px] text-white">
-                {o.visual?.chroma?.enabled ? "🟩 " : ""}
+                {o.visual?.chroma?.enabled ? "Chroma · " : ""}
                 {o.media.split("/").pop()}
               </span>
               <div {...dragProps({ kind: "ov-start", id: o.id, select }, row.key)} className="absolute inset-y-0 left-0 cursor-ew-resize hover:bg-white/30" style={{ width: EDGE }} />
@@ -509,7 +510,7 @@ export default function Timeline({
             style={{ left: x(fx.start), width: w }}
             title={`${effectNames[fx.kind] ?? fx.kind} · ${timecode(fx.start)} – ${timecode(fx.start + fx.duration)}`}
           >
-            <span className="pointer-events-none block truncate px-2 pt-1.5 text-[11px] font-medium text-white">✨ {effectNames[fx.kind] ?? fx.kind}</span>
+            <span className="pointer-events-none block truncate px-2 pt-1.5 text-[11px] font-medium text-white">{effectNames[fx.kind] ?? fx.kind}</span>
             <div {...dragProps({ kind: "ef-start", id: fx.id, select }, row.key)} className="absolute inset-y-0 left-0 cursor-ew-resize hover:bg-white/30" style={{ width: EDGE }} />
             <div {...dragProps({ kind: "ef-end", id: fx.id, select }, row.key)} className="absolute inset-y-0 right-0 cursor-ew-resize hover:bg-white/30" style={{ width: EDGE }} />
           </div>
@@ -609,12 +610,12 @@ export default function Timeline({
                     title={audio ? (off ? "Unmute track" : "Mute track (also in the export)") : off ? "Show track" : "Hide track (also in the export)"}
                     className={`rounded px-0.5 text-sm ${off ? "text-red-400" : "text-slate-500 hover:text-slate-200"}`}
                   >
-                    {audio ? (off ? "🔇" : "🔊") : off ? "🙈" : "👁"}
+                    {audio ? (off ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />) : off ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                   </button>
                 )}
                 {first && (
                   <button type="button" onClick={() => onLock(row.key)} title={locked[row.key] ? "Unlock track" : "Lock track (no accidental edits)"} className={`rounded px-0.5 ${locked[row.key] ? "text-amber-400" : "text-slate-600 hover:text-slate-300"}`}>
-                    {locked[row.key] ? "🔒" : "🔓"}
+                    {locked[row.key] ? <Lock className="h-3.5 w-3.5" /> : <LockOpen className="h-3.5 w-3.5" />}
                   </button>
                 )}
                 {/* drag the bottom edge to make the track taller or shorter */}

@@ -1,3 +1,4 @@
+import { Copy } from "lucide-react";
 // Image Studio (Whisk-style): pick characters, a setting and an art style from your
 // library, then draw every scene in that one look. Pick the best candidate per scene.
 import { useCallback, useEffect, useState } from "react";
@@ -226,7 +227,7 @@ function PromptsBox({ slug, scenes, onApplied }) {
     });
   return (
     <details className="mb-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-3 text-sm" open={scenes.some((s) => !s.image_prompt)}>
-      <summary className="cursor-pointer font-semibold">📝 Paste image prompts from another chat (kept in order)</summary>
+      <summary className="cursor-pointer font-semibold">Paste image prompts from another chat (kept in order)</summary>
       <p className="mt-2 text-xs text-slate-400">
         Paste the list your chat AI wrote: <code>1. …</code>, <code>2. …</code> (or <code>Scene 3: …</code>, or one per paragraph). With numbers, prompt 5 goes on scene 5;
         without numbers they go on the scenes in order from the scene you choose.
@@ -262,7 +263,7 @@ function SceneCard({ slug, scene, aspect, busy, onGenerate, onApprove, onPrompt,
   return (
     <div className="flex flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60">
       <div className="relative bg-black" style={{ aspectRatio: aspect.replace(":", "/") }}>
-        {picture ? <img src={fileUrl(slug, scene.media)} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-xs text-slate-600">{scene.media ? "🎞 video clip" : "No picture yet"}</div>}
+        {picture ? <img src={fileUrl(slug, scene.media)} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-xs text-slate-600">{scene.media ? "video clip" : "No picture yet"}</div>}
         <span className="absolute left-2 top-2 rounded bg-black/60 px-1.5 text-[11px] font-semibold">
           Scene {scene.index + 1} · {formatTime(scene.start)}
         </span>
@@ -288,7 +289,7 @@ function SceneCard({ slug, scene, aspect, busy, onGenerate, onApprove, onPrompt,
         )}
         <div className="mt-auto flex items-center gap-1.5">
           <Button size="sm" variant="primary" disabled={busy !== null} onClick={() => onGenerate(scene.index, count, false)}>
-            ✨ {scene.candidates.length ? "More" : "Draw"}
+            {scene.candidates.length ? "More" : "Draw"}
           </Button>
           <select value={count} onChange={(e) => setCount(Number(e.target.value))} aria-label="How many" className="rounded-md border border-slate-700 bg-slate-950 px-1 py-1 text-xs">
             {[1, 2, 4].map((n) => (
@@ -299,11 +300,11 @@ function SceneCard({ slug, scene, aspect, busy, onGenerate, onApprove, onPrompt,
           </select>
           {picture && (
             <Button size="sm" disabled={busy !== null} title="Redraw this picture in the look" onClick={() => onGenerate(scene.index, 1, true)}>
-              🎨 Restyle
+              Restyle
             </Button>
           )}
           <Button size="sm" className="ml-auto" title="Copy this scene's full prompt (with the look and instructions), e.g. for Google Whisk" onClick={() => onCopy(scene.index)}>
-            📋
+            <Copy className="h-3.5 w-3.5" />
           </Button>
         </div>
       </div>
@@ -393,14 +394,14 @@ export default function ImageStudio({ slug }) {
     <div>
       <PageHeader
         eyebrow="AI tools"
-        title="▣ Image Studio"
+        title="Image Studio"
         subtitle="A picture for every scene, all in one look: your characters, your setting, your art style."
-        actions={status && <>{status.free_only && <Badge tone="green">💸 Free mode</Badge>}{status.services.map((s, i) => <Badge key={s} tone={i ? "sky" : "green"}>{i ? `${s} backup` : `${s} ✓`}</Badge>)}</>}
+        actions={status && <>{status.free_only && <Badge tone="green">Free mode</Badge>}{status.services.map((s, i) => <Badge key={s} tone={i ? "sky" : "green"}>{i ? `${s} backup` : `${s} ✓`}</Badge>)}</>}
       />
       {status && status.services[0] === "Whisk" && (
         <div className="mb-6">
           <Notice tone="info">
-            🌸 Pictures are made by <b>Google Whisk</b> through the browser extension, one at a time, in your own Whisk. Keep the Whisk tab open.{" "}
+            Pictures are made by <b>Google Whisk</b> through the browser extension, one at a time, in your own Whisk. Keep the Whisk tab open.{" "}
             <a href={href("/settings")} className="underline">Settings</a> shows if it's connected.
           </Notice>
         </div>
@@ -472,7 +473,7 @@ export default function ImageStudio({ slug }) {
               ) : (
                 <>
                   <Button variant="primary" disabled={!status?.ready || missing === 0 || busy !== null} onClick={() => makeAll(true)}>
-                    ✨ Draw all missing ({missing})
+                    Draw all missing ({missing})
                   </Button>
                   <Button disabled={!status?.ready || busy !== null} onClick={() => window.confirm("Draw a new picture for every scene? (Old ones stay as candidates.)") && makeAll(false)}>
                     ↻ Redraw every scene
@@ -485,14 +486,14 @@ export default function ImageStudio({ slug }) {
               <div className="flex w-full flex-wrap items-center gap-2 border-t border-slate-800 pt-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Make them elsewhere (Whisk…)</span>
                 <Button size="sm" disabled={running || Boolean(working)} title="Rewrite every picture prompt to follow the voiceover, with the same characters and style" onClick={matchPrompts}>
-                  ✍ Match prompts to the voice
+                  Match prompts to the voice
                 </Button>
                 <Button size="sm" onClick={copyAll} title="Every scene's prompt, in voiceover order, with the look and instructions">
-                  📋 Copy all prompts
+                  Copy all prompts
                 </Button>
                 <Button size="sm" onClick={downloadSheet}>⬇ .txt</Button>
                 <label className="inline-flex cursor-pointer items-center rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-500">
-                  🖼 Import pictures
+                  Import pictures
                   <input type="file" multiple accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { if (e.target.files.length) setImporting([...e.target.files]); e.target.value = ""; }} />
                 </label>
                 {working && <span className="text-xs text-slate-400">{working}</span>}

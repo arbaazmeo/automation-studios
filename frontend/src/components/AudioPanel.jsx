@@ -124,7 +124,7 @@ export default function AudioPanel({ project, onChange }) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-sm">
                   <span className={`mr-2 rounded px-1.5 py-0.5 text-xs ${clip.kind === "music" ? "bg-sky-500/15 text-sky-300" : "bg-amber-500/15 text-amber-300"}`}>
-                    {clip.kind === "music" ? "♪ music" : "✦ sound FX"}
+                    {clip.kind === "music" ? "music" : "sound FX"}
                   </span>
                   {clip.name || clip.path}
                 </div>
@@ -160,13 +160,13 @@ export default function AudioPanel({ project, onChange }) {
       {/* add sounds */}
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <button onClick={() => openPicker("music")} disabled={!!busy} className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium hover:bg-sky-500 disabled:opacity-40">
-          ♪ Add music…
+          Add music…
         </button>
         <button onClick={() => openPicker("sfx")} disabled={!!busy} className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium hover:bg-amber-500 disabled:opacity-40">
-          ✦ Add sound effect…
+          Add sound effect…
         </button>
         <button onClick={() => fileInput.current.click()} disabled={!!busy} className="ml-auto rounded-lg border border-slate-700 px-3 py-2 text-sm hover:border-slate-500 disabled:opacity-40">
-          📁 Upload my own…
+          Upload my own…
         </button>
         <select value={kind} onChange={(e) => setKind(e.target.value)} title="Upload as" className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-sm">
           <option value="music">as music</option>

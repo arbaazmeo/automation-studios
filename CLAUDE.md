@@ -47,7 +47,8 @@ Note `start.bat` runs `npm install` every start, so new frontend packages reach 
 ## Design work
 Use the installed helpers: `.claude/skills/design-taste-frontend` (design rules; written for marketing
 sites, so apply its system/motion/consistency rules to this tool UI, not its "one section per screen"),
-`design/awesome-design-md/` (84 DESIGN.md references; the owner hasn't picked the base look yet),
+`design/awesome-design-md/` (84 DESIGN.md references) and our own `/DESIGN.md` (the look that was chosen:
+dark, hairline, one cyan accent, lucide icons, quiet motion: read it before touching UI),
 `.claude/skills/playwright-cli` (browser checks; needs `npm i -g @playwright/cli` in a new sandbox and a
 `.playwright/cli.config.json` pointing at `/opt/pw-browsers/chromium` with `--no-sandbox`).
 The AI gateway (OmniRoute or any OpenAI-compatible address) is set in Settings; only official free

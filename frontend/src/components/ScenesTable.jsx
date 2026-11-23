@@ -145,7 +145,7 @@ export default function ScenesTable({ project, onChange }) {
           className={`rounded-xl border-2 border-dashed p-4 text-sm ${dragging ? "border-sky-400 bg-sky-500/10" : "border-slate-700"}`}
         >
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-slate-200">⏱ Timestamps</span>
+            <span className="font-semibold text-slate-200">Timestamps</span>
             <span className="text-slate-400">drop a file here (.txt, .srt, .csv) or</span>
             <button type="button" onClick={() => timesFile.current.click()} className="rounded-lg border border-slate-700 px-3 py-1 hover:border-slate-500">
               Browse…
@@ -165,7 +165,7 @@ export default function ScenesTable({ project, onChange }) {
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-sm">
-          <div className="font-semibold text-slate-200">🎬 Transitions &amp; camera motion</div>
+          <div className="font-semibold text-slate-200">Transitions &amp; camera motion</div>
           <p className="mt-1 text-xs text-slate-500">Nothing is added on its own. Add one to all scenes or only the ones you pick; change single scenes in the table.</p>
           <div className="mt-3 grid gap-2">
             <div className="flex flex-wrap items-center gap-2">

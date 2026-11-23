@@ -14,7 +14,7 @@ export default function StorageAlert() {
   if (!message) return null;
   const close = () => setMessage(null);
   return (
-    <Modal title="💾 Your drive is full" subtitle="The video couldn't be saved: there isn't enough free space." onClose={close}>
+    <Modal title="Your drive is full" subtitle="The video couldn't be saved: there isn't enough free space." onClose={close}>
       <p className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{message}</p>
       <h3 className="mt-5 text-sm font-semibold">How to fix it (any one is enough)</h3>
       <ol className="mt-2 list-decimal space-y-2 pl-5 text-sm text-slate-300">
@@ -23,7 +23,7 @@ export default function StorageAlert() {
           more space (for example <code>D:\Videos</code> or a USB drive).
         </li>
         <li>
-          <b>Delete old videos you don't need.</b> The Export step lists every finished video with its size; 🗑 deletes one.
+          <b>Delete old videos you don't need.</b> The Export step lists every finished video with its size; deletes one.
         </li>
         <li>
           <b>Free up space in Windows:</b> empty the Recycle Bin, then Settings → System → Storage → Temporary files → Remove files.

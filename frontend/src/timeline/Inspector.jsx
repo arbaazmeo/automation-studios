@@ -1,3 +1,4 @@
+import { Scissors, Trash2 } from "lucide-react";
 // The panel next to the player: settings for whatever is selected on the timeline.
 // Pictures (scenes and overlays) get CapCut-style tabs: Video · Adjust · Animation · AI.
 import { useEffect, useRef, useState } from "react";
@@ -129,10 +130,10 @@ function TextInspector({ clip, time, actions, captionKit }) {
         </div>
         <div className="flex gap-1">
           <Button size="sm" onClick={actions.split} title={`Split at ${formatTime(time)}`}>
-            ✂
+            <Scissors className="h-4 w-4" />
           </Button>
           <Button size="sm" variant="danger" onClick={actions.remove} title="Delete">
-            🗑
+            <Trash2 className="h-4 w-4" />
           </Button>
         </div>
       </div>
@@ -335,7 +336,7 @@ function RemoveBgTab({ v, set, live }) {
           <input type="color" value={c.color} onChange={(e) => setC({ color: e.target.value.toUpperCase(), enabled: true })} className="h-8 w-10 rounded border border-slate-700 bg-transparent" title="Choose the colour to remove" />
           {"EyeDropper" in window && (
             <button type="button" onClick={pick} title="Pick the colour from the screen" className="rounded-lg border border-slate-700 px-2 py-1 text-sm hover:border-slate-500" style={{ cursor: "crosshair" }}>
-              💧 Pick
+              Pick
             </button>
           )}
           <input
@@ -479,10 +480,10 @@ function PictureInspector({ kind, item, index, doc, total, options, slug, time, 
               </div>
               <div className="flex gap-2">
                 <Button size="sm" className="flex-1" onClick={() => actions.updateOverlay(item.id, { layer: Math.min(19, item.layer + 1) })}>
-                  ⬆ Bring forward
+                  Bring forward
                 </Button>
                 <Button size="sm" className="flex-1" disabled={item.layer === 0} onClick={() => actions.updateOverlay(item.id, { layer: Math.max(0, item.layer - 1) })}>
-                  ⬇ Send back
+                  Send back
                 </Button>
               </div>
               <OverlayAnimations item={item} onChange={(changes) => actions.updateOverlay(item.id, changes)} />
@@ -523,7 +524,7 @@ function PictureInspector({ kind, item, index, doc, total, options, slug, time, 
 
       <div className="mt-4 flex gap-2 border-t border-slate-800 pt-3">
         <Button size="sm" className="flex-1" onClick={actions.split}>
-          ✂ Split at {formatTime(time)}
+          <Scissors className="mr-1 inline h-3.5 w-3.5" />Split at {formatTime(time)}
         </Button>
         <Button size="sm" variant="danger" onClick={actions.remove} disabled={!overlay && doc.scenes.length < 2}>
           Delete
@@ -572,7 +573,7 @@ function WordEditor({ word, onChange }) {
         onClick={() => onChange({ emphasis: !wl.emphasis })}
         className={`w-full rounded-lg border py-1.5 text-sm font-semibold ${wl.emphasis ? "border-amber-400 bg-amber-500/15 text-amber-200" : "border-slate-700 text-slate-300 hover:border-slate-500"}`}
       >
-        ★ Emphasize (key colour, bigger, bold)
+        Emphasize (key colour, bigger, bold)
       </button>
       <div className="flex items-center gap-2 text-xs text-slate-400">
         Colour
@@ -614,10 +615,10 @@ function CaptionInspector({ line, doc, time, actions, captionKit }) {
         </div>
         <div className="flex gap-1">
           <Button size="sm" onClick={actions.split} title={`Split at ${formatTime(time)}`}>
-            ✂
+            <Scissors className="h-4 w-4" />
           </Button>
           <Button size="sm" variant="danger" onClick={actions.remove} title="Delete this caption">
-            🗑
+            <Trash2 className="h-4 w-4" />
           </Button>
         </div>
       </div>
@@ -736,7 +737,7 @@ function EffectInspector({ fx, total, time, actions, catalog }) {
     <div className="space-y-4">
       <div>
         <span className="rounded bg-pink-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-pink-300">Effect · {info?.category}</span>
-        <h3 className="mt-1 font-semibold">✨ {info?.name ?? fx.kind}</h3>
+        <h3 className="mt-1 font-semibold">{info?.name ?? fx.kind}</h3>
         <p className="text-xs text-slate-500">{info?.description}</p>
       </div>
       <label className="block text-xs text-slate-400">
@@ -768,7 +769,7 @@ function EffectInspector({ fx, total, time, actions, catalog }) {
       </div>
       <div className="flex gap-2">
         <Button size="sm" className="flex-1" onClick={actions.split}>
-          ✂ Split at {formatTime(time)}
+          <Scissors className="mr-1 inline h-3.5 w-3.5" />Split at {formatTime(time)}
         </Button>
         <Button size="sm" variant="danger" onClick={actions.remove}>
           Delete
@@ -849,7 +850,7 @@ export default function Inspector({ selection, doc, total, options, slug, durati
         </div>
         <div className="flex gap-2">
           <Button size="sm" className="flex-1" onClick={actions.split}>
-            ✂ Split at {formatTime(time)}
+            <Scissors className="mr-1 inline h-3.5 w-3.5" />Split at {formatTime(time)}
           </Button>
           <Button size="sm" variant="danger" onClick={actions.remove}>
             Delete

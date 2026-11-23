@@ -76,8 +76,8 @@ export default function CoverEditor({ project, aspect, duration, playhead = 0, o
 
         <div className="space-y-5">
           <div className="flex gap-1 rounded-lg bg-slate-800/60 p-1">
-            {tab("frame", "🎞 From the video")}
-            {tab("image", "🖼 Picture")}
+            {tab("frame", "From the video")}
+            {tab("image", "Picture")}
           </div>
 
           {cover.source === "frame" ? (

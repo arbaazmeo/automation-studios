@@ -147,7 +147,7 @@ export default function SoundBrowser({ kind, onKindChange, onAdd, adding = false
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         {onKindChange ? (
-          <Tabs tabs={[{ id: "music", label: "♪ Music" }, { id: "sfx", label: "✦ Sound effects" }]} value={kind} onChange={onKindChange} />
+          <Tabs tabs={[{ id: "music", label: "Music" }, { id: "sfx", label: "Sound effects" }]} value={kind} onChange={onKindChange} />
         ) : (
           <span />
         )}

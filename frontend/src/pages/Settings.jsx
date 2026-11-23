@@ -1,3 +1,4 @@
+import { Eye, EyeOff } from "lucide-react";
 // Settings: add API keys here instead of editing the .env file by hand.
 // Keys are saved on this computer only, and the page never shows a saved key again.
 import { useEffect, useState } from "react";
@@ -45,7 +46,7 @@ function KeyRow({ info, isSet, onSave }) {
           className={`${input} min-w-0 flex-1 font-mono`}
         />
         <Button size="sm" onClick={() => setShow((s) => !s)} title={show ? "Hide" : "Show"}>
-          {show ? "🙈" : "👁"}
+          {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
         </Button>
         <Button size="sm" variant="primary" disabled={!value.trim()} onClick={() => onSave(info.id, value.trim()).then((ok) => ok && setValue(""))}>
           Save
@@ -90,7 +91,7 @@ export default function Settings({ health }) {
       <PageHeader eyebrow="App" title="Settings" />
       <div className="space-y-6">
         <Card
-          title="💸 Free mode"
+          title="Free mode"
           subtitle="Only ever use free services, so nothing is charged. The paid ones (Claude, Gemini's picture model) are switched off."
           actions={
             free !== null && (
@@ -103,18 +104,18 @@ export default function Settings({ health }) {
         >
           <ul className="grid gap-2 text-sm sm:grid-cols-2">
             <li className="rounded-lg border border-slate-800 p-3">
-              <b>✎ Script Writer</b> → <span className="text-emerald-300">Groq</span>, then <span className="text-emerald-300">Gemini</span>{" "}
+              <b>Script Writer</b> → <span className="text-emerald-300">Groq</span>, then <span className="text-emerald-300">Gemini</span>{" "}
               <span className="text-slate-500">(free accounts, no card; daily limits)</span>
             </li>
             <li className="rounded-lg border border-slate-800 p-3">
-              <b>▣ Image Studio</b> → <span className="text-emerald-300">Cloudflare FLUX</span>, then <span className="text-emerald-300">Pollinations</span>{" "}
+              <b>Image Studio</b> → <span className="text-emerald-300">Cloudflare FLUX</span>, then <span className="text-emerald-300">Pollinations</span>{" "}
               <span className="text-slate-500">(Pollinations needs no account at all)</span>
             </li>
             <li className="rounded-lg border border-slate-800 p-3">
-              <b>🎙 Voices</b> → Microsoft Edge voices, 100+ languages <span className="text-slate-500">(always free, no key)</span>
+              <b>Voices</b> → Microsoft Edge voices, 100+ languages <span className="text-slate-500">(always free, no key)</span>
             </li>
             <li className="rounded-lg border border-slate-800 p-3">
-              <b>🎬 Editing, captions, effects, export</b> → on your computer <span className="text-slate-500">(always free)</span>
+              <b>Editing, captions, effects, export</b> → on your computer <span className="text-slate-500">(always free)</span>
             </li>
           </ul>
           <p className="mt-3 text-xs text-slate-500">
@@ -144,7 +145,7 @@ export default function Settings({ health }) {
             </div>
             <div>
               <dt className="text-slate-500">FFmpeg</dt>
-              <dd>{health ? (health.ffmpeg ? "✓ Found" : "✗ Not found") : "–"}</dd>
+              <dd>{health ? (health.ffmpeg ? "Found" : "Not found") : "–"}</dd>
             </div>
             <div>
               <dt className="text-slate-500">Video encoding</dt>

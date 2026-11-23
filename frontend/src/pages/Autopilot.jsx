@@ -118,7 +118,7 @@ function NewBatch({ options, setOptions, templates, voices, writers, onQueued })
       ) : (
         <div className="mt-4">
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" onClick={() => fileInput.current.click()}>📄 Add script files (.txt)…</Button>
+            <Button size="sm" onClick={() => fileInput.current.click()}>Add script files (.txt)…</Button>
             <input ref={fileInput} type="file" multiple accept=".txt,.md,text/plain" hidden onChange={(e) => { readFiles(e.target.files); e.target.value = ""; }} />
             <span className="text-xs text-slate-500">Each file is one video; the file name is its title.</span>
           </div>
@@ -178,7 +178,7 @@ function NewBatch({ options, setOptions, templates, voices, writers, onQueued })
       </div>
 
       <label className="mt-4 block text-xs text-slate-400">
-        📋 Instructions for every video in this batch
+        Instructions for every video in this batch
         <textarea value={instructions ?? ""} onChange={(e) => setInstructions(e.target.value)} rows={4} maxLength={4000} aria-label="Instructions for every video" placeholder={"The AI follows these for the script, the picture prompts and the pictures, e.g.\nSame hero (40, grey beard, red cloak) in every picture. Ancient Rome, oil painting. Calm, serious narration. Never show blood."} className={`${input} mt-1 w-full`} />
         <span className="mt-0.5 block text-[11px] text-slate-500">Starts as your <a href={href("/settings")} className="underline">house rules</a>. Safe-content rules (no nudity, gore or vulgar content) are always on.</span>
       </label>
@@ -193,14 +193,14 @@ function NewBatch({ options, setOptions, templates, voices, writers, onQueued })
       {whisk?.enabled && (
         <div className="mt-4">
           <Notice tone={whisk.connected ? "info" : "warn"}>
-            🌸 Pictures will be made by <b>Google Whisk</b> through the extension, one at a time.{" "}
+            Pictures will be made by <b>Google Whisk</b> through the extension, one at a time.{" "}
             {whisk.connected ? "It's connected." : <>It is <b>not connected</b> right now: open the Whisk tab (see <a href={href("/settings")} className="underline">Settings</a>).</>}
           </Notice>
         </div>
       )}
 
       <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
-        <Button size="sm" onClick={() => setPicking(true)}>📁 Save videos in…</Button>
+        <Button size="sm" onClick={() => setPicking(true)}>Save videos in…</Button>
         <span className="text-slate-400">{options.export_folder || "each project's own renders folder"}</span>
         {options.export_folder && <button type="button" onClick={() => set({ export_folder: "" })} className="text-xs text-slate-500 hover:text-red-400">✕ reset</button>}
       </div>
@@ -255,7 +255,7 @@ function JobRow({ job, onAction }) {
         {job.state === "waiting" && (
           <>
             <a href={href(open)} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs hover:border-slate-500">
-              {job.step === "pictures" ? "▣ Look at the pictures" : "✎ Read & edit the script"}
+              {job.step === "pictures" ? "▣ Look at the pictures" : "Read & edit the script"}
             </a>
             <Button size="sm" variant="primary" onClick={() => onAction(job, "approve")}>✓ Looks good, continue</Button>
           </>
@@ -263,8 +263,8 @@ function JobRow({ job, onAction }) {
         {(job.state === "running" || job.state === "queued" || job.state === "waiting") && <Button size="sm" onClick={() => onAction(job, "cancel")}>⏹ Stop</Button>}
         {(job.state === "error" || job.state === "cancelled") && <Button size="sm" variant="primary" onClick={() => onAction(job, "retry")}>↻ Try again from here</Button>}
         {job.slug && job.state !== "waiting" && <a href={href(`/projects/${job.slug}/voice`)} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs hover:border-slate-500">Open the project</a>}
-        {job.state === "done" && outputs[0] && job.slug && <Button size="sm" onClick={() => onAction(job, "reveal")}>📂 Show the video</Button>}
-        {job.state !== "running" && <Button size="sm" className="ml-auto" onClick={() => onAction(job, "remove")}>🗑 Remove</Button>}
+        {job.state === "done" && outputs[0] && job.slug && <Button size="sm" onClick={() => onAction(job, "reveal")}>Show the video</Button>}
+        {job.state !== "running" && <Button size="sm" className="ml-auto" onClick={() => onAction(job, "remove")}>Remove</Button>}
       </div>
     </div>
   );
@@ -313,7 +313,7 @@ export default function Autopilot() {
   const finished = count("done") + count("cancelled");
   return (
     <div>
-      <PageHeader eyebrow="AI tools" title="⟳ Batch & Autopilot" subtitle="Line up many videos and let the app make them: script, voice, pictures, captions, music and the finished video. Leave it running overnight." />
+      <PageHeader eyebrow="AI tools" title="Batch & Autopilot" subtitle="Line up many videos and let the app make them: script, voice, pictures, captions, music and the finished video. Leave it running overnight." />
       <div className="grid gap-6">
         <NewBatch options={options} setOptions={setOptions} templates={templates} voices={voices} writers={queue.writers} onQueued={refresh} />
         <Card
