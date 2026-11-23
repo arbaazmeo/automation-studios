@@ -30,8 +30,14 @@ KEYS = {
     "cloudflare_account": "CLOUDFLARE_ACCOUNT_ID",
     "pollinations": "POLLINATIONS_API_KEY",
     "gateway": "GATEWAY_API_KEY",
+    "youtube_client_id": "YOUTUBE_CLIENT_ID",
+    "youtube_client_secret": "YOUTUBE_CLIENT_SECRET",
 }
-SETTING = {"cloudflare_account": "cloudflare_account_id"}  # the rest: <name>_api_key
+SETTING = {  # the rest: <name>_api_key
+    "cloudflare_account": "cloudflare_account_id",
+    "youtube_client_id": "youtube_client_id",
+    "youtube_client_secret": "youtube_client_secret",
+}
 
 
 class KeyChanges(BaseModel):
@@ -46,6 +52,8 @@ class KeyChanges(BaseModel):
     cloudflare_account: str | None = Field(None, max_length=100)
     pollinations: str | None = Field(None, max_length=300)
     gateway: str | None = Field(None, max_length=300)
+    youtube_client_id: str | None = Field(None, max_length=300)
+    youtube_client_secret: str | None = Field(None, max_length=300)
 
 
 class FreeMode(BaseModel):

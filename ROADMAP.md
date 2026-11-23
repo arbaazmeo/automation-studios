@@ -369,8 +369,19 @@ templates, names or artwork.
 ### Phase 14 — Competitor Intelligence v2
 - Port StudioFlow's channel analysis; snapshots over time; outlier videos → topic ideas
 
-### Phase 15 — Publishing
-- YouTube upload (OAuth), scheduling, thumbnails, description with music credits
+### Phase 15 — Publishing ✅
+- ✅ Connect your own YouTube channel (Google OAuth "Desktop app" client, PKCE; the app keeps only
+  a refresh token in `library/youtube-token.json`); step-by-step guide on the page
+- ✅ Edit the title, description, tags, category, language (pre-filled by the Script Writer);
+  music credits added to the description once; `#Shorts` for short vertical videos; checks of
+  YouTube's limits before anything is sent
+- ✅ Upload in resumable pieces with progress, resume after a dropped connection and Stop;
+  Private / Unlisted / Public / Schedule (uploaded private, public at the chosen time);
+  "AI-made content" and "made for kids" answers; the project's cover as the thumbnail
+- ✅ "Copy title / description / tags" + thumbnail download for uploading by hand
+- ✅ A history of what was uploaded; "Publish" links in the project and in finished Autopilot videos
+- Not tested against the live Google (blocked in the build sandbox): built and tested against a
+  pretend Google that follows the documented API
 
 ### Phase 16 — AI video tools
 - Background removal without a green screen, retouch (face/body), relight, lip sync,

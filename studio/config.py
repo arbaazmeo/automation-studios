@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     groq_api_key: str = ""
     youtube_api_key: str = ""
+    youtube_client_id: str = ""  # publishing: your own Google "OAuth client"
+    youtube_client_secret: str = ""
     elevenlabs_api_key: str = ""  # voice cloning and voice design
     cloudflare_api_key: str = ""  # an API token: free AI pictures (Workers AI)
     cloudflare_account_id: str = ""
@@ -74,7 +76,7 @@ KNOWN_NAMES = {
     "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY", "YOUTUBE_API_KEY",
     "ELEVENLABS_API_KEY", "CLOUDFLARE_API_KEY", "CLOUDFLARE_ACCOUNT_ID", "STUDIO_FREE_ONLY",
     "POLLINATIONS_API_KEY", "STUDIO_USE_WHISK", "STUDIO_QUEUE_DB", "STUDIO_LOGS_DIR",
-    "STUDIO_GATEWAY_URL", "GATEWAY_API_KEY",
+    "STUDIO_GATEWAY_URL", "GATEWAY_API_KEY", "YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET",
     "STUDIO_GATEWAY_MODEL", "STUDIO_GATEWAY_IMAGES", "STUDIO_GATEWAY_IMAGE_MODEL",
     "STUDIO_GROQ_MODEL", "STUDIO_CLOUDFLARE_IMAGE_MODEL",
     "STUDIO_HOST", "STUDIO_PORT", "STUDIO_PROJECTS_DIR", "STUDIO_CACHE_DIR",

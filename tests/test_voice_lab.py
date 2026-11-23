@@ -265,7 +265,7 @@ def test_keys_are_saved_to_env_but_never_shown(client, tmp_path, monkeypatch):
         assert status.json() == {"anthropic": False, "gemini": False, "groq": True,
                                  "elevenlabs": True, "youtube": False, "cloudflare": False,
                                  "cloudflare_account": False, "pollinations": False,
-                                "gateway": False}  # fmt: skip
+                                "gateway": False, "youtube_client_id": False, "youtube_client_secret": False}  # fmt: skip
         assert "gsk_new" not in status.text
         text = (tmp_path / ".env").read_text("utf-8")
         assert "GROQ_API_KEY=gsk_new" in text and "ELEVENLABS_API_KEY=el_1" in text

@@ -263,6 +263,7 @@ function JobRow({ job, onAction }) {
         {(job.state === "running" || job.state === "queued" || job.state === "waiting") && <Button size="sm" onClick={() => onAction(job, "cancel")}>⏹ Stop</Button>}
         {(job.state === "error" || job.state === "cancelled") && <Button size="sm" variant="primary" onClick={() => onAction(job, "retry")}>↻ Try again from here</Button>}
         {job.slug && job.state !== "waiting" && <a href={href(`/projects/${job.slug}/voice`)} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs hover:border-slate-500">Open the project</a>}
+        {job.state === "done" && job.slug && <a href={href(`/publishing/${job.slug}`)} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs hover:border-white/20">Publish</a>}
         {job.state === "done" && outputs[0] && job.slug && <Button size="sm" onClick={() => onAction(job, "reveal")}>Show the video</Button>}
         {job.state !== "running" && <Button size="sm" className="ml-auto" onClick={() => onAction(job, "remove")}>Remove</Button>}
       </div>

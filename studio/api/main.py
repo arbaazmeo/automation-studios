@@ -18,6 +18,7 @@ from studio.api import (
     image_api,
     maintenance_api,
     projects,
+    publish_api,
     queue_api,
     rules_api,
     script_api,
@@ -63,6 +64,7 @@ app.include_router(export_api.router)
 app.include_router(script_api.router)
 app.include_router(image_api.router)
 app.include_router(queue_api.router)
+app.include_router(publish_api.router)
 app.include_router(maintenance_api.router)
 app.include_router(rules_api.router)
 app.include_router(whisk_api.router)

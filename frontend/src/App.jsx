@@ -8,6 +8,7 @@ import ImageStudio from "./pages/ImageStudio.jsx";
 import ProjectEditor from "./pages/ProjectEditor.jsx";
 import ScriptWriter from "./pages/ScriptWriter.jsx";
 import Projects from "./pages/Projects.jsx";
+import Publishing from "./pages/Publishing.jsx";
 import Settings from "./pages/Settings.jsx";
 import SoundLibrary from "./pages/SoundLibrary.jsx";
 import VoiceLab from "./pages/VoiceLab.jsx";
@@ -40,6 +41,7 @@ export default function App() {
   else if (page === "image-studio") content = <ImageStudio key={rest[0] ?? ""} slug={rest[0]} />;
   else if (page === "script-writer") content = <ScriptWriter key={rest[0] ?? ""} target={rest[0]} />;
   else if (page === "autopilot") content = <Autopilot />;
+  else if (page === "publishing") content = <Publishing key={rest[0] ?? ""} slug={rest[0]} />;
   else if (page === "settings") content = <Settings health={health} />;
   else if (page === "soon") content = <ComingSoon tool={rest[0]} />;
   else content = <Dashboard health={health} />;

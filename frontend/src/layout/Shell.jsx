@@ -21,7 +21,7 @@ export const NAV = [
   { id: "image-studio", label: "Image Studio", icon: Sparkles },
   { id: "autopilot", label: "Batch & Autopilot", icon: Workflow },
   { id: "soon/competitors", label: "Competitor Intel", icon: Radar, soon: true },
-  { id: "soon/publishing", label: "Publishing", icon: Rocket, soon: true },
+  { id: "publishing", label: "Publishing", icon: Rocket },
 ];
 
 function NavLink({ item, active, onClick, pill = "nav" }) {
