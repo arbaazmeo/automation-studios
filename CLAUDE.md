@@ -52,3 +52,9 @@ sites, so apply its system/motion/consistency rules to this tool UI, not its "on
 `.playwright/cli.config.json` pointing at `/opt/pw-browsers/chromium` with `--no-sandbox`).
 The AI gateway (OmniRoute or any OpenAI-compatible address) is set in Settings; only official free
 tiers and the user's own accounts.
+
+## Looked at and not used
+- `claude-mem` (memory plugin): this file is the project memory instead; it records everything (keys too).
+- `headroom` (LLM context compression): tested, 0% saving on our prompts (prose) and a 370 MB install.
+  Maybe revisit for Phase 14 (long competitor transcripts) or for the owner's own Claude Code on the PC
+  (`headroom wrap claude`, run by the owner).
