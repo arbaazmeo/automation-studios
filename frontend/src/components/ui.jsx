@@ -1,11 +1,14 @@
 // Small building blocks shared by every page, so the whole app looks the same.
-import { useEffect, useRef, useState } from "react";
+import { motion } from "motion/react";
+import { useEffect, useId, useRef, useState } from "react";
+
+import SpotlightCard from "../fx/SpotlightCard.jsx";
 
 export const input =
   "rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500";
 
 const BUTTONS = {
-  primary: "bg-gradient-to-r from-sky-500 to-indigo-500 text-white shadow-lg shadow-sky-900/30 hover:brightness-110",
+  primary: "btn-shine bg-gradient-to-r from-sky-500 via-indigo-500 to-violet-500 text-white shadow-lg shadow-indigo-900/40 hover:brightness-110 hover:shadow-indigo-500/30",
   success: "bg-emerald-600 text-white hover:bg-emerald-500",
   danger: "border border-slate-700 text-slate-300 hover:border-red-500 hover:text-red-300",
   ghost: "border border-slate-700 text-slate-200 hover:border-slate-500 hover:bg-slate-800/60",
@@ -14,17 +17,19 @@ const BUTTONS = {
 export function Button({ variant = "ghost", size = "md", className = "", ...props }) {
   const sizes = { sm: "px-3 py-1.5 text-xs", md: "px-4 py-2 text-sm" };
   return (
-    <button
+    <motion.button
       type="button"
+      whileTap={props.disabled ? undefined : { scale: 0.96 }}
+      transition={{ type: "spring", stiffness: 500, damping: 30 }}
       {...props}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${sizes[size]} ${BUTTONS[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${sizes[size]} ${BUTTONS[variant]} ${className}`}
     />
   );
 }
 
 export function Card({ title, subtitle, actions, children, className = "" }) {
   return (
-    <section className={`rounded-2xl border border-slate-800 bg-slate-900/60 p-5 ${className}`}>
+    <SpotlightCard as="section" className={`rounded-2xl border border-white/[0.08] bg-slate-900/55 p-5 shadow-[0_1px_0_rgba(255,255,255,0.04)_inset] transition-colors hover:border-white/[0.14] ${className}`}>
       {(title || actions) && (
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -35,26 +40,37 @@ export function Card({ title, subtitle, actions, children, className = "" }) {
         </div>
       )}
       {children}
-    </section>
+    </SpotlightCard>
   );
 }
 
 export function PageHeader({ title, subtitle, actions, eyebrow }) {
   return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+      className="mb-8 flex flex-wrap items-end justify-between gap-4"
+    >
       <div>
-        {eyebrow && <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-sky-400">{eyebrow}</div>}
-        <h1 className="text-2xl font-bold sm:text-3xl">{title}</h1>
-        {subtitle && <p className="mt-1 max-w-2xl text-slate-400">{subtitle}</p>}
+        {eyebrow && (
+          <div className="mb-1.5 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-sky-400">
+            <span className="h-px w-6 bg-gradient-to-r from-sky-400 to-transparent" />
+            {eyebrow}
+          </div>
+        )}
+        <h1 className="bg-gradient-to-br from-white via-slate-100 to-slate-400 bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-4xl">{title}</h1>
+        {subtitle && <p className="mt-2 max-w-2xl text-slate-400">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
-    </div>
+    </motion.div>
   );
 }
 
 export function Tabs({ tabs, value, onChange }) {
+  const pill = useId();
   return (
-    <div className="flex flex-wrap gap-1 rounded-xl border border-slate-800 bg-slate-900/60 p-1">
+    <div className="flex flex-wrap gap-1 rounded-xl border border-white/[0.08] bg-slate-900/60 p-1">
       {tabs.map((tab) => {
         const id = typeof tab === "string" ? tab : tab.id;
         const label = typeof tab === "string" ? tab : tab.label;
@@ -63,11 +79,10 @@ export function Tabs({ tabs, value, onChange }) {
             key={id}
             type="button"
             onClick={() => onChange(id)}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
-              value === id ? "bg-slate-700 text-white shadow" : "text-slate-400 hover:text-slate-200"
-            }`}
+            className={`relative rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${value === id ? "text-white" : "text-slate-400 hover:text-slate-200"}`}
           >
-            {label}
+            {value === id && <motion.span layoutId={pill} className="absolute inset-0 rounded-lg bg-slate-700/80 shadow ring-1 ring-white/10" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
+            <span className="relative">{label}</span>
           </button>
         );
       })}

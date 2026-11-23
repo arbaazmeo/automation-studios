@@ -1,3 +1,5 @@
+import SpotlightCard from "../fx/SpotlightCard.jsx";
+import Tilt from "../fx/Tilt.jsx";
 import { href } from "../router.js";
 
 // What's done in a project, shown as little steps
@@ -24,9 +26,11 @@ export default function ProjectCard({ project }) {
   const thumb = project.scenes.find((s) => s.media && /\.(png|jpe?g|webp)$/i.test(s.media));
   const gradient = GRADIENTS[project.slug.length % GRADIENTS.length];
   return (
-    <a
+    <Tilt max={4} className="h-full">
+    <SpotlightCard
+      as="a"
       href={href(`/projects/${project.slug}`)}
-      className="group overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60 transition hover:-translate-y-0.5 hover:border-sky-600/70"
+      className="group block h-full overflow-hidden rounded-2xl border border-white/[0.08] bg-slate-900/55 transition-colors hover:border-sky-400/40"
     >
       <div className={`relative h-32 bg-gradient-to-br ${gradient}`}>
         {thumb && (
@@ -34,7 +38,7 @@ export default function ProjectCard({ project }) {
             src={`/api/projects/${project.slug}/files/${thumb.media}`}
             alt=""
             loading="lazy"
-            className="h-full w-full object-cover opacity-80 transition group-hover:opacity-100"
+            className="h-full w-full object-cover opacity-80 transition duration-500 group-hover:scale-105 group-hover:opacity-100"
           />
         )}
         <div className="absolute bottom-2 left-2 flex gap-1">
@@ -59,6 +63,7 @@ export default function ProjectCard({ project }) {
           </span>
         </div>
       </div>
-    </a>
+    </SpotlightCard>
+    </Tilt>
   );
 }

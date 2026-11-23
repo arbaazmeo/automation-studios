@@ -353,6 +353,13 @@ templates, names or artwork.
   makes every picture (Image Studio, Draw all, Autopilot). Unofficial and untested against
   the live Whisk page: the selectors may need tuning
 
+### Phase 13c — New look ✅ (added after Phase 13b)
+- ✅ A glassy "aurora" design for the whole app: new deep-blue palette, drifting colour
+  background, spotlight cards that glow under the mouse, animated gradient hero border,
+  sliding menu / tab highlights, springy buttons, page transitions, scroll-reveal sections,
+  counting numbers, a feature ribbon, 3D-tilt tool cards (Motion for React + Anime.js text
+  animation); switched off for "reduced motion" and calmer in the timeline editor
+
 ### Phase 14 — Competitor Intelligence v2
 - Port StudioFlow's channel analysis; snapshots over time; outlier videos → topic ideas
 

@@ -1,7 +1,11 @@
 // The frame around every page: sidebar on the left (a menu button on phones),
 // the page on the right.
+import { motion } from "motion/react";
 import { useState } from "react";
 
+import AuroraBackground from "../fx/AuroraBackground.jsx";
+import PageTransition from "../fx/PageTransition.jsx";
+import ScrollProgress from "../fx/ScrollProgress.jsx";
 import StorageAlert from "../components/StorageAlert.jsx";
 import { href } from "../router.js";
 
@@ -19,20 +23,25 @@ export const NAV = [
   { id: "soon/publishing", label: "Publishing", icon: "⇪", soon: true },
 ];
 
-function NavLink({ item, active, onClick }) {
+function NavLink({ item, active, onClick, pill = "nav" }) {
   return (
     <a
       href={href(`/${item.id}`)}
       onClick={onClick}
-      className={`group flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition ${
-        active ? "bg-sky-500/15 font-medium text-white" : "text-slate-400 hover:bg-slate-800/70 hover:text-slate-100"
+      className={`group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
+        active ? "font-medium text-white" : "text-slate-400 hover:bg-white/[0.04] hover:text-slate-100"
       }`}
     >
-      <span className={`w-5 text-center text-base ${active ? "text-sky-400" : "text-slate-500 group-hover:text-slate-300"}`}>
+      {active && (
+        <motion.span layoutId={pill} className="absolute inset-0 rounded-lg bg-gradient-to-r from-sky-500/20 to-indigo-500/10 ring-1 ring-sky-400/25" transition={{ type: "spring", stiffness: 420, damping: 34 }}>
+          <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-sky-400 shadow-[0_0_10px_2px_rgba(56,189,248,0.7)]" />
+        </motion.span>
+      )}
+      <span className={`relative w-5 text-center text-base transition-transform group-hover:scale-110 ${active ? "text-sky-300" : "text-slate-500 group-hover:text-slate-300"}`}>
         {item.icon}
       </span>
-      <span className="flex-1">{item.label}</span>
-      {item.soon && <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-slate-500">Soon</span>}
+      <span className="relative flex-1">{item.label}</span>
+      {item.soon && <span className="relative rounded bg-slate-800 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-slate-500">Soon</span>}
     </a>
   );
 }
@@ -40,9 +49,9 @@ function NavLink({ item, active, onClick }) {
 function Logo() {
   return (
     <a href={href("/")} className="flex items-center gap-2.5 px-2">
-      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-sky-400 via-indigo-500 to-fuchsia-500 text-lg font-black text-white shadow-lg shadow-indigo-900/40">
+      <motion.span whileHover={{ rotate: -8, scale: 1.08 }} transition={{ type: "spring", stiffness: 400, damping: 12 }} className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-sky-400 via-indigo-500 to-fuchsia-500 text-lg font-black text-white shadow-lg shadow-indigo-500/40">
         A
-      </span>
+      </motion.span>
       <span className="leading-tight">
         <span className="block text-sm font-bold">Automation</span>
         <span className="block text-xs font-semibold text-sky-400">Studios</span>
@@ -56,7 +65,7 @@ export default function Shell({ route, health, offline, children }) {
   const page = route.slice(0, route[0] === "soon" ? 2 : 1).join("/");
   const wide = route[0] === "projects" && route[2] === "timeline"; // the editor needs the room
 
-  const sidebar = (
+  const sidebarFor = (pill) => (
     <div className="flex h-full flex-col gap-1 p-4">
       <Logo />
       <nav className="mt-6 flex flex-1 flex-col gap-0.5 overflow-y-auto">
@@ -66,12 +75,12 @@ export default function Shell({ route, health, offline, children }) {
               {item.section}
             </div>
           ) : (
-            <NavLink key={item.id} item={item} active={page === item.id} onClick={() => setOpen(false)} />
+            <NavLink key={item.id} item={item} pill={pill} active={page === item.id} onClick={() => setOpen(false)} />
           ),
         )}
       </nav>
       <div className="border-t border-slate-800 pt-3">
-        <NavLink item={{ id: "settings", label: "Settings", icon: "⚙" }} active={page === "settings"} onClick={() => setOpen(false)} />
+        <NavLink item={{ id: "settings", label: "Settings", icon: "⚙" }} pill={pill} active={page === "settings"} onClick={() => setOpen(false)} />
         <div className="mt-3 flex items-center gap-2 px-3 text-xs text-slate-500">
           <span className={`h-2 w-2 rounded-full ${offline ? "bg-red-500" : health ? "bg-emerald-400" : "bg-slate-600"}`} />
           {offline ? "Server offline" : health ? `Running · v${health.version}` : "Connecting…"}
@@ -80,10 +89,14 @@ export default function Shell({ route, health, offline, children }) {
     </div>
   );
 
+  const sidebar = sidebarFor("pill-desktop");
+  const drawer = sidebarFor("pill-drawer");
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="relative min-h-screen text-slate-100">
+      <AuroraBackground still={wide} />
+      <ScrollProgress />
       {/* phones: top bar with a menu button */}
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-800 bg-slate-950/90 px-4 py-3 backdrop-blur lg:hidden">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/[0.06] bg-slate-950/70 px-4 py-3 backdrop-blur-xl lg:hidden">
         <Logo />
         <button onClick={() => setOpen(true)} className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm" aria-label="Menu">
           ☰
@@ -92,21 +105,23 @@ export default function Shell({ route, health, offline, children }) {
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden" onClick={() => setOpen(false)}>
           <div className="absolute inset-0 bg-black/60" />
-          <aside className="absolute inset-y-0 left-0 w-64 border-r border-slate-800 bg-slate-950" onClick={(e) => e.stopPropagation()}>
-            {sidebar}
+          <aside className="absolute inset-y-0 left-0 w-64 border-r border-white/[0.06] bg-slate-950/95 backdrop-blur-xl" onClick={(e) => e.stopPropagation()}>
+            {drawer}
           </aside>
         </div>
       )}
 
-      <aside className="fixed inset-y-0 left-0 hidden w-60 border-r border-slate-800 bg-slate-950 lg:block">{sidebar}</aside>
-      <main className="lg:pl-60">
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 border-r border-white/[0.06] bg-slate-950/60 backdrop-blur-xl lg:block">{sidebar}</aside>
+      <main className="relative lg:pl-60">
         <div className={`mx-auto px-4 py-8 sm:px-8 ${wide ? "max-w-[1700px]" : "max-w-6xl"}`}>
           {offline && (
             <div className="mb-6 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2 text-sm text-red-200">
               The app's server isn't running. Start it with <code>start.bat</code>, then reload this page.
             </div>
           )}
-          {children}
+          <PageTransition pageKey={page} still={wide}>
+            {children}
+          </PageTransition>
         </div>
       </main>
       <StorageAlert />
