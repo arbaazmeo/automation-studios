@@ -6,3 +6,4 @@
 2026-11-23 11:43 [automation-studios] checkpoint: none logged. Incident: the settings test pinned the exact key list, so adding two YouTube keys broke it (updated); no skill rule involved.
 2026-11-23 11:59 [automation-studios] checkpoint: none logged. Incident: user hit Google 403 access_denied (account not on the OAuth test-user list); the guide step 3 already said so but was easy to miss, so a highlighted note was added. Project documentation, not a skill rule.
 2026-11-27 19:55 [automation-studios] checkpoint: none logged. Incident: Colab/ECC questions only; ECC cloned outside the project and dry-run only, no skill rule involved.
+2026-11-28 20:24 [automation-studios] checkpoint: none logged. No corrections or incidents; multi-agent design doc written.
