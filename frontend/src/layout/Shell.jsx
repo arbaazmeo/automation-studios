@@ -20,7 +20,7 @@ export const NAV = [
   { id: "script-writer", label: "Script Writer", icon: PenLine },
   { id: "image-studio", label: "Image Studio", icon: Sparkles },
   { id: "autopilot", label: "Batch & Autopilot", icon: Workflow },
-  { id: "soon/competitors", label: "Competitor Intel", icon: Radar, soon: true },
+  { id: "competitors", label: "Competitor Intel", icon: Radar },
   { id: "publishing", label: "Publishing", icon: Rocket },
 ];
 

@@ -7,3 +7,4 @@
 2026-11-23 11:59 [automation-studios] checkpoint: none logged. Incident: user hit Google 403 access_denied (account not on the OAuth test-user list); the guide step 3 already said so but was easy to miss, so a highlighted note was added. Project documentation, not a skill rule.
 2026-11-27 19:55 [automation-studios] checkpoint: none logged. Incident: Colab/ECC questions only; ECC cloned outside the project and dry-run only, no skill rule involved.
 2026-11-28 20:24 [automation-studios] checkpoint: none logged. No corrections or incidents; multi-agent design doc written.
+2026-11-28 20:37 [automation-studios] checkpoint: none logged. Reviewer subagent found real bugs in Phase 14 (dotted @handles, half-saved channel); fixed with tests, no skill rule involved.

@@ -3,7 +3,7 @@
 An all-in-one AI faceless-video tool (script → voice → pictures → captions → music → video) that the
 owner will sell later. **FastAPI (Python 3.12+) backend in `studio/`, React + Vite + Tailwind 4
 frontend in `frontend/`, FFmpeg for rendering.** Runs on the owner's Windows laptop
-(`start.bat` → http://127.0.0.1:7870). `ROADMAP.md` lists the phases (0–13d, 15, 17 done; next: 14 competitor intel,
+(`start.bat` → http://127.0.0.1:7870). `ROADMAP.md` lists the phases (0–13d, 14, 15, 17 done; next:
 16 AI video tools, desktop-app packaging, 18 going public, 19 mobile app).
 
 ## The owner
@@ -38,7 +38,8 @@ Note `start.bat` runs `npm install` every start, so new frontend packages reach 
   steps script→voice→pictures→captions→music→render, checkpoints), `rules.py` (safe-content rules,
   house rules, block list), `whisk.py` + `extension/whisk/` (Google Whisk browser extension bridge),
   `youtube.py` + `publish.py` (OAuth + resumable upload), `backups.py` (project versions), `logs.py`,
-  `maintenance.py` (storage), `updater.py` (git-based update button).
+  `maintenance.py` (storage), `updater.py` (git-based update button), `competitors.py` (Phase 14: followed
+  channels, outliers, snapshots in `library/competitors.json`; reads YouTube with the Publishing connection).
 - API routers in `studio/api/`; React pages in `frontend/src/pages/`, editor in `frontend/src/timeline/`,
   animation helpers in `frontend/src/fx/` (Motion for React + Anime.js; calm in the timeline editor).
 - Transitions and motions start as "none": nothing is added unless the user picks it.

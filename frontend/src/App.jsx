@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import Shell from "./layout/Shell.jsx";
 import ComingSoon from "./pages/ComingSoon.jsx";
+import Competitors from "./pages/Competitors.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import Autopilot from "./pages/Autopilot.jsx";
 import ImageStudio from "./pages/ImageStudio.jsx";
@@ -41,6 +42,7 @@ export default function App() {
   else if (page === "image-studio") content = <ImageStudio key={rest[0] ?? ""} slug={rest[0]} />;
   else if (page === "script-writer") content = <ScriptWriter key={rest[0] ?? ""} target={rest[0]} />;
   else if (page === "autopilot") content = <Autopilot />;
+  else if (page === "competitors") content = <Competitors />;
   else if (page === "publishing") content = <Publishing key={rest[0] ?? ""} slug={rest[0]} />;
   else if (page === "settings") content = <Settings health={health} />;
   else if (page === "soon") content = <ComingSoon tool={rest[0]} />;

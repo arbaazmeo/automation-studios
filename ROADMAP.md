@@ -366,8 +366,14 @@ templates, names or artwork.
   Writer / prompt planner / Autopilot try it first (before Groq); pictures can go through its
   `/images/generations` too. A "Test the connection" button lists its models.
 
-### Phase 14 — Competitor Intelligence v2
-- Port StudioFlow's channel analysis; snapshots over time; outlier videos → topic ideas
+### Phase 14 — Competitor Intelligence ✅
+- ✅ Follow channels by link, @handle or id (YouTube Data API through your connected channel; free quota)
+- ✅ Snapshots at every refresh (last 30), growth since the last one, outlier videos
+  (≥ 2× the channel's typical views; videos under 3 days old are left out)
+- ✅ Topic ideas that learn the pattern of the outliers (never their wording)
+- ➡ Competitor transcripts are still pasted by hand: YouTube only gives captions of your own
+  videos through its official API, and we don't scrape (owner can decide to add a scraper later)
+- Not verified live: written against YouTube's documented API, tested with a pretend YouTube
 
 ### Phase 15 — Publishing ✅
 - ✅ Connect your own YouTube channel (Google OAuth "Desktop app" client, PKCE; the app keeps only

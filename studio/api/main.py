@@ -14,6 +14,7 @@ from studio import __version__, autopilot, logs
 from studio.api import (
     audio,
     captions,
+    competitors_api,
     export_api,
     image_api,
     maintenance_api,
@@ -65,6 +66,7 @@ app.include_router(script_api.router)
 app.include_router(image_api.router)
 app.include_router(queue_api.router)
 app.include_router(publish_api.router)
+app.include_router(competitors_api.router)
 app.include_router(maintenance_api.router)
 app.include_router(rules_api.router)
 app.include_router(whisk_api.router)
