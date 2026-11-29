@@ -17,10 +17,11 @@ import uuid
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
+from studio.elevenlabs import ElevenLabsError
 from studio.media import concat_audio, probe_duration, to_wav
 from studio.models import Project, Scene
 from studio.projects import ProjectStore
-from studio.voice import Word, synthesize
+from studio.voice import VoiceError, Word, has_words, speakable, synthesize
 
 AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac"}
 MAX_PARALLEL = 4  # how many scenes to request from the voice service at once
@@ -106,6 +107,11 @@ async def generate_voiceover(
     for number, scene in enumerate(project.scenes, start=1):
         if not scene.text.strip():
             raise ValueError(f"Scene {number} has no narration")
+        if not project.voice.startswith("eleven:") and not has_words(speakable(scene.text)):
+            raise ValueError(
+                f"Scene {number} has nothing to read aloud (only symbols, emoji or "
+                "punctuation): add words or remove the scene"
+            )
 
     folder = store.folder(slug) / "audio"
     scene_dir = folder / "scenes"
@@ -119,9 +125,12 @@ async def generate_voiceover(
     async def speak(number: int, scene: Scene) -> tuple[Path, list[Word]]:
         path = scene_dir / f"scene_{number:03d}.mp3"
         async with limit:
-            words = await synth(
-                scene.text, project.voice, path, project.voice_rate, project.voice_pitch
-            )
+            try:
+                words = await synth(
+                    scene.text, project.voice, path, project.voice_rate, project.voice_pitch
+                )
+            except (VoiceError, ElevenLabsError) as err:  # say which scene (the service can't)
+                raise type(err)(f"Scene {number}: {err}") from None
         return path, words
 
     results = await asyncio.gather(

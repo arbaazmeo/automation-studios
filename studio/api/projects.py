@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from studio import backups
 from studio.config import settings
 from studio.effects import FX, MOTIONS, TEMPLATES, TRANSITIONS
+from studio.elevenlabs import ElevenLabsError
 from studio.media import MediaError
 from studio.models import AspectRatio, Project
 from studio.projects import ProjectNotFound, ProjectStore
@@ -34,6 +35,7 @@ from studio.storage import (
     free_space,
     reveal,
 )
+from studio.voice import VoiceError
 from studio.voiceover import generate_voiceover, import_voiceover, set_script
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -313,8 +315,12 @@ async def create_voiceover(slug: str, body: VoiceoverRequest, store: Store) -> P
         raise HTTPException(status_code=400, detail=str(err)) from None
     except MediaError as err:
         raise HTTPException(status_code=500, detail=str(err)) from None
-    except Exception as err:  # network problems, unknown voice, service down...
-        raise HTTPException(status_code=502, detail=f"Voice service error: {err}") from None
+    except (VoiceError, ElevenLabsError) as err:  # the reason is already in plain words
+        raise HTTPException(status_code=502, detail=str(err)) from None
+    except Exception as err:  # anything unexpected (the type is kept: "Voice service error")
+        raise HTTPException(
+            status_code=502, detail=f"Voice service error: {type(err).__name__}: {err}"
+        ) from None
 
 
 @router.post("/{slug}/import-voiceover")

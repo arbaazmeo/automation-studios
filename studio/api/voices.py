@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from studio import elevenlabs
 from studio.config import settings
 from studio.elevenlabs import ElevenLabsError
-from studio.voice import ELEVEN_PREFIX, Voice, synthesize
+from studio.voice import ELEVEN_PREFIX, Voice, VoiceError, synthesize
 from studio.voice_catalog import all_voices, detect_language, suggest_voices
 
 router = APIRouter(prefix="/api/voices", tags=["voices"])
@@ -122,11 +122,20 @@ async def preview_voice(voice_id: str, text: str | None = None) -> FileResponse:
     key = hashlib.sha1(f"{voice_id}|{sample}".encode()).hexdigest()[:16]
     path = settings.cache_dir / "voice_previews" / f"{key}.mp3"
     if not path.is_file():
+        # made under another name, then put in place: two previews of the same voice and
+        # text never see (or write) each other's half-finished file
+        part = path.with_name(f"{path.stem}.{uuid.uuid4().hex[:8]}.part.mp3")
         try:
-            await synthesize(sample, voice_id, path)
+            await synthesize(sample, voice_id, part)
+            part.replace(path)
+        except (VoiceError, ElevenLabsError) as err:
+            part.unlink(missing_ok=True)
+            raise HTTPException(status_code=502, detail=str(err)) from None
         except Exception as err:
-            path.unlink(missing_ok=True)
-            raise HTTPException(status_code=502, detail=f"Voice service error: {err}") from None
+            part.unlink(missing_ok=True)
+            raise HTTPException(
+                status_code=502, detail=f"Voice service error: {type(err).__name__}: {err}"
+            ) from None
     return FileResponse(path, media_type="audio/mpeg")
 
 

@@ -26,3 +26,10 @@ One entry per finished or blocked item: what was done, evidence (tests/screensho
 - Fix: model ids are settings only (STUDIO_GROQ_MODEL / _BACKUP_MODEL, STUDIO_GEMINI_MODEL / _BACKUP_MODEL, editable in Settings > AI models), every model's failure is reported, Gemini got a backup model, and Settings > AI models can TEST what a key can really use.
 - Defaults chosen but NOT verified against the providers (docs hosts blocked in the sandbox): Groq openai/gpt-oss-120b + openai/gpt-oss-20b, Gemini gemini-3.8-flash + gemini-2.5-flash. Use the Test buttons on your PC.
 - Not changed: Gemini image model ids (image_studio.py), Groq Whisper (captions.py).
+
+## Fix: "Voice service error: No audio was received"
+- Provider: Microsoft Edge voices through the free edge-tts package (no key). That sentence is edge-tts itself (NoAudioReceived): the service ended a turn with no audio. ElevenLabs (paid) is used only for voices named eleven:...
+- Likely triggers (could not be reproduced here: the sandbox cannot reach Microsoft): a scene with nothing speakable (emoji/symbols only), a voice name Microsoft no longer serves, or a busy/throttled moment.
+- Fix: emoji/Markdown marks are not sent to the voice (the script itself is unchanged); symbol-only scenes and malformed voice names are refused up front with a clear message; empty answers are retried 3 times; the audio must be real MP3 (size + header) or it is rejected and removed; errors name the scene, the voice and the reason; ElevenLabs answers without audio are errors.
+- Not changed: Autopilot, Intelligence, TopicBrief, settings.
+- Needs the owner: Voice Lab > preview a voice on the PC (that is the real provider test).

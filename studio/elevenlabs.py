@@ -202,6 +202,14 @@ async def synthesize(
     except httpx.HTTPError as err:
         raise ElevenLabsError(f"Couldn't reach ElevenLabs: {err}") from None
     data = _check(response)
+    try:
+        audio = base64.b64decode(data.get("audio_base64") or "", validate=True)
+    except ValueError:
+        audio = b""
+    if not audio:
+        raise ElevenLabsError(
+            "ElevenLabs answered but sent no audio: check the voice and your plan"
+        )
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_bytes(base64.b64decode(data["audio_base64"]))
+    out_path.write_bytes(audio)
     return words_from_alignment(data.get("alignment") or data.get("normalized_alignment") or {})
