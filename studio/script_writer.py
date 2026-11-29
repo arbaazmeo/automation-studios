@@ -256,10 +256,11 @@ class Groq:
 
     name = "Groq"
     URL = "https://api.groq.com/openai/v1/chat/completions"
-    BACKUP_MODEL = "llama-3.3-70b-versatile"  # has its own free limits
 
-    def __init__(self, api_key: str, model: str):
+    def __init__(self, api_key: str, model: str, backup: str | None = None):
         self.api_key, self.model = api_key, model
+        # the backup model has its own free limits ("" = none; None = the one in Settings)
+        self.BACKUP_MODEL = settings.groq_backup_model if backup is None else backup
 
     def _post(self, body: dict) -> dict:
         headers = {"Content-Type": "application/json", "User-Agent": USER_AGENT}
@@ -291,7 +292,8 @@ class Groq:
 
     def ask(self, system: str, prompt: str, schema: type[BaseModel]) -> BaseModel:
         last = "no answer"
-        for model in dict.fromkeys([self.model, self.BACKUP_MODEL]):
+        failures: list[str] = []  # one line per model that couldn't answer (none is hidden)
+        for model in dict.fromkeys(m for m in (self.model, self.BACKUP_MODEL) if m):
             for json_schema in (True, False):  # exact schema if the model can, else plain JSON
                 try:
                     return self._once(model, system, prompt, schema, json_schema)
@@ -313,6 +315,11 @@ class Groq:
                     ) from None
                 except (ValidationError, KeyError, IndexError, json.JSONDecodeError):
                     last = f"{self.name}'s answer wasn't a usable script"
+            failures.append(f"{model}: {last}")  # (we only get here if this model had no answer)
+        if len(failures) > 1:  # every model's own reason, so nothing is hidden
+            raise ScriptError(
+                f"{self.name} couldn't answer with any model: " + " | ".join(failures)
+            )
         if "429" in last:
             last = f"{self.name}'s limit is used up for now: try again later"
         raise ScriptError(last)
@@ -324,19 +331,24 @@ class Gateway(Groq):
     name = "Gateway"
 
     def __init__(self, url: str, api_key: str, model: str):
-        super().__init__(api_key, model or "auto")
+        super().__init__(api_key, model or "auto", backup="")
         self.URL = url.rstrip("/") + "/chat/completions"
-        self.BACKUP_MODEL = self.model  # the gateway does its own fallback
+        # (the gateway does its own fallback: no backup model here)
+
+
+class _ModelUnavailable(Exception):
+    """This model isn't available to the account (the provider answered 404)."""
 
 
 class Gemini:
     name = "Gemini"
     URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
-    def __init__(self, api_key: str, model: str):
+    def __init__(self, api_key: str, model: str, backup: str | None = None):
         self.api_key, self.model = api_key, model
+        self.backup = settings.gemini_backup_model if backup is None else backup
 
-    def ask(self, system: str, prompt: str, schema: type[BaseModel]) -> BaseModel:
+    def _once(self, model: str, system: str, prompt: str, schema: type[BaseModel]) -> BaseModel:
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
@@ -346,7 +358,7 @@ class Gemini:
             },
         }
         request = urllib.request.Request(
-            self.URL.format(model=self.model), data=json.dumps(body).encode(), method="POST",
+            self.URL.format(model=model), data=json.dumps(body).encode(), method="POST",
             headers={"Content-Type": "application/json", "x-goog-api-key": self.api_key,
                      "User-Agent": USER_AGENT},
         )  # fmt: skip
@@ -359,7 +371,10 @@ class Gemini:
                 raise ScriptError(
                     "Gemini didn't accept your API key: check it in Settings"
                 ) from None
-            raise ScriptError(f"Gemini error ({err.code}): {error_detail(detail)}") from None
+            text = f"Gemini error ({err.code}): {error_detail(detail)}"
+            if err.code == 404:
+                raise _ModelUnavailable(text) from None
+            raise ScriptError(text) from None
         except (urllib.error.URLError, TimeoutError):
             raise ScriptError("Can't reach Gemini: check your internet connection") from None
         try:
@@ -367,6 +382,20 @@ class Gemini:
             return schema.model_validate_json(text)
         except (KeyError, IndexError, ValidationError):
             raise ScriptError("Gemini's answer wasn't a usable script: try again") from None
+
+    def ask(self, system: str, prompt: str, schema: type[BaseModel]) -> BaseModel:
+        failures = []
+        for model in dict.fromkeys(m for m in (self.model, self.backup) if m):
+            try:
+                return self._once(model, system, prompt, schema)
+            except _ModelUnavailable as err:  # not offered to this account: try the backup
+                failures.append((model, str(err)))
+        if len(failures) == 1:
+            raise ScriptError(failures[0][1])
+        raise ScriptError(
+            "Gemini couldn't answer with any model: "
+            + " | ".join(f"{m}: {text}" for m, text in failures)
+        )
 
 
 def providers() -> list[Provider]:

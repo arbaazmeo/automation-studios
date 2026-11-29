@@ -10,3 +10,4 @@
 2026-11-28 20:37 [automation-studios] checkpoint: none logged. Reviewer subagent found real bugs in Phase 14 (dotted @handles, half-saved channel); fixed with tests, no skill rule involved.
 2026-11-29 11:03 [automation-studios] checkpoint: none logged. Reviewer found a singleton-lock race and weak boundary test in Intelligence Phase 1; fixed, no skill rule involved.
 2026-11-29 13:08 [automation-studios] checkpoint: none logged. Reviewer found restore-can-clobber-edits and unlisted-overwrite bugs in Phase 2 handoff UI; fixed with swap-restore, no skill rule involved.
+2026-11-29 14:02 [automation-studios] checkpoint: none logged. Incident: provider model ids retired (Groq/Gemini 404) and the Groq error hid the main model's failure; fixed with configurable ids, aggregated errors and a key test; no skill rule involved.

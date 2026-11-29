@@ -57,8 +57,17 @@ class Settings(BaseSettings):
 
     # AI script writer: Claude first, Gemini when Claude isn't set up or fails
     claude_model: str = Field("claude-opus-5-5", validation_alias="STUDIO_CLAUDE_MODEL")
-    gemini_model: str = Field("gemini-2.5-flash", validation_alias="STUDIO_GEMINI_MODEL")
+    # Text models for the Script Writer. The backup is tried when the main model is not
+    # available to the account (404) or its free limit is used up; empty = no backup.
+    # Providers retire models now and then: Settings > "AI models" tests what your key can use.
+    gemini_model: str = Field("gemini-3.8-flash", validation_alias="STUDIO_GEMINI_MODEL")
+    gemini_backup_model: str = Field(
+        "gemini-2.5-flash", validation_alias="STUDIO_GEMINI_BACKUP_MODEL"
+    )
     groq_model: str = Field("openai/gpt-oss-120b", validation_alias="STUDIO_GROQ_MODEL")
+    groq_backup_model: str = Field(
+        "openai/gpt-oss-20b", validation_alias="STUDIO_GROQ_BACKUP_MODEL"
+    )
     cloudflare_image_model: str = Field(
         "@cf/black-forest-labs/flux-1-schnell", validation_alias="STUDIO_CLOUDFLARE_IMAGE_MODEL"
     )
@@ -78,7 +87,8 @@ KNOWN_NAMES = {
     "POLLINATIONS_API_KEY", "STUDIO_USE_WHISK", "STUDIO_QUEUE_DB", "STUDIO_LOGS_DIR",
     "STUDIO_GATEWAY_URL", "GATEWAY_API_KEY", "YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET",
     "STUDIO_GATEWAY_MODEL", "STUDIO_GATEWAY_IMAGES", "STUDIO_GATEWAY_IMAGE_MODEL",
-    "STUDIO_GROQ_MODEL", "STUDIO_CLOUDFLARE_IMAGE_MODEL",
+    "STUDIO_GROQ_MODEL", "STUDIO_CLOUDFLARE_IMAGE_MODEL", "STUDIO_GROQ_BACKUP_MODEL",
+    "STUDIO_GEMINI_BACKUP_MODEL",
     "STUDIO_HOST", "STUDIO_PORT", "STUDIO_PROJECTS_DIR", "STUDIO_CACHE_DIR",
     "STUDIO_VIDEO_ENCODER", "STUDIO_CLAUDE_MODEL", "STUDIO_GEMINI_MODEL",
     "STUDIO_IMAGE_MODEL", "STUDIO_LIBRARY_DIR",

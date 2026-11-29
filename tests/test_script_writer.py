@@ -135,8 +135,8 @@ def test_groq_free_writer(monkeypatch):
     assert groq.ask("sys", "write", ScriptDraft).title == "The Snack Rome Loved"
     assert calls == [
         ("openai/gpt-oss-120b", "json_schema"),
-        ("llama-3.3-70b-versatile", "json_schema"),
-        ("llama-3.3-70b-versatile", "json_object"),
+        (settings.groq_backup_model, "json_schema"),
+        (settings.groq_backup_model, "json_object"),
     ]
 
     def bad_key(body):

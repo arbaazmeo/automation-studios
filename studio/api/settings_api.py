@@ -9,10 +9,12 @@ import re
 import urllib.error
 import urllib.request
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from studio import ai_models
 from studio.api.projects import local_only
 from studio.config import reload_settings, settings
 from studio.net import USER_AGENT
@@ -187,3 +189,60 @@ def test_gateway() -> dict:
         raise HTTPException(status_code=400, detail=f"Can't reach the gateway: {err}") from None
     models = [m.get("id", "") for m in data.get("data", []) if isinstance(m, dict)]
     return {"ok": True, "models": len(models), "examples": models[:8]}
+
+
+# ---------------------------------------------------------------- AI text models (Groq, Gemini)
+
+_MODEL_ID = re.compile(r"^[A-Za-z0-9@._:/-]{1,100}$")
+
+
+class ModelPair(BaseModel):
+    model: str = Field(max_length=100)
+    backup: str = Field("", max_length=100, description="Tried when the main model can't answer")
+
+
+class AiModels(BaseModel):
+    groq: ModelPair
+    gemini: ModelPair
+
+
+class AiTest(BaseModel):
+    provider: Literal["groq", "gemini"]
+    probe: bool = True  # also send each model a tiny real request (a few tokens)
+
+
+def _ai_models() -> AiModels:
+    return AiModels(
+        groq=ModelPair(model=settings.groq_model, backup=settings.groq_backup_model),
+        gemini=ModelPair(model=settings.gemini_model, backup=settings.gemini_backup_model),
+    )
+
+
+@router.get("/ai-models", dependencies=[Depends(local_only)])
+def get_ai_models() -> AiModels:
+    reload_settings()
+    return _ai_models()
+
+
+@router.put("/ai-models", dependencies=[Depends(local_only)])
+def set_ai_models(body: AiModels) -> AiModels:
+    """Which models the Script Writer asks Groq and Gemini for (the keys are separate)."""
+    changes = {}
+    for name, pair in (("GROQ", body.groq), ("GEMINI", body.gemini)):
+        main, backup = pair.model.strip(), pair.backup.strip()
+        if not _MODEL_ID.match(main) or (backup and not _MODEL_ID.match(backup)):
+            raise HTTPException(
+                status_code=400,
+                detail=f"A {name.title()} model name can only use letters, numbers and . _ : / @ -",
+            )
+        changes[f"STUDIO_{name}_MODEL"] = main
+        changes[f"STUDIO_{name}_BACKUP_MODEL"] = backup
+    write_env(changes)
+    return _ai_models()
+
+
+@router.post("/ai-models/test", dependencies=[Depends(local_only)])
+def test_ai_models(body: AiTest) -> dict:
+    """Ask Groq or Gemini what this key can use: nothing is saved, the key is never shown."""
+    reload_settings()
+    return ai_models.check(body.provider, probe=body.probe)

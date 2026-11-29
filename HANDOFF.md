@@ -20,3 +20,9 @@ One entry per finished or blocked item: what was done, evidence (tests/screensho
 - Not verified live: real YouTube + a real AI provider writing from a brief (all faked in tests).
 - Follow-ups (documented in docs/INTELLIGENCE.md): Autopilot cuts house rules + notes at 2,000 chars silently (pre-existing); POST /api/queue/batch can still enqueue a brief without the duplicate check; `<` in titles shows as &lt; in job names.
 - Next: Phase 3 (SQLite) waits for owner approval.
+
+## Fix: Groq 404 / Gemini 404 (model ids retired by the providers)
+- Cause: the Groq backup model (llama-3.3-70b-versatile) was hard-coded and the error shown was only the BACKUP's, so the main model's failure was hidden; Gemini's default (gemini-2.5-flash) is no longer offered to new accounts.
+- Fix: model ids are settings only (STUDIO_GROQ_MODEL / _BACKUP_MODEL, STUDIO_GEMINI_MODEL / _BACKUP_MODEL, editable in Settings > AI models), every model's failure is reported, Gemini got a backup model, and Settings > AI models can TEST what a key can really use.
+- Defaults chosen but NOT verified against the providers (docs hosts blocked in the sandbox): Groq openai/gpt-oss-120b + openai/gpt-oss-20b, Gemini gemini-3.8-flash + gemini-2.5-flash. Use the Test buttons on your PC.
+- Not changed: Gemini image model ids (image_studio.py), Groq Whisper (captions.py).
