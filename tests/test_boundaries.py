@@ -65,3 +65,15 @@ def test_intelligence_uses_only_the_public_youtube_door():
         assert "youtube._" not in text, f"{path.name} uses a private youtube helper"
         for banned in ("importlib", "__import__"):
             assert banned not in text, f"{path.name} imports dynamically"
+
+
+def test_the_handoff_knows_the_contract_and_production_but_not_intelligence():
+    imports = studio_imports(ROOT / "api" / "handoff_api.py")
+    assert "intelligence" not in imports and "contracts" in imports
+
+
+def test_the_production_engine_only_uses_the_contract_for_research():
+    """Autopilot may read a TopicBrief (shared contract); that is the only door."""
+    assert "contracts" in studio_imports(ROOT / "autopilot.py")
+    assert "intelligence" not in studio_imports(ROOT / "autopilot.py")
+    assert not (studio_imports(ROOT / "script_writer.py") & {"contracts", "intelligence"})

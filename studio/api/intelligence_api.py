@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from studio.api.projects import local_only
+from studio.contracts import TopicBrief
 from studio.intelligence import Intelligence, IntelligenceError
 from studio.script_writer import IdeaList, IdeasRequest, ScriptError, suggest_ideas
 
@@ -41,6 +42,21 @@ class IdeasFor(BaseModel):
     language: str = Field("English", max_length=40)
     format: str = Field("short", pattern="^(short|long)$")
     count: int = Field(8, ge=3, le=15)
+
+
+class IdeaIn(BaseModel):
+    """An AI-suggested idea, as the Competitor Intel page received it."""
+
+    title: str = Field(min_length=3, max_length=500)
+    angle: str = Field("", max_length=500)
+    hook: str = Field("", max_length=500)
+    why: str = Field("", max_length=500)
+    score: int | None = Field(None, ge=0, le=100)
+    provider: str = Field("", max_length=100)
+    niche: str = Field("", max_length=300)
+    language: str = Field("English", max_length=40)
+    format: str = Field("short", pattern="^(short|long)$")
+    audience: str = Field("", max_length=200)
 
 
 class Ideas(BaseModel):
@@ -111,3 +127,22 @@ def ideas(channel_id: str, body: IdeasFor, svc: Intelligence = Service) -> Ideas
     except ScriptError as err:
         raise HTTPException(status_code=400, detail=str(err)) from None
     return Ideas(ideas=result, provider=used)
+
+
+@router.post("/{channel_id}/briefs")
+def brief(channel_id: str, body: IdeaIn, svc: Intelligence = Service) -> TopicBrief:
+    """Turn one of the AI ideas into a TopicBrief (with the measured facts behind it).
+
+    The server makes the id and the time. Nothing is saved: the page hands it on."""
+    try:
+        return svc.make_brief(
+            channel_id,
+            body.model_dump(include={"title", "angle", "hook", "why", "score", "provider"}),
+            niche=body.niche,
+            language=body.language,
+            format=body.format,
+            audience=body.audience,
+        )
+    except IntelligenceError as err:
+        code = 404 if "isn't in your list" in str(err) else 400
+        raise HTTPException(status_code=code, detail=str(err)) from None

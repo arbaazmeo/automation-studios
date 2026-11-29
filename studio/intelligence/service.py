@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
+import re
+import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 
+from pydantic import ValidationError
+
+from studio.contracts import Evidence, FitError, TopicBrief, to_writer_fields
 from studio.intelligence.core import metrics
 from studio.intelligence.errors import IntelligenceError
 from studio.intelligence.sources import Source
 from studio.intelligence.sources.youtube_source import YouTubeSource
 from studio.intelligence.storage import JsonRepository, Repository, RepositoryFull
 
+_VIDEO_ID = re.compile(r"^[\w-]{11}$")
+BRIEF_OUTLIERS = 8  # outlier videos quoted as measured evidence in a brief
 MAX_CHANNELS = 30
 MAX_SNAPSHOTS = 30
 
@@ -106,3 +113,81 @@ class Intelligence:
     def remove(self, channel_id: str) -> None:
         if not self.repo.remove(channel_id):
             raise IntelligenceError("That channel isn't in your list")
+
+    # ------------------------------------------------------------ handing a topic on
+    def make_brief(
+        self,
+        channel_id: str,
+        idea: dict,
+        niche: str = "",
+        language: str = "English",
+        format: str = "short",
+        audience: str = "",
+    ) -> TopicBrief:
+        """A TopicBrief for an AI-suggested idea, with the measured facts behind it.
+
+        Measured evidence comes only from the stored snapshot (with its ids, urls and the time
+        it was read). The idea's own text is labelled as AI interpretation. Anything we don't
+        have is left out, never invented."""
+        info = self.detail(channel_id)
+        read_at = info["updated"]
+        evidence = [
+            Evidence(
+                kind="measured",
+                text=f'Followed channel "{info["title"]}"'
+                + (f" with {info['subscribers']:,} subscribers" if info["subscribers"] else ""),
+                source="youtube",
+                url=f"https://www.youtube.com/channel/{channel_id}",
+                fetched_at=read_at,
+                channel_id=channel_id,
+            )
+        ]
+        for v in info["outlier_videos"][:BRIEF_OUTLIERS]:
+            real_id = bool(_VIDEO_ID.match(v["id"]))  # (no id, no link: never a made-up one)
+            when = f"; published {v['published']}" if v.get("published") else ""
+            evidence.append(
+                Evidence(
+                    kind="measured",
+                    text=(
+                        f'Outlier video "{v["title"]}": {v["views"]:,} views, {v["ratio"]}x '
+                        f"this channel's typical {v['typical']:,} views{when}"
+                    ),
+                    source="youtube",
+                    url=f"https://www.youtube.com/watch?v={v['id']}" if real_id else "",
+                    fetched_at=read_at,
+                    channel_id=channel_id,
+                    video_id=v["id"] if real_id else None,
+                )
+            )
+        by = f"ai:{idea.get('provider', '')}".rstrip(":")
+        for text in (
+            f"Suggested hook: {idea.get('hook', '')}" if idea.get("hook") else "",
+            f"Why it could work (the AI's reasoning): {idea.get('why', '')}"
+            if idea.get("why")
+            else "",
+            f"The AI's own estimate of potential: {idea['score']}/100 (a guess, not a measurement)"
+            if idea.get("score") is not None
+            else "",
+        ):
+            if text:
+                evidence.append(Evidence(kind="ai_interpretation", text=text, source=by))
+        try:
+            brief = TopicBrief(
+                id="tb_" + uuid.uuid4().hex,
+                created_at=self.now().isoformat(timespec="seconds"),
+                title=idea["title"],
+                angle=idea.get("angle", ""),
+                niche=niche,
+                language=language,
+                format=format,
+                audience=audience,
+                evidence=evidence,
+            )
+            to_writer_fields(brief)  # it must fit the Script Writer, or we say so now
+        except ValidationError as err:
+            first = err.errors()[0]
+            where = ".".join(str(p) for p in first["loc"])
+            raise IntelligenceError(f"The topic can't be used ({where}: {first['msg']})") from None
+        except FitError as err:
+            raise IntelligenceError(str(err)) from None
+        return brief

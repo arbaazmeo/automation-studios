@@ -5,6 +5,7 @@ import { Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { api } from "../api.js";
+import BriefBanner from "../components/BriefBanner.jsx";
 import { Badge, Button, Card, Chip, Notice, PageHeader, Tabs, input, useTask } from "../components/ui.jsx";
 import { go, href } from "../router.js";
 
@@ -216,6 +217,7 @@ export default function ScriptWriter({ target }) {
           </Notice>
         </div>
       )}
+      <BriefBanner form={form} setForm={setForm} setTab={setTab} />
       <Tabs value={tab} onChange={setTab} tabs={[{ id: "write", label: "Write a script" }, { id: "ideas", label: "Topic ideas" }]} />
 
       {tab === "ideas" && (

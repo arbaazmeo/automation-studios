@@ -1,12 +1,13 @@
 // Competitor Intelligence: follow other channels, see which of their videos did far better than
 // usual (outliers), and turn that pattern into topic ideas. Uses your connected YouTube channel
 // and YouTube's own free data; nothing is scraped.
-import { ClipboardCopy, Lightbulb, Plus, RefreshCw, Trash2, TrendingUp } from "lucide-react";
+import { ClipboardCopy, Lightbulb, ListPlus, PenLine, Plus, RefreshCw, Trash2, TrendingUp } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "../api.js";
 import { Badge, Button, Card, Notice, PageHeader, input, useTask } from "../components/ui.jsx";
-import { href } from "../router.js";
+import { savePending } from "../briefHandoff.js";
+import { go, href } from "../router.js";
 
 const count = (n) => (n == null ? "hidden" : new Intl.NumberFormat("en", { notation: "compact" }).format(n));
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString() : "never");
@@ -17,9 +18,39 @@ function Ideas({ channel }) {
   const [format, setFormat] = useState("short");
   const [result, setResult] = useState(null);
   const { busy, error, run } = useTask();
+  const [working, setWorking] = useState({}); // card number -> what it is doing
+  const [outcome, setOutcome] = useState({}); // card number -> what happened
+
+  // One idea becomes a researched topic (a TopicBrief), then goes to the Script Writer or to
+  // Autopilot. Asking Autopilot twice for the same topic gives back the same video.
+  const send = async (idea, n, where, again = false) => {
+    if (working[n]) return;
+    setWorking((w) => ({ ...w, [n]: where }));
+    setOutcome((o) => ({ ...o, [n]: null }));
+    try {
+      const brief = await api(`/competitors/${channel}/briefs`, {
+        method: "POST",
+        body: { title: idea.title, angle: idea.angle, hook: idea.hook, why: idea.why, score: idea.score, provider: result.provider, niche: result.niche, language: "English", format: result.format },
+      });
+      if (where === "write") {
+        if (!savePending(brief)) throw new Error("Your browser blocked temporary storage, so the topic can't be carried to the Script Writer. Allow site data for this page and try again.");
+        go("/script-writer");
+        return;
+      }
+      const res = await api("/handoff/autopilot", { method: "POST", body: { brief, again } });
+      setOutcome((o) => ({ ...o, [n]: { job: res.job, created: res.created } }));
+    } catch (err) {
+      setOutcome((o) => ({ ...o, [n]: { error: err.message } }));
+    } finally {
+      setWorking((w) => ({ ...w, [n]: null }));
+    }
+  };
   const make = () =>
     run("Thinking…", async () => {
-      setResult(await api(`/competitors/${channel}/ideas`, { method: "POST", body: { niche, format, count: 8 } }));
+      const res = await api(`/competitors/${channel}/ideas`, { method: "POST", body: { niche, format, count: 8 } });
+      setWorking({});
+      setOutcome({}); // (new ideas: the old cards' results no longer apply)
+      setResult({ ...res, niche, format }); // (remember what these ideas were made for)
     });
   return (
     <Card title="Topic ideas from their best videos" subtitle="Learns why their outliers worked and suggests new topics in that pattern, never their wording.">
@@ -48,9 +79,27 @@ function Ideas({ channel }) {
               </div>
               <p className="mt-1 text-sm text-slate-400">{idea.angle}</p>
               <p className="mt-1 text-xs text-slate-500">Hook: {idea.hook}</p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Button size="sm" onClick={() => send(idea, n, "write")} disabled={!!working[n]}><PenLine className="h-4 w-4" />{working[n] === "write" ? "Preparing…" : "Write script"}</Button>
+                <Button size="sm" onClick={() => send(idea, n, "queue")} disabled={!!working[n]}><ListPlus className="h-4 w-4" />{working[n] === "queue" ? "Queuing…" : "Queue video"}</Button>
+              </div>
+              {outcome[n]?.error && <div className="mt-2"><Notice tone="error">{outcome[n].error}</Notice></div>}
+              {outcome[n]?.job && (
+                <div className="mt-2">
+                  {outcome[n].created ? (
+                    <Notice tone="ok">Queued as video #{outcome[n].job.id}. <a className="underline" href={href("/autopilot")}>Open Batch &amp; Autopilot</a></Notice>
+                  ) : (
+                    <Notice tone="info">
+                      Already in the queue as video #{outcome[n].job.id} ({outcome[n].job.state}), so nothing new was added.{" "}
+                      <a className="underline" href={href("/autopilot")}>Open Batch &amp; Autopilot</a>{" · "}
+                      <button type="button" className="underline" disabled={!!working[n]} onClick={() => send(idea, n, "queue", true)}>Queue it again anyway</button>
+                    </Notice>
+                  )}
+                </div>
+              )}
             </li>
           ))}
-          <li className="text-xs text-slate-500">Written by {result.provider}. Copy a title, then use it in the <a className="text-sky-400 hover:underline" href={href("/script-writer")}>Script Writer</a>.</li>
+          <li className="text-xs text-slate-500">Written by {result.provider}. “Write script” opens the <a className="text-sky-400 hover:underline" href={href("/script-writer")}>Script Writer</a> with the research ready to load; “Queue video” adds it to Batch &amp; Autopilot.</li>
         </ul>
       )}
     </Card>

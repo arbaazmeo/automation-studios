@@ -15,6 +15,7 @@ from studio.api import (
     audio,
     captions,
     export_api,
+    handoff_api,
     image_api,
     intelligence_api,
     maintenance_api,
@@ -70,6 +71,7 @@ app.include_router(intelligence_api.router, prefix="/api/intelligence")
 app.include_router(intelligence_api.router, prefix="/api/competitors", include_in_schema=False)
 app.include_router(maintenance_api.router)
 app.include_router(rules_api.router)
+app.include_router(handoff_api.router)
 app.include_router(whisk_api.router)
 
 log = logging.getLogger("studio")

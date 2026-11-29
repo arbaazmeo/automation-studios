@@ -33,6 +33,7 @@ from studio import image_studio, render_jobs, script_writer
 from studio.cancel import Cancelled, CancelToken
 from studio.captions import generate_words
 from studio.config import settings
+from studio.contracts import TopicBrief, research_text
 from studio.effects import TEMPLATES
 from studio.media import MediaError
 from studio.models import AspectRatio, AudioClip
@@ -82,6 +83,9 @@ class JobOptions(BaseModel):
         default_factory=lambda: ["pictures"], description="Pause for your OK"
     )
     export_folder: str | None = Field(None, description="Where to save the videos")
+    brief: TopicBrief | None = Field(
+        None, description="A researched topic from Competitor Intel (None for ordinary videos)"
+    )
 
 
 class JobIn(BaseModel):
@@ -335,6 +339,16 @@ def _apply_template(store: ProjectStore, slug: str, name: str | None) -> None:
     store.save(project)
 
 
+def _research(options: JobOptions) -> str:
+    """The research block of a researched topic ("" for ordinary videos, as before)."""
+    if options.brief is None:
+        return ""
+    try:
+        return research_text(options.brief)
+    except ValueError as err:
+        raise AutopilotError(f"The researched topic can't be used: {err}") from None
+
+
 def _step_script(job: Job, store: ProjectStore, token: CancelToken, note: Note) -> None:
     if _exists(store, job.slug):
         return  # (a restart after the project was already made)
@@ -353,6 +367,7 @@ def _step_script(job: Job, store: ProjectStore, token: CancelToken, note: Note) 
         request = script_writer.ScriptRequest(
             topic=job.topic, language=o.language, tone=o.tone, seconds=o.seconds,
             format=o.kind, notes=f"{told}\n{o.notes}".strip()[:2000],
+            reference=_research(o),
         )  # fmt: skip
         error = None
         for attempt in range(2):
