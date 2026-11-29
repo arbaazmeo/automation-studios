@@ -38,8 +38,9 @@ Note `start.bat` runs `npm install` every start, so new frontend packages reach 
   steps script→voice→pictures→captions→music→render, checkpoints), `rules.py` (safe-content rules,
   house rules, block list), `whisk.py` + `extension/whisk/` (Google Whisk browser extension bridge),
   `youtube.py` + `publish.py` (OAuth + resumable upload), `backups.py` (project versions), `logs.py`,
-  `maintenance.py` (storage), `updater.py` (git-based update button), `competitors.py` (Phase 14: followed
-  channels, outliers, snapshots in `library/competitors.json`; reads YouTube with the Publishing connection).
+  `maintenance.py` (storage), `updater.py` (git-based update button), `intelligence/` (YouTube Intelligence engine,
+  separate from video production: see `docs/INTELLIGENCE.md`; boundaries enforced by `tests/test_boundaries.py`),
+  `contracts/` (data shapes shared by both engines, e.g. `TopicBrief`).
 - API routers in `studio/api/`; React pages in `frontend/src/pages/`, editor in `frontend/src/timeline/`,
   animation helpers in `frontend/src/fx/` (Motion for React + Anime.js; calm in the timeline editor).
 - Transitions and motions start as "none": nothing is added unless the user picks it.

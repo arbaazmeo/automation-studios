@@ -219,6 +219,12 @@ def _auth() -> dict:
     return {"Authorization": f"Bearer {access_token()}"}
 
 
+def api_get(path: str, **query) -> Response:
+    """A signed-in read from the YouTube Data API (the public door other modules should use)."""
+    url = f"{API}/{path}?{urllib.parse.urlencode(query)}"
+    return request("GET", url, _auth(), timeout=30)
+
+
 def channel() -> dict:
     """{id, title} of the channel videos go to."""
     res = request("GET", f"{API}/channels?part=snippet&mine=true", _auth(), timeout=30)

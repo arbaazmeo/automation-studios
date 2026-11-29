@@ -8,3 +8,4 @@
 2026-11-27 19:55 [automation-studios] checkpoint: none logged. Incident: Colab/ECC questions only; ECC cloned outside the project and dry-run only, no skill rule involved.
 2026-11-28 20:24 [automation-studios] checkpoint: none logged. No corrections or incidents; multi-agent design doc written.
 2026-11-28 20:37 [automation-studios] checkpoint: none logged. Reviewer subagent found real bugs in Phase 14 (dotted @handles, half-saved channel); fixed with tests, no skill rule involved.
+2026-11-29 11:03 [automation-studios] checkpoint: none logged. Reviewer found a singleton-lock race and weak boundary test in Intelligence Phase 1; fixed, no skill rule involved.
