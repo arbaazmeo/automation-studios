@@ -29,6 +29,22 @@ MAX_PARALLEL = 4  # how many scenes to request from the voice service at once
 Synthesizer = Callable[[str, str, Path, str, str], Awaitable[list[Word]]]
 
 
+def _summary(failures: list[Exception]) -> str:
+    """Every failing scene, once per reason (a retired voice would otherwise repeat itself)."""
+    by_reason: dict[str, list[str]] = {}
+    for err in failures:
+        match = re.match(r"Scene (\d+): (.*)", str(err), re.S)
+        number, reason = (match.group(1), match.group(2)) if match else ("?", str(err))
+        by_reason.setdefault(reason, []).append(number)
+    lines = [
+        f"{'Scene' if len(n) == 1 else 'Scenes'} {', '.join(n)}: {reason}"
+        for reason, n in by_reason.items()
+    ]
+    shown = " | ".join(lines[:3])
+    more = f" (and {len(lines) - 3} more different problems)" if len(lines) > 3 else ""
+    return f"{len(failures)} scenes couldn't be spoken. {shown}{more}"
+
+
 def _forget_captions(store: ProjectStore, project: Project) -> None:
     """A new voiceover makes old caption timings wrong, so remove them."""
     (store.folder(project.slug) / "captions" / "words.json").unlink(missing_ok=True)
@@ -133,9 +149,19 @@ async def generate_voiceover(
                 raise type(err)(f"Scene {number}: {err}") from None
         return path, words
 
-    results = await asyncio.gather(
-        *(speak(n, scene) for n, scene in enumerate(project.scenes, start=1))
+    outcomes = await asyncio.gather(
+        *(speak(n, scene) for n, scene in enumerate(project.scenes, start=1)),
+        return_exceptions=True,  # every scene finishes, so ALL the problems are reported at once
     )
+    failed = [o for o in outcomes if isinstance(o, BaseException)]
+    for problem in failed:
+        if not isinstance(problem, (VoiceError, ElevenLabsError)):
+            raise problem  # something unexpected is never hidden inside a summary
+    if len(failed) == 1:
+        raise failed[0]
+    if failed:
+        raise VoiceError(_summary(failed))
+    results = outcomes  # (in scene order)
 
     # Each scene starts where the previous one's audio ended. We measure exact
     # WAV copies (see media.to_wav) so the times don't drift over many scenes.

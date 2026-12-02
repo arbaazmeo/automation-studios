@@ -106,16 +106,17 @@ def test_what_is_sent_has_no_emoji_or_markdown_but_the_words_stay(edge, mp3_byte
 
 
 # ---------------------------------------------------------------- no audio
-def test_no_audio_is_retried_then_explained(edge, tmp_path):
+def test_no_audio_is_retried_once_then_explained(edge, tmp_path):
     fake = edge(edge_errors.NoAudioReceived("No audio was received. Please verify..."))
     out = tmp_path / "s.mp3"
     with pytest.raises(VoiceError) as err:
         run(synthesize("Hello there", VOICE, out))
     text = str(err.value)
-    assert len(fake.calls) == voice.ATTEMPTS == 3
-    assert "no audio" in text and VOICE in text and "11 characters" in text
-    assert "Voice Lab" in text and "3 times" in text
+    assert len(fake.calls) == voice.NOAUDIO_ATTEMPTS == 2  # (same text again rarely helps)
+    assert "answered with no audio" in text and VOICE in text and "11 characters" in text
+    assert "tried 2 times" in text and "audio received 0 bytes" in text
     assert not out.exists()  # nothing half-written is left behind
+    assert not list(tmp_path.glob("*"))
 
 
 def test_a_busy_moment_is_survived(edge, mp3_bytes, tmp_path):
@@ -127,15 +128,15 @@ def test_a_busy_moment_is_survived(edge, mp3_bytes, tmp_path):
 def test_empty_or_fake_audio_is_never_accepted(edge, mp3_bytes, tmp_path):
     out = tmp_path / "s.mp3"
     edge([{"type": "audio", "data": b""}])  # the service "answered" with nothing
-    with pytest.raises(VoiceError, match="empty file instead of audio"):
+    with pytest.raises(VoiceError, match="answered with no audio"):
         run(synthesize("Hello world", VOICE, out))
     assert not out.exists()
     edge([{"type": "audio", "data": b"<html>Service unavailable</html>" * 20}])
-    with pytest.raises(VoiceError, match="aren't an MP3"):
+    with pytest.raises(VoiceError, match="answered with no audio"):
         run(synthesize("Hello world", VOICE, out))
     assert not out.exists()
     edge([{"type": "audio", "data": mp3_bytes[:100]}])  # far too short to be speech
-    with pytest.raises(VoiceError, match="instead of audio"):
+    with pytest.raises(VoiceError, match="answered with no audio"):
         run(synthesize("Hello world", VOICE, out))
 
 
@@ -163,7 +164,7 @@ def test_a_bad_voice_name_never_reaches_the_service(edge, tmp_path):
     gone = edge(edge_errors.NoAudioReceived("x"))
     with pytest.raises(VoiceError, match="en-US-GoneNeural"):
         run(synthesize("Hello", "en-US-GoneNeural", tmp_path / "s.mp3"))
-    assert len(gone.calls) == 3
+    assert len(gone.calls) == 2
 
 
 def test_real_microsoft_voice_names_are_accepted():
@@ -182,18 +183,18 @@ def test_text_with_nothing_to_say_is_refused_before_asking(edge, tmp_path):
 
 
 # ---------------------------------------------------------------- provider trouble
-def test_network_timeouts_and_refusals_are_explained(edge, tmp_path):
-    cases = [
-        (aiohttp.ClientConnectionError("down"), "Can't reach Microsoft's voice service"),
-        (TimeoutError(), "Can't reach Microsoft's voice service"),
-        (edge_errors.WebSocketError("boom"), "refused the request"),
-        (edge_errors.UnexpectedResponse("odd"), "refused the request"),
-    ]
-    for error, message in cases:
+def test_network_timeouts_and_odd_answers_are_explained(edge, tmp_path):
+    for error in (aiohttp.ClientConnectionError("down"), TimeoutError(),
+                  edge_errors.WebSocketError("boom")):  # fmt: skip
         fake = edge(error)
-        with pytest.raises(VoiceError, match=message):
+        with pytest.raises(VoiceError, match="Can't get an answer from Microsoft"):
             run(synthesize("Hello world", VOICE, tmp_path / "s.mp3"))
-        assert len(fake.calls) == 3
+        assert len(fake.calls) == voice.TRANSIENT_ATTEMPTS == 4
+    for error in (edge_errors.UnexpectedResponse("odd"), edge_errors.UnknownResponse("odd")):
+        fake = edge(error)
+        with pytest.raises(VoiceError, match="refused the request"):
+            run(synthesize("Hello world", VOICE, tmp_path / "s.mp3"))
+        assert len(fake.calls) == 1  # (a response we don't understand will not change)
 
 
 def test_addresses_are_not_echoed(edge, tmp_path):
@@ -285,7 +286,8 @@ def test_voiceover_tells_which_scene_and_why(app_client, edge, mp3_bytes):
     res = app_client.post("/api/projects/voice-probe/voiceover", json={"voice": VOICE})
     assert res.status_code == 502
     detail = res.json()["detail"]
-    assert detail.startswith("Scene ") and VOICE in detail and "Voice Lab" in detail
+    assert "Scene 1:" in detail and "Scene 2:" in detail and VOICE in detail  # all of them
+    assert "Reword or remove" in detail
     assert "Please verify that your parameters" not in detail  # (not the vague library text)
 
 

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { api } from "../api.js";
 import { Badge, Button, Card, Notice, PageHeader, input, useTask } from "../components/ui.jsx";
+import VoiceCheckCard from "../components/VoiceCheckCard.jsx";
 import AiModelsCard from "../components/AiModelsCard.jsx";
 import HouseRulesCard from "../components/HouseRulesCard.jsx";
 import GatewayCard from "../components/GatewayCard.jsx";
@@ -128,6 +129,7 @@ export default function Settings({ health }) {
         </Card>
 
         <AiModelsCard />
+        <VoiceCheckCard />
         <HouseRulesCard />
         <WhiskCard />
         <GatewayCard keyIsSet={!!status.gateway} onSaveKey={save} />

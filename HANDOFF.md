@@ -33,3 +33,9 @@ One entry per finished or blocked item: what was done, evidence (tests/screensho
 - Fix: emoji/Markdown marks are not sent to the voice (the script itself is unchanged); symbol-only scenes and malformed voice names are refused up front with a clear message; empty answers are retried 3 times; the audio must be real MP3 (size + header) or it is rejected and removed; errors name the scene, the voice and the reason; ElevenLabs answers without audio are errors.
 - Not changed: Autopilot, Intelligence, TopicBrief, settings.
 - Needs the owner: Voice Lab > preview a voice on the PC (that is the real provider test).
+
+## Fix 2: "Scene 7 ... answered with no audio for en-AU-WilliamMultilingualNeural (894 characters)"
+- The free Microsoft service is a WebSocket (no key, no region): the connection was accepted, then it ended the request with no audio. That is about the TEXT of that scene (or its length), not about login or the voice name. The exact sentence cannot be known without the scene text.
+- Fix: a refused text is cut at sentence boundaries (halves, repeatedly) to find the sentence Microsoft refuses; the pieces are joined in order with measured offsets; one refused sentence gets a plain-punctuation second chance; invisible/invalid characters are removed before sending; hiccups (429/5xx/timeouts) are retried with 1s/2s/4s waits, refusals (400/401/403/404) are not; all failing scenes are reported once each.
+- New: Settings > Voice check (paste a scene, see which sentence fails). API POST /api/voices/check.
+- Real Microsoft test: NOT possible from the sandbox (no route to speech.platform.bing.com). Owner: use Settings > Voice check with the scene 7 text.

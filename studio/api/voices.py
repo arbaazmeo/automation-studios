@@ -6,13 +6,15 @@ import shutil
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from studio import elevenlabs
+from studio.api.projects import local_only
 from studio.config import settings
 from studio.elevenlabs import ElevenLabsError
+from studio.media import MediaError, probe_duration
 from studio.voice import ELEVEN_PREFIX, Voice, VoiceError, synthesize
 from studio.voice_catalog import all_voices, detect_language, suggest_voices
 
@@ -222,3 +224,36 @@ def delete_voice(voice_id: str) -> dict:
     except ElevenLabsError as err:
         raise _eleven_error(err) from None
     return {"deleted": voice_id}
+
+
+class VoiceCheck(BaseModel):
+    voice: str = Field(max_length=120)
+    text: str = Field(min_length=1, max_length=6000)
+
+
+@router.post("/check", dependencies=[Depends(local_only)])
+async def check_voice(body: VoiceCheck) -> dict:
+    """Speak this text with this voice and say exactly what happened, request by request.
+
+    For finding out why a scene fails: paste the scene's text. Nothing is saved to a project;
+    Microsoft voices need no key, and ElevenLabs voices are not used here (they cost credits)."""
+    if body.voice.startswith(ELEVEN_PREFIX):
+        raise HTTPException(
+            status_code=400,
+            detail="The voice check is for Microsoft voices: ElevenLabs voices cost credits",
+        )
+    folder = settings.cache_dir / "voice_check"
+    path = folder / f"{uuid.uuid4().hex[:10]}.mp3"
+    trace: list[dict] = []
+    try:
+        await synthesize(body.text, body.voice, path, trace=trace)
+        try:
+            seconds: float | None = round(probe_duration(path), 1)
+        except MediaError:
+            seconds = None
+        return {"ok": True, "problem": "", "seconds": seconds, "fragments": trace}
+    except (VoiceError, ElevenLabsError) as err:
+        return {"ok": False, "problem": str(err), "seconds": None, "fragments": trace}
+    finally:
+        for stray in folder.glob(f"{path.stem}*"):
+            stray.unlink(missing_ok=True)
