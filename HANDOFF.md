@@ -39,3 +39,8 @@ One entry per finished or blocked item: what was done, evidence (tests/screensho
 - Fix: a refused text is cut at sentence boundaries (halves, repeatedly) to find the sentence Microsoft refuses; the pieces are joined in order with measured offsets; one refused sentence gets a plain-punctuation second chance; invisible/invalid characters are removed before sending; hiccups (429/5xx/timeouts) are retried with 1s/2s/4s waits, refusals (400/401/403/404) are not; all failing scenes are reported once each.
 - New: Settings > Voice check (paste a scene, see which sentence fails). API POST /api/voices/check.
 - Real Microsoft test: NOT possible from the sandbox (no route to speech.platform.bing.com). Owner: use Settings > Voice check with the scene 7 text.
+
+## /brag-slim installed and run
+- Installed the single-file skill into .claude/skills/brag-slim (the full /brag needs Hyperframes and 17 MB of assets: not installed).
+- First video: brag-output/brag.mp4 (22 s, 1920x1080, 30 fps; git-ignored), brag.jpg, share-copy.txt, brag-plan.md. Screens are the real app with demo data; claims shown: free voices, free AI tiers, YouTube upload (all true today). No price or web address (not on sale yet).
+- Owner: watch it; say which scene/tone to change (e.g. "--tone polished", vertical for Shorts).

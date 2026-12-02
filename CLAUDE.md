@@ -58,6 +58,12 @@ dark, hairline, one cyan accent, lucide icons, quiet motion: read it before touc
 The AI gateway (OmniRoute or any OpenAI-compatible address) is set in Settings; only official free
 tiers and the user's own accounts.
 
+## Launch video (`/brag-slim`)
+`.claude/skills/brag-slim` (from github.com/latent-spaces/brag, MIT) makes a short launch video of the project:
+ask "let's /brag". It writes to `brag-output/` (git-ignored). The first video (22 s, `brag-output/brag.mp4`) was made
+from screenshots of the running app with made-up demo data (a fake YouTube channel, no keys) and a soundtrack
+written as code. Only `/brag-slim` is installed (no Hyperframes, no bundled assets).
+
 ## Looked at and not used
 - `claude-mem` (memory plugin): this file is the project memory instead; it records everything (keys too).
 - `headroom` (LLM context compression): tested, 0% saving on our prompts (prose) and a 370 MB install.

@@ -32,3 +32,6 @@ Thumbs.db
 .playwright-cli/
 .playwright/
 logs/
+
+# /brag-slim output (videos, frames)
+brag-output*/
