@@ -44,3 +44,8 @@ One entry per finished or blocked item: what was done, evidence (tests/screensho
 - Installed the single-file skill into .claude/skills/brag-slim (the full /brag needs Hyperframes and 17 MB of assets: not installed).
 - First video: brag-output/brag.mp4 (22 s, 1920x1080, 30 fps; git-ignored), brag.jpg, share-copy.txt, brag-plan.md. Screens are the real app with demo data; claims shown: free voices, free AI tiers, YouTube upload (all true today). No price or web address (not on sale yet).
 - Owner: watch it; say which scene/tone to change (e.g. "--tone polished", vertical for Shorts).
+
+## Hyperframes + full /brag
+- Hyperframes 0.10.10 used through npx (no install into the repo); telemetry disabled; its optional usage-note command was not run.
+- Output (git-ignored): brag-output-2026-12-02-213544/brag.mp4 (22 s, 1920x1080, check passed with 0 errors and 0 warnings, rendered with --quality delivery), composition/, brag-plan.md, composition-brief.md, share-copy.txt (carries the CC BY music credit).
+- The 17 MB bundled music/SFX of /brag are NOT committed to the repo.

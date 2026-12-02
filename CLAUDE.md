@@ -62,7 +62,11 @@ tiers and the user's own accounts.
 `.claude/skills/brag-slim` (from github.com/latent-spaces/brag, MIT) makes a short launch video of the project:
 ask "let's /brag". It writes to `brag-output/` (git-ignored). The first video (22 s, `brag-output/brag.mp4`) was made
 from screenshots of the running app with made-up demo data (a fake YouTube channel, no keys) and a soundtrack
-written as code. Only `/brag-slim` is installed (no Hyperframes, no bundled assets).
+written as code. Only `/brag-slim` is installed in the repo (no bundled assets).
+The full `/brag` (Hyperframes) run: video in `brag-output-<timestamp>/` (composition + brag.mp4), made with the
+Hyperframes CLI (`npx hyperframes check` / `render`, Node 22.19+, FFmpeg, Chrome; nothing to install, telemetry
+switched off with `npx hyperframes telemetry disable`) and the bundled CC BY music (credit in share-copy.txt).
+On the owner's PC: `npx skills add https://github.com/latent-spaces/brag --skill brag`, then say "let's /brag --full".
 
 ## Looked at and not used
 - `claude-mem` (memory plugin): this file is the project memory instead; it records everything (keys too).
