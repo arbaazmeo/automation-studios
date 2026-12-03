@@ -18,7 +18,7 @@ One entry per finished or blocked item: what was done, evidence (tests/screensho
 - Done: contract tightened (server id + time, strict fields, ids/urls/times validated), mapper (research -> reference only, escaped, never cut), POST /api/intelligence/{ch}/briefs, POST /api/handoff/script-writer and /autopilot (idempotent by content fingerprint + lock), Competitor Intel buttons, Script Writer banner with restorable copy, JobOptions.brief in Autopilot.
 - Checks: pytest 617, ruff, vitest 59, build, Chromium flow (queue twice = 1 job, load with typed text keeps a copy, restore/swap keeps edits, damaged pending brief explained, plain visit unchanged). Independent reviewer: 7 findings, 5 fixed (restore clobber, unlisted overwritten fields, stale card results, fingerprint too coarse, line-separator handling).
 - Not verified live: real YouTube + a real AI provider writing from a brief (all faked in tests).
-- Follow-ups (documented in docs/INTELLIGENCE.md): Autopilot cuts house rules + notes at 2,000 chars silently (pre-existing); POST /api/queue/batch can still enqueue a brief without the duplicate check; `<` in titles shows as &lt; in job names.
+- Follow-ups (documented in docs/INTELLIGENCE.md): Autopilot cuts house rules + notes at 2,000 chars silently (pre-existing); (fixed: POST /api/queue/batch now refuses `options.brief` with a 400; each video card in Batch & Autopilot shows "Research brief sent: Yes/No" with the brief id and length, never the text); `<` in titles shows as &lt; in job names.
 - Next: Phase 3 (SQLite) waits for owner approval.
 
 ## Fix: Groq 404 / Gemini 404 (model ids retired by the providers)

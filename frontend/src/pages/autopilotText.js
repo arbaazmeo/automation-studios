@@ -22,3 +22,12 @@ export function parseScripts(text) {
 export function titleFromFile(name) {
   return name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim();
 }
+
+// The small "research brief" line on a video's card. Only the id and the length, never the text.
+export function researchNote(job) {
+  const sent = job?.options?.brief_sent;
+  if (sent && typeof sent.brief_id === "string") {
+    return { sent: true, id: sent.brief_id, characters: sent.characters };
+  }
+  return { sent: false, id: null, characters: null };
+}

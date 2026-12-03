@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from studio import autopilot, script_writer
 from studio.api.main import app
-from studio.autopilot import JobIn, JobOptions
+from studio.autopilot import BatchRequest, JobIn, JobOptions
 from studio.contracts import Evidence, FitError, TopicBrief, research_text, to_writer_fields
 from studio.contracts import writer_fields as wf
 from studio.rules import house_rules
@@ -441,3 +441,130 @@ def test_the_whole_way_from_idea_to_video(env, world, monkeypatch):  # noqa: F81
     assert seen[0].topic == IDEA["title"]
     assert f"channel: {CHANNEL}" in seen[0].reference
     assert "[AI interpretation]" in seen[0].reference and "[measured]" in seen[0].reference
+
+
+# ---------------------------------------------------------------- the batch door stays shut
+def batch(http, options=None, **item):
+    body = {"items": [item or {"topic": "A plain topic"}]}
+    if options is not None:
+        body["options"] = options
+    return http.post("/api/queue/batch", json=body)
+
+
+def test_batch_refuses_a_research_brief(env):  # noqa: F811
+    http = TestClient(app)
+    res = batch(http, {"brief": brief(1)})
+    assert res.status_code == 400
+    assert "Competitor Intel" in res.json()["detail"]
+    assert autopilot.jobs() == []  # nothing queued
+    assert batch(http, {"brief": brief(1, summary="x" * 50)}, topic="Other").status_code == 400
+    assert autopilot.jobs() == []
+
+
+def test_batch_cannot_get_around_the_duplicate_check(env):  # noqa: F811
+    http = TestClient(app)
+    first = queued(http, brief(1)).json()
+    assert first["created"] is True
+    same = batch(http, {"brief": brief(2)}, topic="Why Romans fattened dormice")
+    assert same.status_code == 400
+    assert [j.id for j in autopilot.jobs()] == [first["job"]["id"]]  # still just the one
+
+
+def test_batch_refuses_a_made_up_sent_record(env):  # noqa: F811
+    http = TestClient(app)
+    fake = {"brief_sent": {"brief_id": "tb_" + "0" * 32, "characters": 5}}
+    assert batch(http, fake).status_code == 400
+    assert autopilot.jobs() == []
+
+
+def test_a_broken_brief_is_still_refused_and_nothing_is_queued(env):  # noqa: F811
+    http = TestClient(app)
+    assert batch(http, {"brief": {"title": "x"}}).status_code == 422
+    assert autopilot.jobs() == []
+
+
+def test_normal_batches_work_exactly_as_before(env):  # noqa: F811
+    http = TestClient(app)
+    plain = batch(http)  # no options at all
+    assert plain.status_code == 201 and plain.json()[0]["options"]["brief"] is None
+    nulled = batch(http, {"brief": None, "review": []}, topic="Another plain topic")
+    assert nulled.status_code == 201  # an empty brief is not a brief
+    mine = batch(http, {"review": []}, script="A script I wrote.")
+    assert mine.status_code == 201 and mine.json()[0]["kind"] == "script"
+    many = http.post(
+        "/api/queue/batch",
+        json={"items": [{"topic": "Topic number one"}, {"topic": "Topic number two"}]},
+    )
+    assert many.status_code == 201 and len(many.json()) == 2
+    assert len(autopilot.jobs()) == 5
+    assert all(j.options.brief is None and j.options.brief_sent is None for j in autopilot.jobs())
+
+
+# ---------------------------------------------------------------- the job's research note
+def test_the_note_says_what_really_went_to_the_ai(env, monkeypatch):  # noqa: F811
+    seen = last_request(env, monkeypatch)
+    http = TestClient(app)
+    b = brief(1, summary="SECRET-LOOKING research text about dormice.")
+    queued(http, b)
+    before = autopilot.jobs()[0]
+    assert before.options.brief_sent is None  # queued is not sent
+    autopilot.run_pending(env.store)
+    sent = autopilot.jobs()[0].options.brief_sent
+    assert sent is not None and sent.brief_id == b["id"]
+    assert sent.characters == len(seen[0].reference.strip()) > 100  # the real text, measured
+    assert set(sent.model_dump()) == {"brief_id", "characters"}  # only id and length
+    assert "SECRET-LOOKING" not in json.dumps(sent.model_dump())
+    shown = http.get("/api/queue").json()["jobs"][0]["options"]["brief_sent"]
+    assert shown == {"brief_id": b["id"], "characters": sent.characters}
+
+
+def test_ordinary_and_script_jobs_have_no_note(env, monkeypatch):  # noqa: F811
+    last_request(env, monkeypatch)
+    queue(JobIn(topic="Romans ate mice"), JobIn(script="Hello.\n\nWorld."))
+    autopilot.run_pending(env.store)
+    assert [j.options.brief_sent for j in autopilot.jobs()] == [None, None]
+    # a ready-made script never goes to the AI, even if a brief rides along
+    options = JobOptions(review=[], brief=model(id="tb_" + "5" * 32))
+    autopilot.add_batch(BatchRequest(items=[JobIn(script="Mine.\n\nAll mine.")], options=options))
+    autopilot.run_pending(env.store)
+    assert autopilot.jobs()[-1].options.brief_sent is None
+
+
+def test_no_note_when_the_ai_never_received_it(env, monkeypatch):  # noqa: F811
+    def broken(request):
+        raise script_writer.ScriptError("the AI is down")
+
+    monkeypatch.setattr(script_writer, "write_script", broken)
+    http = TestClient(app)
+    queued(http, brief(1))
+    autopilot.run_pending(env.store)
+    job = autopilot.jobs()[0]
+    assert job.state == "error" and job.options.brief_sent is None
+
+
+def test_the_note_survives_a_restart_and_the_next_steps(env, monkeypatch):  # noqa: F811
+    last_request(env, monkeypatch)
+    http = TestClient(app)
+    queued(http, brief(1))
+    autopilot.run_pending(env.store)
+    autopilot.approve(autopilot.jobs()[0].id)
+    autopilot.run_pending(env.store)
+    job = autopilot.get(autopilot.jobs()[0].id)  # read afresh from the database
+    assert job.options.brief_sent and job.options.brief_sent.brief_id == brief(1)["id"]
+    assert job.options.brief and job.options.brief.id == brief(1)["id"]  # the brief is untouched
+
+
+def test_old_jobs_have_no_note_and_still_load(env, monkeypatch):  # noqa: F811
+    last_request(env, monkeypatch)
+    old_options = JobOptions().model_dump()
+    old_options.pop("brief")
+    old_options.pop("brief_sent")  # (written before the note existed)
+    now = autopilot._now()
+    job_id = autopilot._insert(
+        "INSERT INTO jobs (title, topic, kind, script, options, created_at, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        ("Old", "An old topic", "topic", "", json.dumps(old_options), now, now),
+    )
+    assert autopilot.get(job_id).options.brief_sent is None
+    row = next(j for j in TestClient(app).get("/api/queue").json()["jobs"] if j["id"] == job_id)
+    assert row["options"]["brief_sent"] is None

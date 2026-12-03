@@ -39,6 +39,16 @@ def queue() -> QueueView:
 
 @router.post("/batch", status_code=201)
 def add(body: BatchRequest) -> list[JobView]:
+    # Researched topics are queued one at a time from Competitor Intel (/api/handoff/autopilot),
+    # which checks for duplicates. Here they would skip that check, so they are refused.
+    if body.options.brief is not None or body.options.brief_sent is not None:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Researched topics can't be added here. Use 'Queue video' in Competitor Intel, "
+                "which also stops the same topic being queued twice."
+            ),
+        )
     try:
         return [view(j) for j in autopilot.add_batch(body)]
     except (ValueError, ExportFolderError) as err:

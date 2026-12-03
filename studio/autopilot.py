@@ -64,6 +64,13 @@ class AutopilotError(Exception):
 # ---------------------------------------------------------------- what you give
 
 
+class BriefSent(BaseModel):
+    """Proof that a researched topic reached the AI writer: which one and how long, never what."""
+
+    brief_id: str
+    characters: int
+
+
 class JobOptions(BaseModel):
     kind: Literal["short", "long"] = "short"
     seconds: int = Field(60, ge=15, le=900, description="About how long the video is")
@@ -85,6 +92,9 @@ class JobOptions(BaseModel):
     export_folder: str | None = Field(None, description="Where to save the videos")
     brief: TopicBrief | None = Field(
         None, description="A researched topic from Competitor Intel (None for ordinary videos)"
+    )
+    brief_sent: BriefSent | None = Field(
+        None, description="Set by the server when the research really went to the AI writer"
     )
 
 
@@ -349,6 +359,15 @@ def _research(options: JobOptions) -> str:
         raise AutopilotError(f"The researched topic can't be used: {err}") from None
 
 
+def _note_research_sent(job_id: int, options: JobOptions, request) -> None:
+    """Remember (id and length only, never the text) that the research went to the AI writer."""
+    sent = request.reference.strip()
+    if options.brief is None or not sent:
+        return
+    note = BriefSent(brief_id=options.brief.id, characters=len(sent))
+    _set(job_id, options=options.model_copy(update={"brief_sent": note}))
+
+
 def _step_script(job: Job, store: ProjectStore, token: CancelToken, note: Note) -> None:
     if _exists(store, job.slug):
         return  # (a restart after the project was already made)
@@ -374,6 +393,7 @@ def _step_script(job: Job, store: ProjectStore, token: CancelToken, note: Note) 
             token.check()
             try:
                 draft, _ = script_writer.write_script(request)
+                _note_research_sent(job.id, o, request)
                 break
             except script_writer.ScriptError as err:
                 error = err

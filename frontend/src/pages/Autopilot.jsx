@@ -7,7 +7,7 @@ import { api } from "../api.js";
 import FolderPicker from "../components/FolderPicker.jsx";
 import { Badge, Button, Card, Notice, PageHeader, Tabs, input, useTask } from "../components/ui.jsx";
 import { href } from "../router.js";
-import { parseScripts, parseTopics, titleFromFile } from "./autopilotText.js";
+import { parseScripts, parseTopics, researchNote, titleFromFile } from "./autopilotText.js";
 
 const SAVED = "studio.autopilot.2";
 const LANGUAGES = { English: "en", Urdu: "ur", Hindi: "hi", Arabic: "ar", Spanish: "es", Portuguese: "pt", French: "fr", German: "de", Turkish: "tr", Indonesian: "id", Bengali: "bn", Japanese: "ja" };
@@ -220,6 +220,7 @@ function NewBatch({ options, setOptions, templates, voices, writers, onQueued })
 function JobRow({ job, onAction }) {
   const [tone, label] = STATE[job.state] ?? STATE.queued;
   const outputs = job.outputs ?? [];
+  const research = researchNote(job);
   const open = job.step === "pictures" && job.state === "waiting" ? `/image-studio/${job.slug}` : `/projects/${job.slug}/voice`;
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-4">
@@ -233,6 +234,11 @@ function JobRow({ job, onAction }) {
         </div>
         <Badge tone={tone}>{label}</Badge>
       </div>
+
+      <p className="mt-2 text-xs text-slate-500" data-testid="research-note">
+        Research brief sent: <span className={research.sent ? "text-emerald-300" : "text-slate-400"}>{research.sent ? "Yes" : "No"}</span>
+        {research.sent && <> · Brief ID <span className="font-mono">{research.id}</span> · {research.characters.toLocaleString()} characters</>}
+      </p>
 
       <div className="mt-3 flex flex-wrap gap-1.5">
         {job.steps.map((s) => (
